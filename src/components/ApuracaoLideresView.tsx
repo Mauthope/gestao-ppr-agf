@@ -302,13 +302,13 @@ export function ApuracaoLideresView({
             )}
           </div>
 
-          <div className="lg:col-span-3 flex items-center justify-between lg:justify-end gap-3">
+          <div className="lg:col-span-3 flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2 min-w-0">
             <div className="text-left lg:text-right">
               <div className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
                 PPR Final
               </div>
               <div
-                className={`font-heading font-black text-2xl tabular ${
+                className={`font-heading font-black text-2xl tabular whitespace-nowrap ${
                   rq.anulouPorMinimo
                     ? "text-rose-600 dark:text-rose-400"
                     : "text-emerald-700 dark:text-emerald-300"
@@ -321,7 +321,7 @@ export function ApuracaoLideresView({
             <button
               type="button"
               onClick={onAbrirQualidade}
-              className="h-9 px-3 rounded-xl border border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-200 text-xs font-heading font-bold hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer shrink-0"
+              className="h-8 px-3 rounded-xl border border-cyan-300 dark:border-cyan-700 bg-cyan-50 dark:bg-cyan-950/60 text-cyan-900 dark:text-cyan-200 text-xs font-heading font-bold hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
             >
               <ClipboardCheck className="w-3.5 h-3.5" />
               <span>Editar Passo 2</span>
@@ -447,13 +447,13 @@ export function ApuracaoLideresView({
                   </div>
 
                   {/* PPR Final + Botões */}
-                  <div className="lg:col-span-3 flex items-center justify-between lg:justify-end gap-3">
+                  <div className="lg:col-span-3 flex flex-row lg:flex-col items-center lg:items-end justify-between gap-2 min-w-0">
                     <div className="text-left lg:text-right">
                       <div className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
                         PPR Final
                       </div>
                       <div
-                        className={`font-heading font-black text-2xl tabular ${
+                        className={`font-heading font-black text-2xl tabular whitespace-nowrap ${
                           res.anulouPorMinimo
                             ? "text-rose-600 dark:text-rose-400"
                             : "text-emerald-700 dark:text-emerald-300"
@@ -463,12 +463,12 @@ export function ApuracaoLideresView({
                       </div>
                     </div>
 
-                    <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
                         onClick={() => onAbrirFormularioSetor(setor.id)}
                         title="Lançar horas no formulário para este setor"
-                        className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-700 dark:text-slate-200 hover:border-cyan-500 flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-700 dark:text-slate-200 hover:border-cyan-500 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
                         <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
                         <span>+ Horas</span>
@@ -478,7 +478,7 @@ export function ApuracaoLideresView({
                         type="button"
                         onClick={() => setExpandidoId(aberto ? null : setor.id)}
                         aria-expanded={aberto}
-                        className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-900 dark:bg-slate-800 text-white text-xs font-heading font-bold hover:border-cyan-500 flex items-center gap-1 cursor-pointer"
+                        className="h-8 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-900 dark:bg-slate-800 text-white text-xs font-heading font-bold hover:border-cyan-500 flex items-center gap-1 cursor-pointer whitespace-nowrap"
                       >
                         <span>{aberto ? "Ocultar" : "Equipe e Conta"}</span>
                         {aberto ? (
