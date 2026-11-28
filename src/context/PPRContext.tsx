@@ -4,64 +4,81 @@ import React, {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { AGF_SEED_STATE } from "@/data/agfSeedData";
-import {
-  calcularDesafioPPR,
-  calcularPPRColaborador,
-} from "@/services/pprCalculator";
-import { simularSincronizacaoDW } from "@/services/indicadoresDWService";
+import { calcularSetorLider } from "@/services/pprCalculator";
+import { formatBRL } from "@/lib/utils";
 import type {
-  Classe,
-  Colaborador,
-  FechamentoPPRRegistro,
-  IndicadorCanvas,
-  IntegracaoIndicadorDW,
+  ApontamentoFormularioHoras,
+  FechamentoMensal,
+  FonteMeta,
+  FuncionarioSetor,
   PPRDatabaseState,
-  ResultadoCalculoDesafio,
-  Setor,
+  ResultadoSetorLider,
+  SetorLider,
+  ValorFonteSetor,
 } from "@/types/ppr";
 
-const STORAGE_KEY = "gestao_ppr_agf_state_v1";
+const STORAGE_KEY = "gestao_ppr_agf_state_v2";
 const emptySubscribe = () => () => {};
+
+export interface NovoApontamentoInput {
+  competencia?: string;
+  data: string;
+  setorId: string;
+  funcionarioId?: string;
+  funcionarioNome: string;
+  autorizacaoLider: string;
+  horaInicio: string;
+  horaTermino: string;
+  chegadaReal?: string;
+  lanche: boolean;
+  observacao?: string;
+}
 
 interface PPRContextValue {
   state: PPRDatabaseState;
   hydrated: boolean;
-  getResultadoDesafio: (desafioId: string) => ResultadoCalculoDesafio | null;
-  atualizarValorIndicador: (indicadorId: string, novoValor: number) => void;
-  atualizarIntegracaoDW: (
-    indicadorId: string,
-    integracao: IntegracaoIndicadorDW
-  ) => void;
-  sincronizarIndicadorDW: (indicadorId: string) => void;
-  sincronizarTodosIndicadoresDW: (setorId?: string) => number;
-  atualizarPosicaoNo: (
-    tipo: "setor" | "classe" | "colaborador" | "indicador",
-    id: string,
-    position: { x: number; y: number }
-  ) => void;
-  atualizarColaborador: (
-    colaboradorId: string,
-    patch: Partial<Colaborador>
-  ) => void;
-  adicionarColaborador: (
-    classeId: string,
+  resultadosSetores: ResultadoSetorLider[];
+  setCompetenciaAtual: (competencia: string) => void;
+  setDiasUteisMes: (dias: number) => void;
+  setTetoBonusFontesPct: (teto: number) => void;
+  adicionarSetor: (nome: string, liderNome: string) => string;
+  atualizarSetor: (setorId: string, patch: Partial<SetorLider>) => void;
+  removerSetor: (setorId: string) => void;
+  adicionarFuncionario: (
+    setorId: string,
     nome: string,
-    cargo: string,
-    turno: string
+    horasNormaisMes?: number
+  ) => string;
+  atualizarFuncionario: (
+    funcionarioId: string,
+    patch: Partial<FuncionarioSetor>
   ) => void;
-  adicionarTurnoClasse: (classeId: string, nomeTurno: string) => void;
-  adicionarSetor: (nome: string, codigo: string, descricao: string) => void;
-  fecharPPRMensalConsolidado: (opcoes: {
-    mesSemestralIndex: number;
-    competencia: string;
-  }) => FechamentoPPRRegistro;
-  exportarBackupJSON: () => void;
-  restaurarDemoAGF: () => void;
+  removerFuncionario: (funcionarioId: string) => void;
+  adicionarApontamentos: (items: NovoApontamentoInput[]) => void;
+  atualizarApontamento: (
+    id: string,
+    patch: Partial<ApontamentoFormularioHoras>
+  ) => void;
+  removerApontamento: (id: string) => void;
+  atualizarValorFonteSetor: (
+    setorId: string,
+    fonteId: string,
+    patch: Partial<ValorFonteSetor>
+  ) => void;
+  adicionarFonte: (fonte: Omit<FonteMeta, "id">) => void;
+  atualizarFonte: (fonteId: string, patch: Partial<FonteMeta>) => void;
+  removerFonte: (fonteId: string) => void;
+  atualizarFaixaProducao: (eficiencia: number, premio: number) => void;
+  fecharMesAtual: () => FechamentoMensal;
+  exportarCSV: () => void;
+  exportarJSON: () => void;
+  restaurarDadosIniciais: () => void;
   toastMessage: string | null;
   showToast: (msg: string) => void;
 }
@@ -86,7 +103,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PPRDatabaseState;
-          if (parsed?.setores?.length) {
+          if (parsed?.setores?.length && parsed?.fontes?.length) {
             hasRestoredRef.current = true;
             setState(parsed);
             return;
@@ -107,7 +124,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch {
-      // ignore storage quota errors
+      // ignore quota errors
     }
   }, [state, hydrated]);
 
@@ -115,208 +132,276 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     setToastMessage(msg);
     setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3600);
+    }, 3200);
   };
 
-  const getResultadoDesafio = (
-    desafioId: string
-  ): ResultadoCalculoDesafio | null => {
-    const desafio = state.desafios.find((d) => d.id === desafioId);
-    if (!desafio) return null;
-    const indicadoresSetor = state.indicadores.filter(
-      (i) => i.setorId === desafio.setorId
-    );
-    return calcularDesafioPPR(desafio, indicadoresSetor);
+  const resultadosSetores = useMemo(
+    () => state.setores.map((setor) => calcularSetorLider(setor, state)),
+    [state]
+  );
+
+  const setCompetenciaAtual = (competenciaAtual: string) => {
+    setState((prev) => ({ ...prev, competenciaAtual }));
   };
 
-  const atualizarValorIndicador = (indicadorId: string, novoValor: number) => {
+  const setDiasUteisMes = (dias: number) => {
     setState((prev) => ({
       ...prev,
-      indicadores: prev.indicadores.map((ind) =>
-        ind.id === indicadorId ? { ...ind, valorApurado: novoValor } : ind
+      diasUteisMes: Math.max(1, Math.min(31, Math.round(dias) || 22)),
+    }));
+  };
+
+  const setTetoBonusFontesPct = (teto: number) => {
+    setState((prev) => ({
+      ...prev,
+      tetoBonusFontesPct: Math.max(0, Math.min(100, teto)),
+    }));
+  };
+
+  const adicionarSetor = (nome: string, liderNome: string): string => {
+    const id = `setor_${Date.now()}`;
+    const novo: SetorLider = {
+      id,
+      nome: nome.trim(),
+      liderNome: liderNome.trim() || "Líder",
+      horasBaseCLT: 220,
+      horasNormaisPadrao: 176,
+      valoresFontes: state.fontes.map((f) => ({
+        fonteId: f.id,
+        valorManual: f.metaBonus,
+        usarAutomatico: f.origemDados !== "manual",
+      })),
+    };
+    setState((prev) => ({ ...prev, setores: [...prev.setores, novo] }));
+    showToast(`Setor "${novo.nome}" adicionado.`);
+    return id;
+  };
+
+  const atualizarSetor = (setorId: string, patch: Partial<SetorLider>) => {
+    setState((prev) => ({
+      ...prev,
+      setores: prev.setores.map((s) =>
+        s.id === setorId ? { ...s, ...patch } : s
       ),
     }));
   };
 
-  const atualizarIntegracaoDW = (
-    indicadorId: string,
-    integracao: IntegracaoIndicadorDW
+  const removerSetor = (setorId: string) => {
+    setState((prev) => ({
+      ...prev,
+      setores: prev.setores.filter((s) => s.id !== setorId),
+      funcionarios: prev.funcionarios.filter((f) => f.setorId !== setorId),
+      apontamentos: prev.apontamentos.filter((a) => a.setorId !== setorId),
+    }));
+    showToast("Setor removido.");
+  };
+
+  const adicionarFuncionario = (
+    setorId: string,
+    nome: string,
+    horasNormaisMes?: number
+  ): string => {
+    const setor = state.setores.find((s) => s.id === setorId);
+    const id = `func_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const novo: FuncionarioSetor = {
+      id,
+      setorId,
+      nome: nome.trim(),
+      horasNormaisMes: horasNormaisMes ?? setor?.horasNormaisPadrao ?? 176,
+      horasDescontoManual: 0,
+      teveFaltaInjustificada: false,
+    };
+    setState((prev) => ({
+      ...prev,
+      funcionarios: [...prev.funcionarios, novo],
+    }));
+    return id;
+  };
+
+  const atualizarFuncionario = (
+    funcionarioId: string,
+    patch: Partial<FuncionarioSetor>
   ) => {
     setState((prev) => ({
       ...prev,
-      indicadores: prev.indicadores.map((ind) =>
-        ind.id === indicadorId ? { ...ind, integracaoDW: integracao } : ind
+      funcionarios: prev.funcionarios.map((f) =>
+        f.id === funcionarioId ? { ...f, ...patch } : f
       ),
     }));
-    showToast("Configuração BD / View DW salva no indicador.");
   };
 
-  const sincronizarIndicadorDW = (indicadorId: string) => {
-    let atualizado: IndicadorCanvas | undefined;
+  const removerFuncionario = (funcionarioId: string) => {
     setState((prev) => ({
       ...prev,
-      indicadores: prev.indicadores.map((ind) => {
-        if (ind.id !== indicadorId) return ind;
-        const { novoValor, timestamp } = simularSincronizacaoDW(ind);
-        atualizado = {
-          ...ind,
-          valorApurado: novoValor,
-          integracaoDW: ind.integracaoDW
-            ? { ...ind.integracaoDW, ultimaSincronizacao: timestamp }
-            : undefined,
-        };
-        return atualizado;
-      }),
+      funcionarios: prev.funcionarios.filter((f) => f.id !== funcionarioId),
     }));
-    if (atualizado) {
-      showToast(
-        `Indicador "${atualizado.nome}" sincronizado com DW (${atualizado.valorApurado}${atualizado.unidade}).`
-      );
-    }
   };
 
-  const sincronizarTodosIndicadoresDW = (setorId?: string): number => {
-    let count = 0;
-    setState((prev) => ({
-      ...prev,
-      indicadores: prev.indicadores.map((ind) => {
-        if (setorId && ind.setorId !== setorId) return ind;
-        if (!ind.integracaoDW?.ativa) return ind;
-        count += 1;
-        const { novoValor, timestamp } = simularSincronizacaoDW(ind);
-        return {
-          ...ind,
-          valorApurado: novoValor,
-          integracaoDW: {
-            ...ind.integracaoDW,
-            ultimaSincronizacao: timestamp,
-          },
-        };
-      }),
-    }));
-    showToast(
-      count > 0
-        ? `${count} indicadores sincronizados com Views de DW.`
-        : "Nenhuma View DW ativa para sincronizar."
-    );
-    return count;
-  };
+  const adicionarApontamentos = (items: NovoApontamentoInput[]) => {
+    if (items.length === 0) return;
 
-  const atualizarPosicaoNo = (
-    tipo: "setor" | "classe" | "colaborador" | "indicador",
-    id: string,
-    position: { x: number; y: number }
-  ) => {
     setState((prev) => {
-      if (tipo === "setor") {
-        return {
-          ...prev,
-          setores: prev.setores.map((s) =>
-            s.id === id ? { ...s, position } : s
-          ),
-        };
-      }
-      if (tipo === "classe") {
-        return {
-          ...prev,
-          classes: prev.classes.map((c) =>
-            c.id === id ? { ...c, position } : c
-          ),
-        };
-      }
-      if (tipo === "colaborador") {
-        return {
-          ...prev,
-          colaboradores: prev.colaboradores.map((c) =>
-            c.id === id ? { ...c, position } : c
-          ),
-        };
-      }
+      const nextFuncionarios = [...prev.funcionarios];
+      const nextApontamentos: ApontamentoFormularioHoras[] = [];
+      const norm = (s: string) => s.trim().toLowerCase();
+
+      items.forEach((item, idx) => {
+        const nomeLimpo = item.funcionarioNome.trim();
+        if (!nomeLimpo) return;
+
+        let funcMatch = nextFuncionarios.find(
+          (f) =>
+            f.setorId === item.setorId &&
+            (f.id === item.funcionarioId || norm(f.nome) === norm(nomeLimpo))
+        );
+
+        if (!funcMatch) {
+          const setor = prev.setores.find((s) => s.id === item.setorId);
+          funcMatch = {
+            id: `func_${Date.now()}_${idx}_${Math.random()
+              .toString(36)
+              .slice(2, 5)}`,
+            setorId: item.setorId,
+            nome: nomeLimpo,
+            horasNormaisMes: setor?.horasNormaisPadrao ?? 176,
+            horasDescontoManual: 0,
+            teveFaltaInjustificada: false,
+          };
+          nextFuncionarios.push(funcMatch);
+        }
+
+        nextApontamentos.push({
+          id: `ap_${Date.now()}_${idx}_${Math.random()
+            .toString(36)
+            .slice(2, 5)}`,
+          competencia: item.competencia || prev.competenciaAtual,
+          data: item.data,
+          setorId: item.setorId,
+          funcionarioId: funcMatch.id,
+          funcionarioNome: funcMatch.nome,
+          autorizacaoLider: item.autorizacaoLider,
+          horaInicio: item.horaInicio,
+          horaTermino: item.horaTermino,
+          chegadaReal: item.chegadaReal?.trim() || undefined,
+          lanche: item.lanche,
+          observacao: item.observacao?.trim() || undefined,
+        });
+      });
+
       return {
         ...prev,
-        indicadores: prev.indicadores.map((i) =>
-          i.id === id ? { ...i, position } : i
-        ),
+        funcionarios: nextFuncionarios,
+        apontamentos: [...nextApontamentos, ...prev.apontamentos],
       };
     });
-  };
 
-  const atualizarColaborador = (
-    colaboradorId: string,
-    patch: Partial<Colaborador>
-  ) => {
-    setState((prev) => ({
-      ...prev,
-      colaboradores: prev.colaboradores.map((c) =>
-        c.id === colaboradorId ? { ...c, ...patch } : c
-      ),
-    }));
-  };
-
-  const adicionarColaborador = (
-    classeId: string,
-    nome: string,
-    cargo: string,
-    turno: string
-  ) => {
-    const classe = state.classes.find((c) => c.id === classeId);
-    if (!classe) return;
-    const colabsDaClasse = state.colaboradores.filter(
-      (c) => c.classeId === classeId
+    showToast(
+      items.length === 1
+        ? "Registro salvo no formulário."
+        : `${items.length} registros salvos no formulário.`
     );
-    const novo: Colaborador = {
-      id: `col_${Date.now()}`,
-      classeId,
-      setorId: classe.setorId,
-      nome,
-      cargo: cargo || "Colaborador AGF",
-      turno: turno || classe.turnos[0] || "1º Turno",
-      horasPrevistasMes: 220,
-      horasTrabalhadasMes: 220,
-      position: {
-        x: classe.position.x + 440,
-        y: classe.position.y + colabsDaClasse.length * 195,
-      },
-    };
-    setState((prev) => ({
-      ...prev,
-      colaboradores: [...prev.colaboradores, novo],
-    }));
-    showToast(`Colaborador "${nome}" cadastrado na classe.`);
   };
 
-  const adicionarTurnoClasse = (classeId: string, nomeTurno: string) => {
-    const t = nomeTurno.trim();
-    if (!t) return;
+  const atualizarApontamento = (
+    id: string,
+    patch: Partial<ApontamentoFormularioHoras>
+  ) => {
     setState((prev) => ({
       ...prev,
-      classes: prev.classes.map((c) =>
-        c.id === classeId && !c.turnos.includes(t)
-          ? { ...c, turnos: [...c.turnos, t] }
-          : c
+      apontamentos: prev.apontamentos.map((a) =>
+        a.id === id ? { ...a, ...patch } : a
       ),
     }));
   };
 
-  const adicionarSetor = (nome: string, codigo: string, descricao: string) => {
-    const novoSetor: Setor = {
-      id: `setor_${Date.now()}`,
-      nome,
-      codigo: codigo || "AGF-NOVO",
-      descricao: descricao || "Setor produtivo AGF",
-      position: { x: 460, y: 120 + state.setores.length * 520 },
-    };
+  const removerApontamento = (id: string) => {
     setState((prev) => ({
       ...prev,
-      setores: [...prev.setores, novoSetor],
+      apontamentos: prev.apontamentos.filter((a) => a.id !== id),
     }));
-    showToast(`Setor "${nome}" adicionado ao Canvas.`);
   };
 
-  const downloadJson = (filename: string, payload: unknown) => {
-    const blob = new Blob([JSON.stringify(payload, null, 2)], {
-      type: "application/json",
-    });
+  const atualizarValorFonteSetor = (
+    setorId: string,
+    fonteId: string,
+    patch: Partial<ValorFonteSetor>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      setores: prev.setores.map((setor) => {
+        if (setor.id !== setorId) return setor;
+        const exists = setor.valoresFontes.some((vf) => vf.fonteId === fonteId);
+        const valoresFontes = exists
+          ? setor.valoresFontes.map((vf) =>
+              vf.fonteId === fonteId ? { ...vf, ...patch } : vf
+            )
+          : [
+              ...setor.valoresFontes,
+              {
+                fonteId,
+                valorManual: 0,
+                usarAutomatico: false,
+                ...patch,
+              },
+            ];
+        return { ...setor, valoresFontes };
+      }),
+    }));
+  };
+
+  const adicionarFonte = (fonteInput: Omit<FonteMeta, "id">) => {
+    const id = `fonte_${Date.now()}`;
+    const novaFonte: FonteMeta = { ...fonteInput, id };
+    setState((prev) => ({
+      ...prev,
+      fontes: [...prev.fontes, novaFonte],
+      setores: prev.setores.map((s) => ({
+        ...s,
+        valoresFontes: [
+          ...s.valoresFontes,
+          {
+            fonteId: id,
+            valorManual: novaFonte.metaBonus,
+            usarAutomatico: novaFonte.origemDados !== "manual",
+          },
+        ],
+      })),
+    }));
+    showToast(`Fonte "${novaFonte.nome}" adicionada.`);
+  };
+
+  const atualizarFonte = (fonteId: string, patch: Partial<FonteMeta>) => {
+    setState((prev) => ({
+      ...prev,
+      fontes: prev.fontes.map((f) =>
+        f.id === fonteId ? { ...f, ...patch } : f
+      ),
+    }));
+  };
+
+  const removerFonte = (fonteId: string) => {
+    setState((prev) => ({
+      ...prev,
+      fontes: prev.fontes.filter((f) => f.id !== fonteId),
+      setores: prev.setores.map((s) => ({
+        ...s,
+        valoresFontes: s.valoresFontes.filter((vf) => vf.fonteId !== fonteId),
+      })),
+    }));
+    showToast("Fonte removida.");
+  };
+
+  const atualizarFaixaProducao = (eficiencia: number, premio: number) => {
+    setState((prev) => ({
+      ...prev,
+      faixasProducao: prev.faixasProducao.map((f) =>
+        f.eficiencia === eficiencia ? { ...f, premio: Math.max(0, premio) } : f
+      ),
+    }));
+  };
+
+  const downloadBlob = (filename: string, content: string, mime: string) => {
+    const blob = new Blob([content], { type: mime });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -327,101 +412,105 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     URL.revokeObjectURL(url);
   };
 
-  const fecharPPRMensalConsolidado = (opcoes: {
-    mesSemestralIndex: number;
-    competencia: string;
-  }): FechamentoPPRRegistro => {
+  const exportarCSV = () => {
+    const header = [
+      "Competência",
+      "Setor",
+      "Líder",
+      "Funcionários",
+      "Média Horas/Func.",
+      "Eficiência (%)",
+      "Produção (R$)",
+      "Bônus Fontes (%)",
+      "Status Mínimo",
+      "PPR Final (R$)",
+    ].join(";");
+
+    const rows = resultadosSetores.map((r) =>
+      [
+        state.competenciaAtual,
+        r.setor.nome,
+        r.setor.liderNome,
+        r.qtdFuncionarios,
+        r.mediaHorasPorFunc.toFixed(2).replace(".", ","),
+        r.eficienciaPct.toFixed(2).replace(".", ","),
+        r.premioProducao.toFixed(2).replace(".", ","),
+        `${r.bonusAplicadoPct.toFixed(1).replace(".", ",")}%`,
+        r.anulouPorMinimo
+          ? `ANULADO (${r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")})`
+          : "OK",
+        r.premioFinal.toFixed(2).replace(".", ","),
+      ].join(";")
+    );
+
+    const total = resultadosSetores.reduce((acc, r) => acc + r.premioFinal, 0);
+    rows.push(`TOTAL;;;;;;;;;${total.toFixed(2).replace(".", ",")}`);
+
+    downloadBlob(
+      `ppr-lideres-agf-${state.competenciaAtual}.csv`,
+      "\uFEFF" + [header, ...rows].join("\n"),
+      "text/csv;charset=utf-8;"
+    );
+    showToast("Planilha CSV exportada.");
+  };
+
+  const exportarJSON = () => {
+    downloadBlob(
+      `backup-ppr-agf-${state.competenciaAtual}.json`,
+      JSON.stringify(state, null, 2),
+      "application/json"
+    );
+    showToast("Backup JSON exportado.");
+  };
+
+  const fecharMesAtual = (): FechamentoMensal => {
     const hoje = new Date().toISOString().slice(0, 10);
-    let totalPagarGeral = 0;
-    let totalColaboradores = 0;
-    const resumoClasses: FechamentoPPRRegistro["resumoClasses"] = [];
+    const resumoSetores = resultadosSetores.map((r) => ({
+      setorId: r.setor.id,
+      setorNome: r.setor.nome,
+      liderNome: r.setor.liderNome,
+      qtdFuncionarios: r.qtdFuncionarios,
+      mediaHorasPorFunc: r.mediaHorasPorFunc,
+      eficienciaPct: r.eficienciaPct,
+      premioProducao: r.premioProducao,
+      bonusFontesPct: r.bonusAplicadoPct,
+      anulouPorMinimo: r.anulouPorMinimo,
+      motivoAnulacao: r.anulouPorMinimo
+        ? r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
+        : undefined,
+      premioFinal: r.premioFinal,
+    }));
 
-    const novasClasses: Classe[] = state.classes.map((cls) => {
-      const desafio = state.desafios.find((d) => d.id === cls.desafioId);
-      const setor = state.setores.find((s) => s.id === cls.setorId);
-      const inds = state.indicadores.filter((i) => i.setorId === cls.setorId);
-      const res = desafio ? calcularDesafioPPR(desafio, inds) : null;
-      const premioBase100 = res?.premioFinalBase100 ?? 0;
+    const totalFolhaPPR = Number(
+      resumoSetores.reduce((acc, s) => acc + s.premioFinal, 0).toFixed(2)
+    );
 
-      const colabs = state.colaboradores.filter((c) => c.classeId === cls.id);
-      const totalEquipe = colabs.reduce(
-        (acc, c) => acc + calcularPPRColaborador(c, premioBase100).valorFinal,
-        0
-      );
-
-      totalPagarGeral += totalEquipe;
-      totalColaboradores += colabs.length;
-
-      resumoClasses.push({
-        classeId: cls.id,
-        classeNome: cls.nome,
-        setorNome: setor?.nome ?? "-",
-        modeloPPR: cls.modeloPPR,
-        eficiencia: res?.eficienciaApurada ?? 80,
-        premioBase100,
-        totalEquipe: Number(totalEquipe.toFixed(2)),
-      });
-
-      if (cls.modeloPPR === "semestral" && res) {
-        const filtrado = cls.historicoSemestral.filter(
-          (h) => h.mesIndex !== opcoes.mesSemestralIndex
-        );
-        return {
-          ...cls,
-          historicoSemestral: [
-            ...filtrado,
-            {
-              mesIndex: opcoes.mesSemestralIndex,
-              competencia: opcoes.competencia,
-              eficienciaApurada: res.eficienciaApurada,
-              premioBase: res.premioBaseEficiencia,
-              ajusteTotalPct: res.somaAjustesLimitadaPct,
-              premioFinalBase100: res.premioFinalBase100,
-              fechadoEm: hoje,
-            },
-          ].sort((a, b) => a.mesIndex - b.mesIndex),
-        };
-      }
-      return cls;
-    });
-
-    const registro: FechamentoPPRRegistro = {
+    const registro: FechamentoMensal = {
       id: `fech_${Date.now()}`,
-      competencia: opcoes.competencia,
-      mesSemestralIndex: opcoes.mesSemestralIndex,
+      competencia: state.competenciaAtual,
       fechadoEm: hoje,
-      totalPagarGeral: Number(totalPagarGeral.toFixed(2)),
-      totalColaboradores,
-      resumoClasses,
+      totalFolhaPPR,
+      resumoSetores,
     };
 
-    const nextState: PPRDatabaseState = {
-      ...state,
-      classes: novasClasses,
-      fechamentos: [registro, ...state.fechamentos],
-    };
+    setState((prev) => ({
+      ...prev,
+      fechamentos: [
+        registro,
+        ...prev.fechamentos.filter((f) => f.competencia !== prev.competenciaAtual),
+      ],
+    }));
 
-    setState(nextState);
-    downloadJson(`fechamento-ppr-agf-${hoje}.json`, {
-      fechamento: registro,
-      snapshotCompleto: nextState,
-    });
     showToast(
-      `Fechamento "${opcoes.competencia}" consolidado e Backup JSON baixado.`
+      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaPPR)}.`
     );
     return registro;
   };
 
-  const exportarBackupJSON = () => {
-    const hoje = new Date().toISOString().slice(0, 10);
-    downloadJson(`backup-gestao-ppr-agf-${hoje}.json`, state);
-    showToast("Backup JSON completo da AGF exportado.");
-  };
-
-  const restaurarDemoAGF = () => {
+  const restaurarDadosIniciais = () => {
     setState(AGF_SEED_STATE);
     localStorage.removeItem(STORAGE_KEY);
-    showToast("Base Demo AGF restaurada ao estado inicial.");
+    showToast("Dados de exemplo restaurados.");
   };
 
   return (
@@ -429,19 +518,28 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         hydrated,
-        getResultadoDesafio,
-        atualizarValorIndicador,
-        atualizarIntegracaoDW,
-        sincronizarIndicadorDW,
-        sincronizarTodosIndicadoresDW,
-        atualizarPosicaoNo,
-        atualizarColaborador,
-        adicionarColaborador,
-        adicionarTurnoClasse,
+        resultadosSetores,
+        setCompetenciaAtual,
+        setDiasUteisMes,
+        setTetoBonusFontesPct,
         adicionarSetor,
-        fecharPPRMensalConsolidado,
-        exportarBackupJSON,
-        restaurarDemoAGF,
+        atualizarSetor,
+        removerSetor,
+        adicionarFuncionario,
+        atualizarFuncionario,
+        removerFuncionario,
+        adicionarApontamentos,
+        atualizarApontamento,
+        removerApontamento,
+        atualizarValorFonteSetor,
+        adicionarFonte,
+        atualizarFonte,
+        removerFonte,
+        atualizarFaixaProducao,
+        fecharMesAtual,
+        exportarCSV,
+        exportarJSON,
+        restaurarDadosIniciais,
         toastMessage,
         showToast,
       }}

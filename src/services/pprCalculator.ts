@@ -1,234 +1,347 @@
 import type {
-  Colaborador,
-  DesafioPPR,
-  IndicadorCanvas,
-  RegraIndicadorModulador,
-  ResultadoCalculoDesafio,
-  ResultadoModuladorDetalhe,
+  ApontamentoFormularioHoras,
+  AvaliacaoFonteResultado,
+  CalculoFuncionarioResumo,
+  FaixaEficiencia,
+  FonteMeta,
+  PPRDatabaseState,
+  ResultadoSetorLider,
+  SetorLider,
 } from "@/types/ppr";
 
-export function avaliarFaixaEficiencia(
-  desafio: DesafioPPR,
-  eficiencia: number
-): { premio: number; label: string } {
-  const ordenadas = [...desafio.faixasEficiencia].sort(
-    (a, b) => a.eficiencia - b.eficiencia
-  );
-  if (ordenadas.length === 0) {
-    return { premio: 0, label: "Sem faixas" };
+export function parseHoraParaMinutos(hora?: string): number | null {
+  if (!hora) return null;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(hora.trim());
+  if (!match) return null;
+  const h = Number(match[1]);
+  const m = Number(match[2]);
+  if (Number.isNaN(h) || Number.isNaN(m) || h < 0 || h > 23 || m < 0 || m > 59) {
+    return null;
   }
-  const efFloor = Math.floor(eficiencia + 1e-6);
+  return h * 60 + m;
+}
+
+export function formatHorasDecimais(horas: number): string {
+  return `${horas.toFixed(1).replace(".", ",")}h`;
+}
+
+export function formatMinutosParaHoras(minutos: number): string {
+  const h = Math.floor(minutos / 60);
+  const m = Math.round(minutos % 60);
+  return `${String(h).padStart(2, "0")}h${String(m).padStart(2, "0")}`;
+}
+
+export interface DetalheHorasApontamento {
+  horasProgramadas: number;
+  horasEfetivas: number;
+  atrasoMinutos: number;
+  teveAtraso: boolean;
+  isSabado: boolean;
+  foraRegraSemana: boolean;
+}
+
+export function calcularHorasApontamento(
+  ap: ApontamentoFormularioHoras
+): DetalheHorasApontamento {
+  const ini = parseHoraParaMinutos(ap.horaInicio);
+  const fimRaw = parseHoraParaMinutos(ap.horaTermino);
+
+  const dateObj = ap.data ? new Date(`${ap.data}T12:00:00`) : null;
+  const isSabado = dateObj ? dateObj.getDay() === 6 : false;
+
+  if (ini === null || fimRaw === null) {
+    return {
+      horasProgramadas: 0,
+      horasEfetivas: 0,
+      atrasoMinutos: 0,
+      teveAtraso: false,
+      isSabado,
+      foraRegraSemana: false,
+    };
+  }
+
+  const fim = fimRaw < ini ? fimRaw + 24 * 60 : fimRaw;
+  const horasProgramadas = Number(((fim - ini) / 60).toFixed(2));
+
+  let atrasoMinutos = 0;
+  let inicioEfetivo = ini;
+
+  if (ap.chegadaReal) {
+    const chegadaRaw = parseHoraParaMinutos(ap.chegadaReal);
+    if (chegadaRaw !== null) {
+      const chegada =
+        chegadaRaw < ini && fim >= 24 * 60 ? chegadaRaw + 24 * 60 : chegadaRaw;
+      if (chegada > ini) {
+        atrasoMinutos = chegada - ini;
+        inicioEfetivo = Math.min(fim, chegada);
+      }
+    }
+  }
+
+  const horasEfetivas = Number(
+    Math.max(0, (fim - inicioEfetivo) / 60).toFixed(2)
+  );
+  const foraRegraSemana =
+    !isSabado &&
+    horasProgramadas > 0 &&
+    (horasProgramadas < 1 || horasProgramadas > 2);
+
+  return {
+    horasProgramadas,
+    horasEfetivas,
+    atrasoMinutos,
+    teveAtraso: atrasoMinutos > 0,
+    isSabado,
+    foraRegraSemana,
+  };
+}
+
+export function avaliarFaixaEficiencia(
+  faixas: FaixaEficiencia[],
+  eficienciaPct: number
+): { premio: number; label: string } {
+  const ordenadas = [...faixas].sort((a, b) => a.eficiencia - b.eficiencia);
+  if (ordenadas.length === 0) {
+    return { premio: 0, label: "Sem tabela" };
+  }
+
+  const efFloor = Math.floor(eficienciaPct + 1e-6);
   if (efFloor < ordenadas[0].eficiencia) {
     return {
       premio: 0,
-      label: `Abaixo de ${ordenadas[0].eficiencia.toFixed(2)}% (Sem piso)`,
+      label: `< ${ordenadas[0].eficiencia}%`,
     };
   }
+
   let matched = ordenadas[0];
   for (const faixa of ordenadas) {
     if (efFloor >= faixa.eficiencia) {
       matched = faixa;
     }
   }
-  const isTop = matched.eficiencia === ordenadas[ordenadas.length - 1].eficiencia;
+  const isTop =
+    matched.eficiencia === ordenadas[ordenadas.length - 1].eficiencia;
+
   return {
     premio: matched.premio,
-    label: `${matched.eficiencia.toFixed(2)}%${isTop ? "+" : ""}`,
+    label: `${matched.eficiencia}%${isTop ? "+" : ""}`,
   };
 }
 
-export function avaliarFaixaModulador(
-  regra: RegraIndicadorModulador,
-  valor: number
-): { ajustePct: number; label: string } {
-  for (const faixa of regra.faixas) {
-    const minOk = faixa.min === undefined ? true : valor >= faixa.min - 1e-9;
-    const maxOk = faixa.max === undefined ? true : valor <= faixa.max + 1e-9;
-    if (minOk && maxOk) {
-      return { ajustePct: faixa.ajustePct, label: faixa.label };
+export function avaliarFonte(
+  fonte: FonteMeta,
+  valorApurado: number,
+  usandoAutomatico: boolean
+): AvaliacaoFonteResultado {
+  const eps = 1e-6;
+  const atingiuMinimo =
+    fonte.direcao === "menor"
+      ? valorApurado <= fonte.minimoAceitavel + eps
+      : valorApurado >= fonte.minimoAceitavel - eps;
+
+  const atingiuMeta =
+    fonte.direcao === "menor"
+      ? valorApurado <= fonte.metaBonus + eps
+      : valorApurado >= fonte.metaBonus - eps;
+
+  if (!atingiuMinimo) {
+    return {
+      fonte,
+      valorApurado,
+      usandoAutomatico,
+      atingiuMinimo: false,
+      atingiuMeta: false,
+      bonusGanhoPct: 0,
+      status: "anulou",
+    };
+  }
+
+  return {
+    fonte,
+    valorApurado,
+    usandoAutomatico,
+    atingiuMinimo: true,
+    atingiuMeta,
+    bonusGanhoPct: atingiuMeta ? fonte.bonusPct : 0,
+    status: atingiuMeta ? "meta" : "minimo_ok",
+  };
+}
+
+export function calcularSetorLider(
+  setor: SetorLider,
+  state: PPRDatabaseState
+): ResultadoSetorLider {
+  const funcionarios = state.funcionarios.filter(
+    (f) => f.setorId === setor.id
+  );
+  const apontamentos = state.apontamentos.filter(
+    (a) => a.setorId === setor.id && a.competencia === state.competenciaAtual
+  );
+
+  const normalize = (s: string) => s.trim().toLowerCase();
+
+  let totalHorasNormais = 0;
+  let totalHorasFormulario = 0;
+  let totalHorasDescontos = 0;
+  let totalAtrasosFormulario = 0;
+
+  const matchedApontamentoIds = new Set<string>();
+
+  const detalhesFuncionarios: CalculoFuncionarioResumo[] = funcionarios.map(
+    (func) => {
+      const apsFunc = apontamentos.filter(
+        (a) =>
+          a.funcionarioId === func.id ||
+          normalize(a.funcionarioNome) === normalize(func.nome)
+      );
+
+      let horasFormFunc = 0;
+      let minutosAtrasoFunc = 0;
+
+      for (const ap of apsFunc) {
+        matchedApontamentoIds.add(ap.id);
+        const det = calcularHorasApontamento(ap);
+        horasFormFunc += det.horasEfetivas;
+        minutosAtrasoFunc += det.atrasoMinutos;
+        if (det.teveAtraso) totalAtrasosFormulario += 1;
+      }
+
+      const horasNormais = Math.max(0, func.horasNormaisMes);
+      const horasDesconto = Math.max(0, func.horasDescontoManual);
+      const horasEfetivas = Math.max(
+        0,
+        Number((horasNormais + horasFormFunc - horasDesconto).toFixed(2))
+      );
+
+      totalHorasNormais += horasNormais;
+      totalHorasFormulario += horasFormFunc;
+      totalHorasDescontos += horasDesconto;
+
+      return {
+        funcionario: func,
+        horasNormais,
+        horasFormulario: Number(horasFormFunc.toFixed(2)),
+        minutosAtrasoFormulario: minutosAtrasoFunc,
+        horasDesconto,
+        horasEfetivas,
+        qtdRegistrosFormulario: apsFunc.length,
+      };
+    }
+  );
+
+  // Caso haja lançamentos no formulário com nome ainda não cadastrado na equipe
+  const nomesExtras = new Set<string>();
+  for (const ap of apontamentos) {
+    if (!matchedApontamentoIds.has(ap.id)) {
+      const det = calcularHorasApontamento(ap);
+      totalHorasFormulario += det.horasEfetivas;
+      if (det.teveAtraso) totalAtrasosFormulario += 1;
+      if (ap.funcionarioNome.trim()) {
+        nomesExtras.add(normalize(ap.funcionarioNome));
+      }
     }
   }
-  return { ajustePct: 0, label: "Referência (0,00%)" };
-}
 
-function calcularModeloAntigoAGF(params: {
-  isLiderGeral: boolean;
-  eficienciaNovaPct: number;
-  hePct: number;
-  faltasPct: number;
-  atrasosPct: number;
-  retrabalhoPct: number;
-  gestaoPct: number;
-}) {
-  // 80% no modelo novo equivale ao 100% da meta do regulamento original AGF
-  const producaoAntigaPct = Number(
-    ((params.eficienciaNovaPct / 80) * 100).toFixed(1)
+  const qtdFuncionarios = funcionarios.length + nomesExtras.size;
+  const totalHorasEfetivas = Number(
+    Math.max(
+      0,
+      totalHorasNormais + totalHorasFormulario - totalHorasDescontos
+    ).toFixed(2)
   );
 
-  // 1. Produção original (Líder Setor max R$ 400 | Líder Geral max R$ 500)
-  let premioProducaoAntigo = 0;
-  if (params.isLiderGeral) {
-    if (producaoAntigaPct >= 100) premioProducaoAntigo = 500;
-    else if (producaoAntigaPct >= 98) premioProducaoAntigo = 375;
-    else if (producaoAntigaPct >= 96) premioProducaoAntigo = 250;
-    else if (producaoAntigaPct >= 95) premioProducaoAntigo = 125;
-  } else {
-    if (producaoAntigaPct >= 100) premioProducaoAntigo = 400;
-    else if (producaoAntigaPct >= 98) premioProducaoAntigo = 300;
-    else if (producaoAntigaPct >= 96) premioProducaoAntigo = 200;
-    else if (producaoAntigaPct >= 95) premioProducaoAntigo = 100;
-  }
+  const mediaHorasPorFunc =
+    qtdFuncionarios > 0
+      ? Number((totalHorasEfetivas / qtdFuncionarios).toFixed(2))
+      : 0;
 
-  // 2. Horas extras original (Ranking simulado a partir do índice HE + trava >= 95%)
-  let premioHorasExtrasAntigo = 0;
-  if (producaoAntigaPct >= 95) {
-    if (params.hePct <= 1.5) premioHorasExtrasAntigo = 150;
-    else if (params.hePct <= 2.2) premioHorasExtrasAntigo = 100;
-    else if (params.hePct <= 2.8) premioHorasExtrasAntigo = 50;
-    else premioHorasExtrasAntigo = 0;
-  }
+  const baseCLT = Math.max(1, setor.horasBaseCLT || 220);
+  const eficienciaPct = Number(((mediaHorasPorFunc / baseCLT) * 100).toFixed(2));
 
-  // 3. Frequência original (Faltas R$ 100 + Atrasos R$ 50)
-  let premioFaltas = 0;
-  if (params.faltasPct === 0) premioFaltas = 100;
-  else if (params.faltasPct <= 2) premioFaltas = 80;
-  else if (params.faltasPct <= 5) premioFaltas = 50;
+  const { premio: premioProducao, label: faixaAtingidaLabel } =
+    avaliarFaixaEficiencia(state.faixasProducao, eficienciaPct);
 
-  let premioAtrasos = 0;
-  if (params.atrasosPct <= 1) premioAtrasos = 50;
-  else if (params.atrasosPct <= 3) premioAtrasos = 35;
-  else if (params.atrasosPct <= 5) premioAtrasos = 20;
+  // Taxas automáticas vindas do Formulário de Horas e da Equipe
+  const heAutoPct =
+    totalHorasNormais > 0
+      ? Number(((totalHorasFormulario / totalHorasNormais) * 100).toFixed(2))
+      : 0;
 
-  const premioFrequenciaAntigo = premioFaltas + premioAtrasos;
+  const jornadasMes = Math.max(1, qtdFuncionarios * (state.diasUteisMes || 22));
+  const atrasosAutoPct = Number(
+    ((totalAtrasosFormulario / jornadasMes) * 100).toFixed(2)
+  );
 
-  // 4. Qualidade e retrabalho original (Setor max R$ 200 | Geral max R$ 300)
-  let premioQualidadeAntigo = 0;
-  const maxQualidade = params.isLiderGeral ? 300 : 200;
-  if (params.retrabalhoPct < 2.0) premioQualidadeAntigo = maxQualidade;
-  else if (params.retrabalhoPct <= 2.45)
-    premioQualidadeAntigo = maxQualidade * 0.75;
-  else if (params.retrabalhoPct <= 2.75)
-    premioQualidadeAntigo = maxQualidade * 0.375;
+  const qtdComFalta = funcionarios.filter((f) => f.teveFaltaInjustificada).length;
+  const faltasAutoPct =
+    qtdFuncionarios > 0
+      ? Number(((qtdComFalta / qtdFuncionarios) * 100).toFixed(2))
+      : 0;
 
-  // 5. Gestão e organização 5S (max R$ 100 em 4 critérios de R$ 25)
-  let premioGestaoAntigo = 0;
-  if (params.gestaoPct >= 95) premioGestaoAntigo = 100;
-  else if (params.gestaoPct >= 85) premioGestaoAntigo = 75;
-  else if (params.gestaoPct >= 75) premioGestaoAntigo = 50;
-  else if (params.gestaoPct >= 60) premioGestaoAntigo = 25;
+  const avaliacoesFontes: AvaliacaoFonteResultado[] = state.fontes.map(
+    (fonte) => {
+      const configSetor = setor.valoresFontes.find(
+        (vf) => vf.fonteId === fonte.id
+      );
+      const podeAuto = fonte.origemDados !== "manual";
+      const usarAuto =
+        podeAuto && (configSetor ? configSetor.usarAutomatico : true);
 
-  const totalAntigoAGF =
-    premioProducaoAntigo +
-    premioHorasExtrasAntigo +
-    premioFrequenciaAntigo +
-    premioQualidadeAntigo +
-    premioGestaoAntigo;
+      let valorApurado = configSetor?.valorManual ?? fonte.metaBonus;
+      if (usarAuto) {
+        if (fonte.origemDados === "formulario_he") valorApurado = heAutoPct;
+        else if (fonte.origemDados === "formulario_atrasos")
+          valorApurado = atrasosAutoPct;
+        else if (fonte.origemDados === "equipe_faltas")
+          valorApurado = faltasAutoPct;
+      }
+
+      return avaliarFonte(fonte, valorApurado, usarAuto);
+    }
+  );
+
+  const fontesQueAnularam = avaliacoesFontes.filter((a) => !a.atingiuMinimo);
+  const anulouPorMinimo = fontesQueAnularam.length > 0;
+
+  const somaBrutaBonusPct = Number(
+    avaliacoesFontes.reduce((acc, a) => acc + a.bonusGanhoPct, 0).toFixed(2)
+  );
+
+  const teto = Math.max(0, state.tetoBonusFontesPct);
+  const bonusAplicadoPct = anulouPorMinimo
+    ? 0
+    : Math.min(teto, somaBrutaBonusPct);
+  const tetoAtingido = !anulouPorMinimo && somaBrutaBonusPct > teto;
+
+  const valorBonusFontes = anulouPorMinimo
+    ? 0
+    : Number((premioProducao * (bonusAplicadoPct / 100)).toFixed(2));
+
+  const premioFinal = anulouPorMinimo
+    ? 0
+    : Number((premioProducao + valorBonusFontes).toFixed(2));
 
   return {
-    producaoAntigaPct,
-    premioProducaoAntigo,
-    premioHorasExtrasAntigo,
-    premioFrequenciaAntigo,
-    premioQualidadeAntigo,
-    premioGestaoAntigo,
-    totalAntigoAGF,
-  };
-}
-
-export function calcularDesafioPPR(
-  desafio: DesafioPPR,
-  indicadoresSetor: IndicadorCanvas[]
-): ResultadoCalculoDesafio {
-  const indEficiencia = indicadoresSetor.find(
-    (i) => i.chave === desafio.chaveEficiencia
-  );
-  const eficienciaApurada = indEficiencia ? indEficiencia.valorApurado : 80;
-  const { premio: premioBaseEficiencia, label: faixaEficienciaLabel } =
-    avaliarFaixaEficiencia(desafio, eficienciaApurada);
-
-  const detalhesModuladores: ResultadoModuladorDetalhe[] = [];
-  let somaAjustesBrutaPct = 0;
-
-  for (const regra of desafio.moduladores) {
-    const ind = indicadoresSetor.find((i) => i.chave === regra.chave);
-    const valorApurado = ind ? ind.valorApurado : 0;
-    const { ajustePct, label } = avaliarFaixaModulador(regra, valorApurado);
-    somaAjustesBrutaPct += ajustePct;
-    detalhesModuladores.push({
-      chave: regra.chave,
-      nome: regra.nome,
-      valorApurado,
-      unidade: regra.unidade,
-      ajustePct,
-      faixaAtingida: label,
-    });
-  }
-
-  const somaAjustesLimitadaPct = Math.max(
-    -Math.abs(desafio.perdaMaximaPct),
-    Math.min(Math.abs(desafio.ganhoMaximoPct), somaAjustesBrutaPct)
-  );
-
-  const valorAjustes = Number(
-    (premioBaseEficiencia * (somaAjustesLimitadaPct / 100)).toFixed(2)
-  );
-  const premioFinalBase100 = Number(
-    Math.max(0, premioBaseEficiencia + valorAjustes).toFixed(2)
-  );
-
-  const findVal = (chave: string, fallback: number) =>
-    indicadoresSetor.find((i) => i.chave === chave)?.valorApurado ?? fallback;
-
-  const antigo = calcularModeloAntigoAGF({
-    isLiderGeral: desafio.perfil === "lider_geral",
-    eficienciaNovaPct: eficienciaApurada,
-    hePct: findVal("controle_horas_extras", 2.5),
-    faltasPct: findVal("frequencia_faltas", 1.5),
-    atrasosPct: findVal("frequencia_atrasos", 1.0),
-    retrabalhoPct: findVal("qualidade_retrabalho", 2.48),
-    gestaoPct: findVal("gestao_organizacao_5s", 90),
-  });
-
-  return {
-    eficienciaApurada,
-    faixaEficienciaLabel,
-    premioBaseEficiencia,
-    somaAjustesBrutaPct,
-    somaAjustesLimitadaPct,
-    valorAjustes,
-    premioFinalBase100,
-    detalhesModuladores,
-    comparativoModeloAntigoAGF: {
-      ...antigo,
-      diferencaValor: Number(
-        (premioFinalBase100 - antigo.totalAntigoAGF).toFixed(2)
-      ),
-    },
-  };
-}
-
-export function calcularPPRColaborador(
-  colaborador: Colaborador,
-  premioBase100: number
-): {
-  fatorProporcionalidade: number;
-  ajusteIndividualPct: number;
-  valorProporcional: number;
-  valorFinal: number;
-} {
-  const prev = Math.max(1, colaborador.horasPrevistasMes || 220);
-  const trab = Math.max(0, Math.min(prev, colaborador.horasTrabalhadasMes ?? prev));
-  const fatorProporcionalidade = Number((trab / prev).toFixed(4));
-  const valorProporcional = Number((premioBase100 * fatorProporcionalidade).toFixed(2));
-  const ajusteIndividualPct = colaborador.ajusteIndividualPct ?? 0;
-  const valorFinal = Number(
-    Math.max(0, valorProporcional * (1 + ajusteIndividualPct / 100)).toFixed(2)
-  );
-
-  return {
-    fatorProporcionalidade,
-    ajusteIndividualPct,
-    valorProporcional,
-    valorFinal,
+    setor,
+    qtdFuncionarios,
+    totalHorasNormais: Number(totalHorasNormais.toFixed(2)),
+    totalHorasFormulario: Number(totalHorasFormulario.toFixed(2)),
+    totalHorasDescontos: Number(totalHorasDescontos.toFixed(2)),
+    totalHorasEfetivas,
+    mediaHorasPorFunc,
+    eficienciaPct,
+    faixaAtingidaLabel,
+    premioProducao,
+    avaliacoesFontes,
+    somaBrutaBonusPct,
+    bonusAplicadoPct,
+    tetoAtingido,
+    anulouPorMinimo,
+    fontesQueAnularam,
+    valorBonusFontes,
+    premioFinal,
+    detalhesFuncionarios,
+    totalRegistrosFormulario: apontamentos.length,
+    totalAtrasosFormulario,
   };
 }

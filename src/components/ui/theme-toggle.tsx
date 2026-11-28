@@ -16,7 +16,7 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="w-11 h-11 rounded-full border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80" />
+      <div className="w-10 h-10 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)]" />
     );
   }
 
@@ -26,9 +26,9 @@ export function ThemeToggle() {
     <button
       type="button"
       onClick={() => setTheme(isDark ? "light" : "dark")}
-      aria-label={isDark ? "Ativar Modo Claro" : "Ativar Modo Escuro"}
-      className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center border border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 text-slate-800 dark:text-cyan-300 hover:border-cyan-500 transition-all cursor-pointer shadow-sm"
-      title={isDark ? "Alternar para Porcelana (Claro)" : "Alternar para Obsidian (Escuro)"}
+      aria-label={isDark ? "Tema claro" : "Tema escuro"}
+      title={isDark ? "Tema claro" : "Tema escuro"}
+      className="w-10 h-10 rounded-lg flex items-center justify-center border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--ink-muted)] transition-colors cursor-pointer"
     >
       {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
     </button>

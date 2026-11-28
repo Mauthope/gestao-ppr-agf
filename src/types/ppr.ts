@@ -1,183 +1,142 @@
-export type ChaveIndicadorCalculo =
-  | "eficiencia_setor_agf"
-  | "eficiencia_geral_agf"
-  | "eficiencia_operacional_agf"
-  | "qualidade_retrabalho"
-  | "controle_horas_extras"
-  | "frequencia_faltas"
-  | "frequencia_atrasos"
-  | "gestao_organizacao_5s";
-
-export type ModeloPPR = "mensal" | "semestral";
-
 export interface FaixaEficiencia {
-  eficiencia: number; // 72 a 93 (80 = Referência Antigo 100% AGF)
+  eficiencia: number; // 72 a 93+ (80 = Meta Base R$ 900)
   premio: number;
   destaque?: boolean;
-  nota?: string;
 }
 
-export interface FaixaModulador {
-  id: string;
-  label: string;
-  min?: number;
-  max?: number;
-  ajustePct: number; // ex: -10, -7.5, 0, +5, +10
-  isReferencia?: boolean;
-}
+export type DirecaoMeta = "menor" | "maior";
 
-export interface RegraIndicadorModulador {
-  chave: Exclude<
-    ChaveIndicadorCalculo,
-    "eficiencia_setor_agf" | "eficiencia_geral_agf" | "eficiencia_operacional_agf"
-  >;
-  nome: string;
-  unidade: "%" | "pts";
-  direcaoMelhor: "menor" | "maior";
-  faixas: FaixaModulador[];
-}
+export type OrigemDadosFonte =
+  | "manual"
+  | "formulario_he"
+  | "formulario_atrasos"
+  | "equipe_faltas";
 
-export interface DesafioPPR {
-  id: string;
-  setorId: string;
-  nome: string;
-  subtitulo: string;
-  perfil: "lider_setor" | "lider_geral" | "operacional";
-  corAccent: "amber" | "cyan" | "emerald" | "violet";
-  chaveEficiencia: "eficiencia_setor_agf" | "eficiencia_geral_agf" | "eficiencia_operacional_agf";
-  eficienciaReferencia: number; // 80%
-  ganhoMaximoPct: number; // +40
-  perdaMaximaPct: number; // -40
-  faixasEficiencia: FaixaEficiencia[];
-  moduladores: RegraIndicadorModulador[];
-}
-
-export interface IntegracaoIndicadorDW {
-  ativa: boolean;
-  tipoFonte: "manual" | "view_dw" | "banco_sql" | "supabase";
-  conexaoNome: string;
-  schema: string;
-  objetoNome: string;
-  colunaValor: string;
-  colunaTurno?: string;
-  agregacao: "AVG" | "SUM" | "LAST" | "MAX" | "MIN";
-  filtroSetor?: string;
-  queryCustomizada?: string;
-  sincronizacaoAutomatica: boolean;
-  ultimaSincronizacao?: string;
-}
-
-export interface IndicadorCanvas {
-  id: string;
-  setorId: string;
-  chave: ChaveIndicadorCalculo;
-  nome: string;
-  valorApurado: number;
-  unidade: "%" | "pts";
-  metaReferenciaLabel: string;
-  integracaoDW?: IntegracaoIndicadorDW;
-  position: { x: number; y: number };
-}
-
-export interface Setor {
+export interface FonteMeta {
   id: string;
   nome: string;
-  codigo: string;
-  descricao: string;
-  position: { x: number; y: number };
+  unidade: "%" | "pts" | "un";
+  direcao: DirecaoMeta;
+  minimoAceitavel: number; // Se não atingir, zera inclusive o valor da produção
+  metaBonus: number; // Ao atingir, soma o bônus desta fonte
+  bonusPct: number; // Peso individual (ex: 4%)
+  origemDados: OrigemDadosFonte;
+  fixa?: boolean;
 }
 
-export interface RegistroSemestralMes {
-  mesIndex: number; // 1..6
-  competencia: string;
-  eficienciaApurada: number;
-  premioBase: number;
-  ajusteTotalPct: number;
-  premioFinalBase100: number;
-  fechadoEm: string;
+export interface ValorFonteSetor {
+  fonteId: string;
+  valorManual: number;
+  usarAutomatico: boolean;
 }
 
-export interface Classe {
+export interface SetorLider {
+  id: string;
+  nome: string;
+  liderNome: string;
+  horasBaseCLT: number; // Padrão 220h (176h / 220h = 80%)
+  horasNormaisPadrao: number; // Padrão 176h (22 dias úteis x 8h)
+  valoresFontes: ValorFonteSetor[];
+}
+
+export interface FuncionarioSetor {
   id: string;
   setorId: string;
   nome: string;
-  corAccent: "amber" | "emerald" | "violet" | "cyan";
-  modeloPPR: ModeloPPR;
-  desafioId: string;
-  turnos: string[];
-  historicoSemestral: RegistroSemestralMes[];
-  position: { x: number; y: number };
+  horasNormaisMes: number; // Ex: 176h
+  horasDescontoManual: number; // Faltas ou descontos em horas no mês
+  teveFaltaInjustificada: boolean;
 }
 
-export interface Colaborador {
+export interface ApontamentoFormularioHoras {
   id: string;
-  classeId: string;
+  competencia: string; // Ex: "2026-11"
+  data: string; // YYYY-MM-DD
   setorId: string;
-  nome: string;
-  cargo: string;
-  turno: string;
-  horasPrevistasMes: number;
-  horasTrabalhadasMes: number;
-  ajusteIndividualPct?: number;
-  ajusteIndividualJustificativa?: string;
-  position: { x: number; y: number };
+  funcionarioId?: string;
+  funcionarioNome: string;
+  autorizacaoLider: string;
+  horaInicio: string; // HH:mm
+  horaTermino: string; // HH:mm
+  chegadaReal?: string; // HH:mm opcional (ex: "05:14" quando início era "05:00")
+  lanche: boolean;
+  observacao?: string;
 }
 
-export interface FechamentoPPRRegistro {
+export interface ResumoSetorFechamento {
+  setorId: string;
+  setorNome: string;
+  liderNome: string;
+  qtdFuncionarios: number;
+  mediaHorasPorFunc: number;
+  eficienciaPct: number;
+  premioProducao: number;
+  bonusFontesPct: number;
+  anulouPorMinimo: boolean;
+  motivoAnulacao?: string;
+  premioFinal: number;
+}
+
+export interface FechamentoMensal {
   id: string;
   competencia: string;
-  mesSemestralIndex: number;
   fechadoEm: string;
-  totalPagarGeral: number;
-  totalColaboradores: number;
-  resumoClasses: Array<{
-    classeId: string;
-    classeNome: string;
-    setorNome: string;
-    modeloPPR: ModeloPPR;
-    eficiencia: number;
-    premioBase100: number;
-    totalEquipe: number;
-  }>;
+  totalFolhaPPR: number;
+  resumoSetores: ResumoSetorFechamento[];
 }
 
 export interface PPRDatabaseState {
-  empresa: string;
-  versaoModelo: string;
-  setores: Setor[];
-  desafios: DesafioPPR[];
-  indicadores: IndicadorCanvas[];
-  classes: Classe[];
-  colaboradores: Colaborador[];
-  fechamentos: FechamentoPPRRegistro[];
+  competenciaAtual: string;
+  diasUteisMes: number; // Padrão 22 dias (base para % de atrasos)
+  tetoBonusFontesPct: number; // Trava máxima de 20%
+  faixasProducao: FaixaEficiencia[];
+  fontes: FonteMeta[];
+  setores: SetorLider[];
+  funcionarios: FuncionarioSetor[];
+  apontamentos: ApontamentoFormularioHoras[];
+  fechamentos: FechamentoMensal[];
 }
 
-export interface ResultadoModuladorDetalhe {
-  chave: ChaveIndicadorCalculo;
-  nome: string;
+export interface AvaliacaoFonteResultado {
+  fonte: FonteMeta;
   valorApurado: number;
-  unidade: string;
-  ajustePct: number;
-  faixaAtingida: string;
+  usandoAutomatico: boolean;
+  atingiuMinimo: boolean;
+  atingiuMeta: boolean;
+  bonusGanhoPct: number;
+  status: "meta" | "minimo_ok" | "anulou";
 }
 
-export interface ResultadoCalculoDesafio {
-  eficienciaApurada: number;
-  faixaEficienciaLabel: string;
-  premioBaseEficiencia: number;
-  somaAjustesBrutaPct: number;
-  somaAjustesLimitadaPct: number;
-  valorAjustes: number;
-  premioFinalBase100: number;
-  detalhesModuladores: ResultadoModuladorDetalhe[];
-  comparativoModeloAntigoAGF: {
-    producaoAntigaPct: number; // Reverso: 80% novo equivale a 100% antigo
-    premioProducaoAntigo: number;
-    premioHorasExtrasAntigo: number;
-    premioFrequenciaAntigo: number;
-    premioQualidadeAntigo: number;
-    premioGestaoAntigo: number;
-    totalAntigoAGF: number;
-    diferencaValor: number;
-  };
+export interface CalculoFuncionarioResumo {
+  funcionario: FuncionarioSetor;
+  horasNormais: number;
+  horasFormulario: number;
+  minutosAtrasoFormulario: number;
+  horasDesconto: number;
+  horasEfetivas: number;
+  qtdRegistrosFormulario: number;
+}
+
+export interface ResultadoSetorLider {
+  setor: SetorLider;
+  qtdFuncionarios: number;
+  totalHorasNormais: number;
+  totalHorasFormulario: number;
+  totalHorasDescontos: number;
+  totalHorasEfetivas: number;
+  mediaHorasPorFunc: number;
+  eficienciaPct: number;
+  faixaAtingidaLabel: string;
+  premioProducao: number;
+  avaliacoesFontes: AvaliacaoFonteResultado[];
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  tetoAtingido: boolean;
+  anulouPorMinimo: boolean;
+  fontesQueAnularam: AvaliacaoFonteResultado[];
+  valorBonusFontes: number;
+  premioFinal: number;
+  detalhesFuncionarios: CalculoFuncionarioResumo[];
+  totalRegistrosFormulario: number;
+  totalAtrasosFormulario: number;
 }
