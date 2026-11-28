@@ -3,31 +3,33 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
-  --bg-canvas: #f4f3ee;
+  /* Tema Claro: Neo-Tactile Porcelain com Alto Contraste */
+  --bg-base: #f8fafc;
   --bg-surface: #ffffff;
-  --bg-subtle: #eceae3;
-  --ink-primary: #18181b;
-  --ink-secondary: #52525b;
-  --ink-muted: #71717a;
-  --hairline: #e2e0d8;
-  --signal-orange: #ea580c;
-  --signal-green: #15803d;
-  --signal-amber: #b45309;
-  --signal-red: #dc2626;
+  --bg-glass: rgba(255, 255, 255, 0.94);
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #64748b;
+  --border-subtle: #e2e8f0;
+  --border-highlight: #ffffff;
+  --card-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04), inset 0 1px 0 #ffffff;
+  --card-hover-shadow: 0 20px 35px -10px rgba(6, 182, 212, 0.2), inset 0 1px 0 #ffffff;
+  --rim-cyan: #0891b2;
 }
 
 .dark {
-  --bg-canvas: #121316;
-  --bg-surface: #1b1d21;
-  --bg-subtle: #24272c;
-  --ink-primary: #f4f4f5;
-  --ink-secondary: #a1a1aa;
-  --ink-muted: #71717a;
-  --hairline: #2e3138;
-  --signal-orange: #f97316;
-  --signal-green: #22c55e;
-  --signal-amber: #f59e0b;
-  --signal-red: #ef4444;
+  /* Tema Escuro: Obsidian Liquid Glass & Neon Rim-Light */
+  --bg-base: #060a13;
+  --bg-surface: rgba(13, 20, 36, 0.78);
+  --bg-glass: rgba(10, 16, 30, 0.72);
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+  --border-subtle: rgba(51, 65, 85, 0.65);
+  --border-highlight: rgba(148, 163, 184, 0.22);
+  --card-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.65), inset 0 1px 0 0 rgba(255, 255, 255, 0.10);
+  --card-hover-shadow: 0 22px 48px -12px rgba(6, 182, 212, 0.25), 0 0 25px -5px rgba(139, 92, 246, 0.18), inset 0 1px 0 0 rgba(34, 211, 238, 0.35);
+  --rim-cyan: rgba(34, 211, 238, 0.55);
 }
 
 html {
@@ -39,16 +41,29 @@ html.dark {
 }
 
 body {
-  background-color: var(--bg-canvas);
-  color: var(--ink-primary);
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+  background-color: var(--bg-base);
+  background-attachment: fixed;
+  font-family: var(--font-inter), sans-serif;
+  color: var(--text-primary);
   min-height: 100vh;
   overflow-x: hidden;
-  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s ease, color 0.25s ease;
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% -10%, rgba(6, 182, 212, 0.08), transparent 100%),
+    radial-gradient(ellipse 70% 50% at 85% -15%, rgba(99, 102, 241, 0.06), transparent 100%),
+    radial-gradient(ellipse 60% 40% at 50% 105%, rgba(16, 185, 129, 0.05), transparent 100%);
 }
 
-h1, h2, h3, h4, .font-heading {
-  font-family: var(--font-inter), system-ui, -apple-system, sans-serif;
+.dark body,
+body.dark {
+  background-image:
+    radial-gradient(at 8% 8%, rgba(6, 182, 212, 0.12) 0px, transparent 48%),
+    radial-gradient(at 92% 90%, rgba(139, 92, 246, 0.11) 0px, transparent 48%),
+    radial-gradient(at 50% 45%, rgba(16, 185, 129, 0.04) 0px, transparent 60%);
+}
+
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-family: var(--font-outfit), sans-serif;
   letter-spacing: -0.02em;
 }
 
@@ -56,30 +71,35 @@ h1, h2, h3, h4, .font-heading {
   font-variant-numeric: tabular-nums;
 }
 
-/* Superfície tátil inspirada em instrumentos Braun / Dieter Rams */
-.rams-surface {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--hairline);
-  border-radius: 12px;
+.glow-card {
+  background: var(--bg-surface);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1.5rem;
+  box-shadow: var(--card-shadow);
+  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.rams-inset {
-  background-color: var(--bg-subtle);
-  border: 1px solid var(--hairline);
-  border-radius: 8px;
+.glow-card:hover {
+  border-color: var(--rim-cyan);
+  box-shadow: var(--card-hover-shadow);
 }
 
-.rams-input {
-  background-color: var(--bg-surface);
-  border: 1px solid var(--hairline);
-  border-radius: 8px;
-  color: var(--ink-primary);
-  transition: border-color 0.15s ease;
+.glass-capsule-shell {
+  padding: 0.3rem;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 10px 25px -6px rgba(15, 23, 42, 0.12), inset 0 1px 1px rgba(255, 255, 255, 0.9);
 }
 
-.rams-input:focus {
-  outline: none;
-  border-color: var(--signal-orange);
+.dark .glass-capsule-shell {
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.65), inset 0 1px 1px rgba(255, 255, 255, 0.12);
 }
 
 .custom-scrollbar::-webkit-scrollbar {
@@ -90,6 +110,9 @@ h1, h2, h3, h4, .font-heading {
   background: transparent;
 }
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(113, 113, 122, 0.35);
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
+}
+.custom-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(6, 182, 212, 0.65);
 }

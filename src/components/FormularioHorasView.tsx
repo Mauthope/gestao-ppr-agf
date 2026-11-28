@@ -1,19 +1,30 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { Clock, Plus, Trash2, Users } from "lucide-react";
+import {
+  ArrowRight,
+  ClipboardList,
+  Clock,
+  Plus,
+  Trash2,
+  Users,
+} from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import {
   calcularHorasApontamento,
   formatHorasDecimais,
 } from "@/services/pprCalculator";
+import { GlassCapsuleButton } from "./ui/glass-capsule-button";
+import { InfoTooltip } from "./ui/info-tooltip";
 
 interface FormularioHorasViewProps {
   initialSetorId?: string;
+  onAvancarParaLideres: () => void;
 }
 
 export function FormularioHorasView({
   initialSetorId,
+  onAvancarParaLideres,
 }: FormularioHorasViewProps) {
   const {
     state,
@@ -131,24 +142,65 @@ export function FormularioHorasView({
 
   return (
     <div className="space-y-6">
-      {/* BLOCO DE LANÇAMENTO — ESPELHO DO FORMULÁRIO EM PAPEL */}
-      <section className="rams-surface p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[var(--hairline)]">
-          <div className="flex items-center gap-2">
-            <Clock className="w-4 h-4 text-[#ea580c]" />
-            <h2 className="font-semibold text-sm text-[var(--ink-primary)]">
-              Lançar Controle de Horas
-            </h2>
+      {/* GUIA VISUAL DO PASSO 1 */}
+      <div className="glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-blue-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 border-cyan-200 dark:border-cyan-800/60">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+              1
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                  Passo 1: Passe os horários da folha de papel para cá
+                </h2>
+                <InfoTooltip
+                  title="Como funciona este passo?"
+                  text="Copie exatamente o que está no Controle de Horas Extras em papel. O sistema soma essas horas na produção do setor e também calcula sozinho o % de Horas Extras e o % de Atrasos."
+                />
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                Preencha os campos destacados abaixo. Se várias pessoas fizeram o mesmo horário, use o botão <strong>&ldquo;Vários do setor&rdquo;</strong> para lançar todas de uma vez.
+              </p>
+            </div>
           </div>
 
-          <div className="rams-inset p-1 flex items-center gap-1 text-xs">
+          <GlassCapsuleButton
+            variant="primary"
+            size="sm"
+            icon={<ArrowRight className="w-4 h-4" />}
+            onClick={onAvancarParaLideres}
+          >
+            Ir para o Passo 2
+          </GlassCapsuleButton>
+        </div>
+      </div>
+
+      {/* BLOCO DE LANÇAMENTO — ESPELHO DO FORMULÁRIO EM PAPEL */}
+      <section className="glow-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-cyan-100 dark:bg-cyan-950 text-cyan-700 dark:text-cyan-300 flex items-center justify-center">
+              <Clock className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                Novo Lançamento de Horário
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Campos em destaque claro são os que você precisa preencher
+              </p>
+            </div>
+          </div>
+
+          <div className="p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1 text-xs">
             <button
               type="button"
               onClick={() => setModo("individual")}
-              className={`px-3 py-1.5 rounded-md font-medium transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full font-heading font-bold transition-all cursor-pointer ${
                 modo === "individual"
-                  ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950 shadow-sm"
+                  : "text-slate-600 dark:text-slate-300"
               }`}
             >
               1 funcionário
@@ -156,10 +208,10 @@ export function FormularioHorasView({
             <button
               type="button"
               onClick={() => setModo("lote")}
-              className={`px-3 py-1.5 rounded-md font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-full font-heading font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 modo === "lote"
-                  ? "bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs"
-                  : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950 shadow-sm"
+                  : "text-slate-600 dark:text-slate-300"
               }`}
             >
               <Users className="w-3.5 h-3.5" />
@@ -171,25 +223,34 @@ export function FormularioHorasView({
         {/* CAMPOS BASE DO FORMULÁRIO */}
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Data
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Data</span>
+              <InfoTooltip
+                title="Data da folha"
+                text="Data escrita no topo da folha de Controle de Horas Extras. Em dias de semana (segunda a sexta), horas fora de 1h–2h geram um aviso."
+                align="left"
+              />
             </label>
             <input
               type="date"
               value={data}
               onChange={(e) => setData(e.target.value)}
-              className="rams-input w-full h-10 px-2.5 tabular"
+              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Setor
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Setor</span>
+              <InfoTooltip
+                title="Setor do funcionário"
+                text="As horas somam automaticamente para o líder responsável por este setor."
+              />
             </label>
             <select
               value={setorAtual?.id ?? ""}
               onChange={(e) => handleSetorChange(e.target.value)}
-              className="rams-input w-full h-10 px-2.5"
+              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
             >
               {state.setores.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -200,54 +261,71 @@ export function FormularioHorasView({
           </div>
 
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Autorização (Líder)
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Autorização</span>
+              <InfoTooltip
+                title="Líder que autorizou"
+                text="Nome do líder que assinou a coluna 'Autorização' na folha de papel."
+              />
             </label>
             <input
               type="text"
               value={autorizacaoLider}
               onChange={(e) => setAutorizacaoLider(e.target.value)}
               placeholder="Nome do líder"
-              className="rams-input w-full h-10 px-2.5"
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Início
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Início</span>
+              <InfoTooltip
+                title="Horário de Início"
+                text="Horário previsto para começar (ex: 05:00). Se o funcionário chegou depois, informe no campo 'Chegou às'."
+              />
             </label>
             <input
               type="time"
               value={horaInicio}
               onChange={(e) => setHoraInicio(e.target.value)}
-              className="rams-input w-full h-10 px-2.5 tabular"
+              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Término
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Término</span>
+              <InfoTooltip
+                title="Horário de Término"
+                text="Horário que encerrou o turno na folha (ex: 12:00)."
+              />
             </label>
             <input
               type="time"
               value={horaTermino}
               onChange={(e) => setHoraTermino(e.target.value)}
-              className="rams-input w-full h-10 px-2.5 tabular"
+              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
             />
           </div>
 
           <div>
-            <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-              Lanche
+            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+              <span>Lanche</span>
+              <InfoTooltip
+                title="Controle de Lanche"
+                text="Marque Sim ou Não conforme assinalado na última coluna da folha."
+                align="right"
+              />
             </label>
-            <div className="rams-inset h-10 p-1 grid grid-cols-2 gap-1">
+            <div className="h-10 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-1">
               <button
                 type="button"
                 onClick={() => setLanche(true)}
-                className={`rounded-md font-medium cursor-pointer transition-colors ${
+                className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
                   lanche
-                    ? "bg-[var(--bg-surface)] text-[var(--ink-primary)]"
-                    : "text-[var(--ink-muted)]"
+                    ? "bg-emerald-500 text-white shadow-sm"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 Sim
@@ -255,10 +333,10 @@ export function FormularioHorasView({
               <button
                 type="button"
                 onClick={() => setLanche(false)}
-                className={`rounded-md font-medium cursor-pointer transition-colors ${
+                className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
                   !lanche
-                    ? "bg-[var(--bg-surface)] text-[var(--ink-primary)]"
-                    : "text-[var(--ink-muted)]"
+                    ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+                    : "text-slate-500 dark:text-slate-400"
                 }`}
               >
                 Não
@@ -273,17 +351,22 @@ export function FormularioHorasView({
             className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs pt-1"
           >
             <div className="sm:col-span-5">
-              <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-                Nome do Funcionário
+              <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Nome do Funcionário</span>
+                <InfoTooltip
+                  title="Quem trabalhou?"
+                  text="Escolha um nome já cadastrado ou digite um nome novo — ele será adicionado automaticamente à equipe do setor."
+                  align="left"
+                />
               </label>
               <input
                 type="text"
                 list={`func-list-${setorAtual?.id}`}
                 value={funcionarioNome}
                 onChange={(e) => setFuncionarioNome(e.target.value)}
-                placeholder="Escolha ou digite um novo nome"
+                placeholder="Escolha ou digite o nome..."
                 required
-                className="rams-input w-full h-10 px-3"
+                className="w-full h-10 px-3 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
               />
               <datalist id={`func-list-${setorAtual?.id}`}>
                 {funcionariosDoSetor.map((f) => (
@@ -293,45 +376,49 @@ export function FormularioHorasView({
             </div>
 
             <div className="sm:col-span-2">
-              <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-                Chegou às (se atrasou)
+              <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Chegou às</span>
+                <InfoTooltip
+                  title="Atraso anotado na folha"
+                  text="Deixe vazio se chegou no horário. Se houver anotação como 'Chegou 05:14', digite 05:14 — o sistema desconta os minutos e conta na meta de Atrasos."
+                />
               </label>
               <input
                 type="time"
                 value={chegadaReal}
                 onChange={(e) => setChegadaReal(e.target.value)}
-                className="rams-input w-full h-10 px-2.5 tabular"
+                className="w-full h-10 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium tabular focus:outline-none focus:border-cyan-500"
               />
             </div>
 
             <div className="sm:col-span-3">
-              <label className="block font-medium text-[var(--ink-secondary)] mb-1">
-                Observação
+              <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Observação (opcional)
               </label>
               <input
                 type="text"
                 value={observacao}
                 onChange={(e) => setObservacao(e.target.value)}
-                placeholder="Opcional"
-                className="rams-input w-full h-10 px-3"
+                placeholder="Ex: Confirmar"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
               />
             </div>
 
             <div className="sm:col-span-2 flex items-end">
               <button
                 type="submit"
-                className="w-full h-10 px-4 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] text-white font-semibold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 text-white font-heading font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all"
               >
                 <Plus className="w-4 h-4" />
-                Registrar
+                Salvar linha
               </button>
             </div>
           </form>
         ) : (
           <div className="pt-2 space-y-3">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-medium text-[var(--ink-secondary)]">
-                Selecione os funcionários de {setorAtual?.nome}:
+              <span className="font-heading font-bold text-slate-700 dark:text-slate-300">
+                Clique nos funcionários de {setorAtual?.nome} que trabalharam neste horário:
               </span>
               <div className="flex items-center gap-3">
                 <button
@@ -339,14 +426,14 @@ export function FormularioHorasView({
                   onClick={() =>
                     setSelecionadosLote(funcionariosDoSetor.map((f) => f.id))
                   }
-                  className="text-[#ea580c] font-medium hover:underline cursor-pointer"
+                  className="text-cyan-700 dark:text-cyan-400 font-heading font-bold hover:underline cursor-pointer"
                 >
                   Marcar todos
                 </button>
                 <button
                   type="button"
                   onClick={() => setSelecionadosLote([])}
-                  className="text-[var(--ink-muted)] hover:underline cursor-pointer"
+                  className="text-slate-500 hover:underline cursor-pointer"
                 >
                   Limpar
                 </button>
@@ -367,10 +454,10 @@ export function FormularioHorasView({
                           : [...prev, func.id]
                       )
                     }
-                    className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                    className={`px-3.5 py-2 rounded-xl text-xs font-heading font-bold border transition-all cursor-pointer ${
                       marcado
-                        ? "bg-[#18181b] text-white border-[#18181b] dark:bg-[#f4f4f5] dark:text-[#18181b] dark:border-[#f4f4f5]"
-                        : "bg-[var(--bg-surface)] text-[var(--ink-secondary)] border-[var(--hairline)] hover:border-[var(--ink-muted)]"
+                        ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-400 shadow-sm"
+                        : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-cyan-500"
                     }`}
                   >
                     {func.nome}
@@ -384,10 +471,10 @@ export function FormularioHorasView({
                 type="button"
                 disabled={selecionadosLote.length === 0}
                 onClick={handleSubmitLote}
-                className="h-10 px-5 rounded-lg bg-[#ea580c] hover:bg-[#c2410c] disabled:opacity-40 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="h-10 px-5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 disabled:opacity-40 text-white text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
               >
                 <Plus className="w-4 h-4" />
-                Registrar {selecionadosLote.length || ""} selecionado(s)
+                Salvar {selecionadosLote.length || ""} selecionado(s)
               </button>
             </div>
           </div>
@@ -395,16 +482,17 @@ export function FormularioHorasView({
       </section>
 
       {/* PLANILHA DO FORMULÁRIO NO MÊS */}
-      <section className="rams-surface overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-[var(--hairline)] flex flex-wrap items-center justify-between gap-3">
+      <section className="glow-card overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-wrap">
+            <ClipboardList className="w-4 h-4 text-cyan-600 dark:text-cyan-400 mr-1" />
             <button
               type="button"
               onClick={() => setFiltroSetor("todos")}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+              className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold cursor-pointer transition-all ${
                 filtroSetor === "todos"
-                  ? "bg-[#18181b] text-white dark:bg-[#f4f4f5] dark:text-[#18181b]"
-                  : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950"
+                  : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
               }`}
             >
               Todos
@@ -414,10 +502,10 @@ export function FormularioHorasView({
                 key={s.id}
                 type="button"
                 onClick={() => setFiltroSetor(s.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                className={`px-3 py-1.5 rounded-full text-xs font-heading font-bold cursor-pointer transition-all ${
                   filtroSetor === s.id
-                    ? "bg-[#18181b] text-white dark:bg-[#f4f4f5] dark:text-[#18181b]"
-                    : "text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)]"
+                    ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
                 {s.nome}
@@ -425,21 +513,26 @@ export function FormularioHorasView({
             ))}
           </div>
 
-          <div className="flex items-center gap-4 text-xs tabular text-[var(--ink-secondary)]">
+          <div className="flex items-center gap-4 text-xs tabular text-slate-600 dark:text-slate-300">
             <span>
-              <strong className="text-[var(--ink-primary)]">
+              <strong className="text-slate-900 dark:text-white">
                 {totais.registros}
               </strong>{" "}
               registros
             </span>
-            <span>
-              <strong className="text-[var(--ink-primary)]">
+            <span className="flex items-center gap-1">
+              <strong className="text-cyan-700 dark:text-cyan-300">
                 {formatHorasDecimais(totais.horas)}
               </strong>{" "}
               somadas
+              <InfoTooltip
+                title="Total de Horas do Formulário"
+                text="Soma da diferença entre Início e Término de cada linha, já descontando os minutos de atraso quando houver horário em 'Chegou às'."
+                align="right"
+              />
             </span>
             <span>
-              <strong className="text-[var(--ink-primary)]">
+              <strong className="text-amber-600 dark:text-amber-400">
                 {totais.atrasos}
               </strong>{" "}
               atraso(s)
@@ -449,28 +542,28 @@ export function FormularioHorasView({
 
         <div className="w-full overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[780px] text-xs text-left">
-            <thead className="bg-[var(--bg-subtle)] text-[var(--ink-secondary)] font-medium border-b border-[var(--hairline)]">
+            <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
-                <th className="py-2.5 px-4">Data</th>
-                <th className="py-2.5 px-3">Setor</th>
-                <th className="py-2.5 px-3">Funcionário</th>
-                <th className="py-2.5 px-3">Início</th>
-                <th className="py-2.5 px-3">Término</th>
-                <th className="py-2.5 px-3">Chegada</th>
-                <th className="py-2.5 px-3">Autorização</th>
-                <th className="py-2.5 px-3 text-center">Lanche</th>
-                <th className="py-2.5 px-3 text-right">Horas</th>
-                <th className="py-2.5 px-3 w-10" />
+                <th className="py-3 px-4">Data</th>
+                <th className="py-3 px-3">Setor</th>
+                <th className="py-3 px-3">Funcionário</th>
+                <th className="py-3 px-3">Início</th>
+                <th className="py-3 px-3">Término</th>
+                <th className="py-3 px-3">Chegou às</th>
+                <th className="py-3 px-3">Autorização</th>
+                <th className="py-3 px-3 text-center">Lanche</th>
+                <th className="py-3 px-3 text-right">Horas</th>
+                <th className="py-3 px-3 w-10" />
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--hairline)]">
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {apontamentosDoMes.length === 0 ? (
                 <tr>
                   <td
                     colSpan={10}
-                    className="py-10 text-center text-[var(--ink-muted)]"
+                    className="py-10 text-center text-slate-500 dark:text-slate-400"
                   >
-                    Nenhum lançamento neste mês.
+                    Nenhum lançamento neste mês. Use o formulário acima para registrar.
                   </td>
                 </tr>
               ) : (
@@ -480,25 +573,25 @@ export function FormularioHorasView({
                   return (
                     <tr
                       key={ap.id}
-                      className="hover:bg-[var(--bg-subtle)]/40 transition-colors"
+                      className="bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
                     >
-                      <td className="py-2 px-4 tabular text-[var(--ink-secondary)]">
+                      <td className="py-2.5 px-4 tabular text-slate-600 dark:text-slate-300">
                         {ap.data.split("-").reverse().join("/")}
                       </td>
-                      <td className="py-2 px-3 font-medium text-[var(--ink-primary)]">
+                      <td className="py-2.5 px-3 font-heading font-bold text-slate-900 dark:text-white">
                         {setor?.nome ?? "-"}
                       </td>
-                      <td className="py-2 px-3">
-                        <span className="font-medium text-[var(--ink-primary)]">
+                      <td className="py-2.5 px-3">
+                        <span className="font-semibold text-slate-900 dark:text-white">
                           {ap.funcionarioNome}
                         </span>
                         {ap.observacao && (
-                          <span className="ml-1.5 text-[11px] text-[var(--ink-muted)]">
+                          <span className="ml-1.5 text-[11px] text-slate-500">
                             ({ap.observacao})
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3">
                         <input
                           type="time"
                           value={ap.horaInicio}
@@ -507,10 +600,10 @@ export function FormularioHorasView({
                               horaInicio: e.target.value,
                             })
                           }
-                          className="rams-input h-8 px-2 tabular text-xs"
+                          className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
                         />
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3">
                         <input
                           type="time"
                           value={ap.horaTermino}
@@ -519,10 +612,10 @@ export function FormularioHorasView({
                               horaTermino: e.target.value,
                             })
                           }
-                          className="rams-input h-8 px-2 tabular text-xs"
+                          className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
                         />
                       </td>
-                      <td className="py-2 px-3">
+                      <td className="py-2.5 px-3">
                         <div className="flex items-center gap-1.5">
                           <input
                             type="time"
@@ -532,50 +625,50 @@ export function FormularioHorasView({
                                 chegadaReal: e.target.value || undefined,
                               })
                             }
-                            className="rams-input h-8 px-2 tabular text-xs"
+                            className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
                           />
                           {det.teveAtraso && (
-                            <span className="text-[11px] font-medium text-[#b45309] dark:text-[#f59e0b] tabular">
+                            <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold tabular">
                               -{det.atrasoMinutos}m
                             </span>
                           )}
                         </div>
                       </td>
-                      <td className="py-2 px-3 text-[var(--ink-secondary)]">
+                      <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
                         {ap.autorizacaoLider}
                       </td>
-                      <td className="py-2 px-3 text-center">
+                      <td className="py-2.5 px-3 text-center">
                         <button
                           type="button"
                           onClick={() =>
                             atualizarApontamento(ap.id, { lanche: !ap.lanche })
                           }
-                          className={`px-2.5 py-1 rounded-md text-[11px] font-medium border cursor-pointer transition-colors ${
+                          className={`px-2.5 py-1 rounded-full text-[11px] font-heading font-bold border cursor-pointer transition-colors ${
                             ap.lanche
-                              ? "border-[#15803d]/30 bg-[#15803d]/10 text-[#15803d] dark:text-[#4ade80]"
-                              : "border-[var(--hairline)] text-[var(--ink-muted)]"
+                              ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                              : "border-slate-200 dark:border-slate-700 text-slate-500"
                           }`}
                         >
                           {ap.lanche ? "Sim" : "Não"}
                         </button>
                       </td>
-                      <td className="py-2 px-3 text-right tabular font-semibold text-[var(--ink-primary)]">
+                      <td className="py-2.5 px-3 text-right tabular font-heading font-black text-slate-900 dark:text-white">
                         {formatHorasDecimais(det.horasEfetivas)}
                         {det.foraRegraSemana && (
                           <span
                             title="Dia útil fora da faixa 1h–2h"
-                            className="block text-[10px] font-normal text-[#b45309]"
+                            className="block text-[10px] font-sans font-semibold text-amber-600 dark:text-amber-400"
                           >
                             fora 1–2h
                           </span>
                         )}
                       </td>
-                      <td className="py-2 px-3 text-right">
+                      <td className="py-2.5 px-3 text-right">
                         <button
                           type="button"
                           onClick={() => removerApontamento(ap.id)}
                           aria-label="Excluir linha"
-                          className="p-1.5 rounded-md text-[var(--ink-muted)] hover:text-[#dc2626] hover:bg-[#dc2626]/10 cursor-pointer transition-colors"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -588,6 +681,20 @@ export function FormularioHorasView({
           </table>
         </div>
       </section>
+
+      {/* RODAPÉ DE CONDUÇÃO */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          Tudo salvo automaticamente no navegador. Quando terminar de digitar as folhas, avance para o próximo passo.
+        </span>
+        <GlassCapsuleButton
+          variant="cyan"
+          icon={<ArrowRight className="w-4 h-4" />}
+          onClick={onAvancarParaLideres}
+        >
+          Próximo Passo: Conferir Líderes e Metas
+        </GlassCapsuleButton>
+      </div>
     </div>
   );
 }

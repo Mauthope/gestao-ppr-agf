@@ -1,7 +1,14 @@
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Inter, Outfit } from "next/font/google";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import "./globals.css";
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800", "900"],
+  variable: "--font-outfit",
+  display: "swap",
+});
 
 const inter = Inter({
   subsets: ["latin"],
@@ -11,9 +18,9 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "AGF · PPR Líderes",
+  title: "Gestão PPR AGF — Portas e Rodapés",
   description:
-    "Apuração simples de PPR para líderes de setor por horas trabalhadas e metas.",
+    "Sistema guiado de apuração de PPR para líderes de setor por horas trabalhadas e metas com bônus de até 20%.",
 };
 
 export default function RootLayout({
@@ -25,9 +32,9 @@ export default function RootLayout({
     <html
       lang="pt-BR"
       suppressHydrationWarning
-      className={inter.variable}
+      className={`${outfit.variable} ${inter.variable}`}
     >
-      <body className="antialiased selection:bg-orange-500 selection:text-white">
+      <body className="antialiased selection:bg-cyan-500 selection:text-slate-950">
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

@@ -3,25 +3,32 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
   Plus,
+  SlidersHorizontal,
   Trash2,
   UserPlus,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import { formatHorasDecimais } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
+import { GlassCapsuleButton } from "./ui/glass-capsule-button";
+import { InfoTooltip } from "./ui/info-tooltip";
 
 interface ApuracaoLideresViewProps {
   onAbrirFormularioSetor: (setorId: string) => void;
   onAbrirFontes: () => void;
+  onAbrirFechamento: () => void;
 }
 
 export function ApuracaoLideresView({
   onAbrirFormularioSetor,
   onAbrirFontes,
+  onAbrirFechamento,
 }: ApuracaoLideresViewProps) {
   const {
     state,
@@ -54,30 +61,79 @@ export function ApuracaoLideresView({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* GUIA VISUAL DO PASSO 2 */}
+      <div className="glow-card p-5 bg-gradient-to-r from-amber-50/80 via-white to-emerald-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/30 border-amber-200 dark:border-amber-800/60">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+              2
+            </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                  Passo 2: Preencha as metas manuais e confira o resultado de cada líder
+                </h2>
+                <InfoTooltip
+                  title="O que fazer aqui?"
+                  text="Os campos com rótulo 'Auto' já vêm calculados do Passo 1 (Formulário) e da equipe. Preencha apenas os campos em destaque amarelo (como Qualidade e 5S). Passe o mouse ou clique em '?' para ver de onde veio cada número."
+                />
+              </div>
+              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                A Produção (80% = R$ 900) soma as horas do setor e divide pela equipe. As fontes somam até <strong>+{state.tetoBonusFontesPct}%</strong>, mas se qualquer fonte ficar abaixo do mínimo aceitável, o prêmio zera.
+              </p>
+            </div>
+          </div>
+
+          <GlassCapsuleButton
+            variant="emerald"
+            size="sm"
+            icon={<CheckCircle2 className="w-4 h-4" />}
+            onClick={onAbrirFechamento}
+          >
+            Fechar Mês Agora
+          </GlassCapsuleButton>
+        </div>
+      </div>
+
       {resultadosSetores.map((res) => {
         const { setor } = res;
         const aberto = expandidoId === setor.id;
 
+        const tooltipProducao = `Origem da Produção: Somamos ${formatHorasDecimais(res.totalHorasNormais)} normais + ${formatHorasDecimais(res.totalHorasFormulario)} do Formulário${res.totalHorasDescontos > 0 ? ` − ${formatHorasDecimais(res.totalHorasDescontos)} de descontos` : ""} = ${formatHorasDecimais(res.totalHorasEfetivas)}. Dividido por ${res.qtdFuncionarios} funcionários = ${formatHorasDecimais(res.mediaHorasPorFunc)} por pessoa. Comparando com ${setor.horasBaseCLT}h dá ${res.eficienciaPct.toFixed(1).replace(".", ",")}% (Faixa ${res.faixaAtingidaLabel} = ${formatBRL(res.premioProducao)}).`;
+
+        const tooltipFontes = res.anulouPorMinimo
+          ? `Motivo da anulação: A(s) fonte(s) ${res.fontesQueAnularam.map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`).join(", ")} não atingiram o mínimo aceitável, zerando inclusive o valor da produção.`
+          : `Origem do Bônus: A soma das fontes que bateram a meta foi +${res.somaBrutaBonusPct.toFixed(1).replace(".", ",")}%${res.tetoAtingido ? `, limitada ao teto máximo de +${state.tetoBonusFontesPct}%` : ""}. Aplicando +${res.bonusAplicadoPct.toFixed(1).replace(".", ",")}% sobre ${formatBRL(res.premioProducao)} = +${formatBRL(res.valorBonusFontes)}.`;
+
+        const tooltipFinal = res.anulouPorMinimo
+          ? `Valor Zerado: Como uma ou mais fontes ficaram abaixo do mínimo aceitável, o prêmio total do líder neste mês foi anulado (R$ 0,00).`
+          : `Conta Final: Produção (${formatBRL(res.premioProducao)}) + Bônus das Fontes (+${formatBRL(res.valorBonusFontes)}) = ${formatBRL(res.premioFinal)}.`;
+
         return (
           <article
             key={setor.id}
-            className="rams-surface overflow-hidden transition-colors"
+            className="glow-card overflow-hidden"
           >
             {/* CABEÇALHO DO LÍDER / SETOR */}
             <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
               {/* Identificação */}
-              <div className="lg:col-span-3 space-y-1 min-w-0">
-                <div className="flex items-center gap-2">
-                  <h2 className="font-semibold text-base text-[var(--ink-primary)] truncate">
-                    {setor.nome}
-                  </h2>
-                  <span className="text-xs text-[var(--ink-muted)] tabular">
-                    {res.qtdFuncionarios} func.
+              <div className="lg:col-span-3 space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
+                    {res.qtdFuncionarios} funcionários
                   </span>
+                  <InfoTooltip
+                    title={`Equipe de ${setor.nome}`}
+                    text={`Total de funcionários considerados na divisão das horas deste setor. Clique em 'Equipe e Conta' para adicionar/editar pessoas ou marcar faltas.`}
+                    align="left"
+                  />
                 </div>
-                <div className="flex items-center gap-2 text-xs text-[var(--ink-secondary)]">
-                  <span>Líder:</span>
+                <h3 className="font-heading font-black text-lg text-slate-900 dark:text-white truncate">
+                  {setor.nome}
+                </h3>
+                <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+                  <span className="font-medium">Líder:</span>
                   <input
                     type="text"
                     value={setor.liderNome}
@@ -85,30 +141,30 @@ export function ApuracaoLideresView({
                       atualizarSetor(setor.id, { liderNome: e.target.value })
                     }
                     aria-label={`Líder do setor ${setor.nome}`}
-                    className="rams-input h-7 px-2 text-xs font-medium w-36"
+                    className="h-7 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-heading font-bold text-slate-900 dark:text-white w-36 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
               </div>
 
               {/* Produção (80% base) */}
-              <div className="lg:col-span-3 rams-inset p-3 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-medium text-[var(--ink-muted)]">
-                    Produção (80% base)
+              <div className="lg:col-span-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
+                    <span>Produção (80% base)</span>
+                    <InfoTooltip title="Como saiu este valor?" text={tooltipProducao} />
                   </div>
-                  <div className="text-xs text-[var(--ink-secondary)] tabular mt-0.5">
-                    {formatHorasDecimais(res.mediaHorasPorFunc)} /{" "}
-                    {setor.horasBaseCLT}h ·{" "}
-                    <strong className="text-[var(--ink-primary)]">
+                  <div className="text-xs text-slate-600 dark:text-slate-300 tabular mt-1">
+                    {formatHorasDecimais(res.mediaHorasPorFunc)} / {setor.horasBaseCLT}h ·{" "}
+                    <strong className="text-slate-900 dark:text-white">
                       {res.eficienciaPct.toFixed(1).replace(".", ",")}%
                     </strong>
                   </div>
                 </div>
                 <div
-                  className={`text-right tabular font-semibold text-sm ${
+                  className={`text-right tabular font-heading font-black text-base shrink-0 ${
                     res.anulouPorMinimo
-                      ? "line-through text-[var(--ink-muted)]"
-                      : "text-[var(--ink-primary)]"
+                      ? "line-through text-slate-400"
+                      : "text-slate-900 dark:text-white"
                   }`}
                 >
                   {formatBRL(res.premioProducao)}
@@ -116,27 +172,33 @@ export function ApuracaoLideresView({
               </div>
 
               {/* Bônus Fontes (até +20%) */}
-              <div className="lg:col-span-3 rams-inset p-3 flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[11px] font-medium text-[var(--ink-muted)]">
-                    Fontes (teto +{state.tetoBonusFontesPct}%)
+              <div
+                className={`lg:col-span-3 rounded-2xl border p-3.5 flex items-center justify-between gap-2 ${
+                  res.anulouPorMinimo
+                    ? "bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
+                    : "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70"
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[11px] font-heading font-bold text-slate-600 dark:text-slate-300">
+                    <span>Fontes (teto +{state.tetoBonusFontesPct}%)</span>
+                    <InfoTooltip title="Bônus e Trava Mínima" text={tooltipFontes} />
                   </div>
                   {res.anulouPorMinimo ? (
-                    <div className="text-xs font-medium text-[#dc2626] dark:text-[#ef4444] flex items-center gap-1 mt-0.5">
+                    <div className="text-xs font-heading font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1 mt-1">
                       <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        Abaixo do mínimo:{" "}
-                        {res.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")}
+                      <span className="truncate">
+                        Anulou: {res.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")}
                       </span>
                     </div>
                   ) : (
-                    <div className="text-xs text-[var(--ink-secondary)] tabular mt-0.5">
+                    <div className="text-xs text-slate-700 dark:text-slate-200 tabular mt-1">
                       Bônus:{" "}
-                      <strong className="text-[#15803d] dark:text-[#4ade80]">
+                      <strong className="text-emerald-700 dark:text-emerald-400">
                         +{res.bonusAplicadoPct.toFixed(1).replace(".", ",")}%
                       </strong>
                       {res.tetoAtingido && (
-                        <span className="ml-1 text-[11px] text-[var(--ink-muted)]">
+                        <span className="ml-1 text-[10px] text-slate-500">
                           (teto)
                         </span>
                       )}
@@ -145,7 +207,7 @@ export function ApuracaoLideresView({
                 </div>
 
                 {!res.anulouPorMinimo && (
-                  <div className="text-right tabular font-semibold text-sm text-[#15803d] dark:text-[#4ade80]">
+                  <div className="text-right tabular font-heading font-black text-base text-emerald-700 dark:text-emerald-300 shrink-0">
                     +{formatBRL(res.valorBonusFontes)}
                   </div>
                 )}
@@ -154,38 +216,43 @@ export function ApuracaoLideresView({
               {/* PPR Final + Ações */}
               <div className="lg:col-span-3 flex items-center justify-between lg:justify-end gap-3">
                 <div className="text-left lg:text-right">
-                  <div className="text-[11px] font-medium text-[var(--ink-muted)]">
-                    PPR Final
+                  <div className="flex items-center lg:justify-end gap-1 text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
+                    <span>PPR Final</span>
+                    <InfoTooltip
+                      title="Valor Final a Receber"
+                      text={tooltipFinal}
+                      align="right"
+                    />
                   </div>
                   <div
-                    className={`text-xl font-bold tabular ${
+                    className={`font-heading font-black text-2xl tabular ${
                       res.anulouPorMinimo
-                        ? "text-[#dc2626] dark:text-[#ef4444]"
-                        : "text-[var(--ink-primary)]"
+                        ? "text-rose-600 dark:text-rose-400"
+                        : "text-emerald-700 dark:text-emerald-300"
                     }`}
                   >
                     {formatBRL(res.premioFinal)}
                   </div>
                 </div>
 
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-col sm:flex-row items-end sm:items-center gap-1.5 shrink-0">
                   <button
                     type="button"
                     onClick={() => onAbrirFormularioSetor(setor.id)}
-                    title="Lançar horas no formulário"
-                    className="h-9 px-2.5 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--ink-muted)] flex items-center gap-1 cursor-pointer transition-colors"
+                    title="Lançar mais horas no formulário para este setor"
+                    className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-700 dark:text-slate-200 hover:border-cyan-500 flex items-center gap-1 cursor-pointer transition-colors"
                   >
-                    <Clock className="w-3.5 h-3.5 text-[#ea580c]" />
-                    <span className="hidden sm:inline">Horas</span>
+                    <Clock className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
+                    <span>+ Horas</span>
                   </button>
 
                   <button
                     type="button"
                     onClick={() => setExpandidoId(aberto ? null : setor.id)}
                     aria-expanded={aberto}
-                    className="h-9 px-2.5 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] flex items-center gap-1 cursor-pointer transition-colors"
+                    className="h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-900 dark:bg-slate-800 text-white text-xs font-heading font-bold hover:border-cyan-500 flex items-center gap-1 cursor-pointer transition-colors"
                   >
-                    <span>{aberto ? "Ocultar" : "Detalhes"}</span>
+                    <span>{aberto ? "Ocultar" : "Equipe e Conta"}</span>
                     {aberto ? (
                       <ChevronUp className="w-3.5 h-3.5" />
                     ) : (
@@ -196,21 +263,30 @@ export function ApuracaoLideresView({
               </div>
             </div>
 
-            {/* BARRA INLINE DAS 5+ FONTES (SEMPRE VISÍVEL PARA EDIÇÃO RÁPIDA) */}
-            <div className="px-5 pb-4 pt-1 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-[var(--ink-muted)]">
-                  Fontes de bônus ({res.avaliacoesFontes.length})
-                </span>
+            {/* BARRA INLINE DAS 5+ FONTES */}
+            <div className="px-5 pb-5 pt-1 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+                    Fontes deste setor ({res.avaliacoesFontes.length})
+                  </span>
+                  <InfoTooltip
+                    title="De onde vêm as 5+ fontes?"
+                    text="Fontes com selo 'Auto' são calculadas sozinhas pelo Formulário de Horas e pela lista de faltas da equipe. Fontes em amarelo claro são digitadas manualmente por você."
+                    align="left"
+                  />
+                </div>
                 <button
                   type="button"
                   onClick={onAbrirFontes}
-                  className="text-[var(--ink-secondary)] hover:text-[#ea580c] font-medium cursor-pointer transition-colors"
+                  className="text-cyan-700 dark:text-cyan-400 font-heading font-bold hover:underline flex items-center gap-1 cursor-pointer"
                 >
-                  + Gerenciar fontes
+                  <SlidersHorizontal className="w-3 h-3" />
+                  Adicionar ou editar fontes (Passo 3)
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2.5">
                 {res.avaliacoesFontes.map((av) => {
                   const { fonte } = av;
                   const podeAuto = fonte.origemDados !== "manual";
@@ -218,33 +294,56 @@ export function ApuracaoLideresView({
                     (vf) => vf.fonteId === fonte.id
                   );
 
-                  const borderSignal =
+                  const cardTone =
                     av.status === "anulou"
-                      ? "border-[#dc2626] bg-[#dc2626]/5"
+                      ? "border-rose-400 bg-rose-50/90 dark:border-rose-700 dark:bg-rose-950/40"
                       : av.status === "meta"
-                        ? "border-[#15803d]/35 bg-[#15803d]/5"
-                        : "border-[var(--hairline)] bg-[var(--bg-surface)]";
+                        ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30"
+                        : "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-900/60";
+
+                  let origemTexto =
+                    "Valor preenchido manualmente para este setor.";
+                  if (av.usandoAutomatico) {
+                    if (fonte.origemDados === "formulario_he") {
+                      origemTexto = `Automático do Formulário: ${formatHorasDecimais(res.totalHorasFormulario)} extras ÷ ${formatHorasDecimais(res.totalHorasNormais)} normais = ${av.valorApurado}%.`;
+                    } else if (fonte.origemDados === "formulario_atrasos") {
+                      origemTexto = `Automático do Formulário: ${res.totalAtrasosFormulario} atraso(s) anotado(s) ÷ (${res.qtdFuncionarios} func. × ${state.diasUteisMes} dias) = ${av.valorApurado}%.`;
+                    } else if (fonte.origemDados === "equipe_faltas") {
+                      const qtdF = res.detalhesFuncionarios.filter(
+                        (d) => d.funcionario.teveFaltaInjustificada
+                      ).length;
+                      origemTexto = `Automático da Equipe: ${qtdF} de ${res.qtdFuncionarios} funcionário(s) marcado(s) com falta injustificada = ${av.valorApurado}%.`;
+                    }
+                  }
+
+                  const regraTexto = ` Meta para bônus (+${fonte.bonusPct}%): ${fonte.direcao === "menor" ? "até" : "pelo menos"} ${fonte.metaBonus}${fonte.unidade}. Mínimo aceitável (abaixo disso zera tudo): ${fonte.direcao === "menor" ? "até" : "pelo menos"} ${fonte.minimoAceitavel}${fonte.unidade}.`;
 
                   return (
                     <div
                       key={fonte.id}
-                      className={`rounded-lg border p-2.5 space-y-1.5 ${borderSignal}`}
+                      className={`rounded-2xl border p-3 space-y-2 ${cardTone}`}
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="text-[11px] font-medium text-[var(--ink-primary)] truncate">
-                          {fonte.nome}
-                        </span>
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-xs font-heading font-extrabold text-slate-900 dark:text-white truncate">
+                            {fonte.nome}
+                          </span>
+                          <InfoTooltip
+                            title={fonte.nome}
+                            text={origemTexto + regraTexto}
+                          />
+                        </div>
                         <span
-                          className={`text-[11px] font-semibold tabular shrink-0 ${
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-heading font-black tabular shrink-0 ${
                             av.status === "anulou"
-                              ? "text-[#dc2626] dark:text-[#ef4444]"
+                              ? "bg-rose-600 text-white"
                               : av.status === "meta"
-                                ? "text-[#15803d] dark:text-[#4ade80]"
-                                : "text-[var(--ink-muted)]"
+                                ? "bg-emerald-600 text-white"
+                                : "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300"
                           }`}
                         >
                           {av.status === "anulou"
-                            ? "Zera"
+                            ? "ZEROU"
                             : av.status === "meta"
                               ? `+${av.bonusGanhoPct}%`
                               : "0%"}
@@ -270,22 +369,25 @@ export function ApuracaoLideresView({
                               });
                             }
                           }}
-                          className="rams-input w-full h-8 px-2 text-xs font-semibold tabular disabled:opacity-75 disabled:bg-[var(--bg-subtle)]"
+                          className={`w-full h-9 px-2.5 rounded-xl border text-xs font-heading font-black tabular focus:outline-none focus:border-cyan-500 ${
+                            av.usandoAutomatico
+                              ? "border-cyan-200 dark:border-cyan-800 bg-cyan-50/70 dark:bg-cyan-950/40 text-cyan-950 dark:text-cyan-100 cursor-not-allowed"
+                              : "border-amber-300 dark:border-amber-700 bg-amber-50/80 dark:bg-slate-800 text-slate-900 dark:text-white"
+                          }`}
                         />
-                        <span className="text-[11px] text-[var(--ink-muted)] shrink-0">
+                        <span className="text-xs font-bold text-slate-500 dark:text-slate-400 shrink-0">
                           {fonte.unidade}
                         </span>
                       </div>
 
-                      <div className="flex items-center justify-between text-[10px] text-[var(--ink-muted)] tabular">
+                      <div className="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 tabular">
                         <span>
-                          Meta{" "}
-                          {fonte.direcao === "menor" ? "≤" : "≥"}{" "}
+                          Meta {fonte.direcao === "menor" ? "≤" : "≥"}{" "}
                           {fonte.metaBonus} · Mín{" "}
                           {fonte.direcao === "menor" ? "≤" : "≥"}{" "}
                           {fonte.minimoAceitavel}
                         </span>
-                        {podeAuto && (
+                        {podeAuto ? (
                           <button
                             type="button"
                             onClick={() =>
@@ -294,11 +396,19 @@ export function ApuracaoLideresView({
                                 valorManual: av.valorApurado,
                               })
                             }
-                            className="px-1.5 py-0.5 rounded border border-[var(--hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] cursor-pointer ml-1 shrink-0"
-                            title="Alternar entre valor do formulário e manual"
+                            className={`px-2 py-0.5 rounded-full font-heading font-bold border cursor-pointer ml-1 shrink-0 ${
+                              av.usandoAutomatico
+                                ? "bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950 dark:text-cyan-300 dark:border-cyan-700"
+                                : "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-700"
+                            }`}
+                            title="Clique para alternar entre cálculo automático e digitação manual"
                           >
                             {av.usandoAutomatico ? "Auto" : "Manual"}
                           </button>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full font-heading font-bold bg-amber-100 text-amber-900 border border-amber-300 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-700">
+                            Preencha
+                          </span>
                         )}
                       </div>
                     </div>
@@ -309,11 +419,11 @@ export function ApuracaoLideresView({
 
             {/* DETALHAMENTO EXPANSÍVEL: MEMÓRIA DA CONTA + FUNCIONÁRIOS */}
             {aberto && (
-              <div className="border-t border-[var(--hairline)] bg-[var(--bg-subtle)]/40 p-5 space-y-4">
+              <div className="border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-5 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="tabular text-[var(--ink-secondary)]">
-                    Conta:{" "}
-                    <strong className="text-[var(--ink-primary)]">
+                  <div className="flex items-center gap-1.5 flex-wrap tabular text-slate-600 dark:text-slate-300">
+                    <span>Memória da conta:</span>
+                    <strong className="text-slate-900 dark:text-white">
                       ({formatHorasDecimais(res.totalHorasNormais)} normais +{" "}
                       {formatHorasDecimais(res.totalHorasFormulario)} formulário
                       {res.totalHorasDescontos > 0
@@ -323,14 +433,18 @@ export function ApuracaoLideresView({
                       {formatHorasDecimais(res.mediaHorasPorFunc)}
                     </strong>{" "}
                     ÷ {setor.horasBaseCLT}h ={" "}
-                    <strong className="text-[var(--ink-primary)]">
+                    <strong className="text-cyan-700 dark:text-cyan-300">
                       {res.eficienciaPct.toFixed(2).replace(".", ",")}%
                     </strong>
+                    <InfoTooltip
+                      title="Por que dividir por 220h?"
+                      text="A jornada padrão CLT de 220h corresponde a ~176h trabalhadas no mês (22 dias × 8h). 176 ÷ 220 dá exatamente 80%, que é a meta base de R$ 900,00. Horas do formulário fazem essa média subir."
+                    />
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <label className="flex items-center gap-1.5 text-[var(--ink-secondary)]">
-                      <span>Base (h):</span>
+                    <label className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300 font-medium">
+                      <span>Base CLT (h):</span>
                       <input
                         type="number"
                         value={setor.horasBaseCLT}
@@ -339,14 +453,14 @@ export function ApuracaoLideresView({
                             horasBaseCLT: Math.max(1, Number(e.target.value) || 220),
                           })
                         }
-                        className="rams-input w-16 h-7 px-2 text-xs tabular"
+                        className="w-16 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold tabular text-slate-900 dark:text-white"
                       />
                     </label>
                     {state.setores.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removerSetor(setor.id)}
-                        className="text-[#dc2626] hover:underline flex items-center gap-1 cursor-pointer"
+                        className="text-rose-600 dark:text-rose-400 font-heading font-bold hover:underline flex items-center gap-1 cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                         Remover setor
@@ -356,27 +470,59 @@ export function ApuracaoLideresView({
                 </div>
 
                 {/* Tabela da equipe */}
-                <div className="rams-surface overflow-x-auto custom-scrollbar">
-                  <table className="w-full min-w-[640px] text-xs text-left">
-                    <thead className="bg-[var(--bg-subtle)] text-[var(--ink-secondary)] font-medium border-b border-[var(--hairline)]">
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto custom-scrollbar bg-white dark:bg-slate-900">
+                  <table className="w-full min-w-[660px] text-xs text-left">
+                    <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
                       <tr>
-                        <th className="py-2 px-3">Funcionário</th>
-                        <th className="py-2 px-3 text-right">Normais (h)</th>
-                        <th className="py-2 px-3 text-right">Formulário (h)</th>
-                        <th className="py-2 px-3 text-right">Falta / Desc. (h)</th>
-                        <th className="py-2 px-3 text-center">Falta injust.</th>
-                        <th className="py-2 px-3 text-right">Total (h)</th>
-                        <th className="py-2 px-3 w-10" />
+                        <th className="py-2.5 px-3">Funcionário</th>
+                        <th className="py-2.5 px-3 text-right">
+                          <span className="inline-flex items-center gap-1">
+                            Normais (h)
+                            <InfoTooltip
+                              title="Horas Normais do Mês"
+                              text="Horas da jornada normal do funcionário no mês (padrão 176h = 22 dias úteis × 8h)."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-3 text-right">
+                          <span className="inline-flex items-center gap-1">
+                            Formulário (h)
+                            <InfoTooltip
+                              title="Horas vindas do Passo 1"
+                              text="Somado automaticamente dos lançamentos deste funcionário no Formulário de Horas."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-3 text-right">
+                          <span className="inline-flex items-center gap-1">
+                            Falta / Desc. (h)
+                            <InfoTooltip
+                              title="Horas a descontar"
+                              text="Digite aqui se o funcionário faltou ou saiu mais cedo fora do formulário (ex: 8h por um dia de falta)."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-3 text-center">
+                          <span className="inline-flex items-center gap-1">
+                            Falta injust.
+                            <InfoTooltip
+                              title="Falta Injustificada"
+                              text="Marque se esta pessoa teve falta injustificada no mês. Isso atualiza automaticamente a fonte 'Faltas' do setor."
+                            />
+                          </span>
+                        </th>
+                        <th className="py-2.5 px-3 text-right">Total (h)</th>
+                        <th className="py-2.5 px-3 w-10" />
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[var(--hairline)]">
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                       {res.detalhesFuncionarios.map((det) => (
                         <tr key={det.funcionario.id}>
-                          <td className="py-2 px-3 font-medium text-[var(--ink-primary)]">
+                          <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white">
                             {det.funcionario.nome}
                             {det.minutosAtrasoFormulario > 0 && (
-                              <span className="ml-2 text-[11px] text-[#b45309] tabular">
-                                (-{det.minutosAtrasoFormulario}m atraso)
+                              <span className="ml-2 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold tabular">
+                                -{det.minutosAtrasoFormulario}m atraso
                               </span>
                             )}
                           </td>
@@ -392,10 +538,10 @@ export function ApuracaoLideresView({
                                   ),
                                 })
                               }
-                              className="rams-input w-20 h-7 px-2 text-right tabular text-xs"
+                              className="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right tabular text-xs font-semibold text-slate-900 dark:text-white"
                             />
                           </td>
-                          <td className="py-2 px-3 text-right tabular text-[var(--ink-secondary)]">
+                          <td className="py-2 px-3 text-right tabular font-bold text-cyan-700 dark:text-cyan-300">
                             +{formatHorasDecimais(det.horasFormulario)}
                           </td>
                           <td className="py-2 px-3 text-right">
@@ -411,7 +557,7 @@ export function ApuracaoLideresView({
                                   ),
                                 })
                               }
-                              className="rams-input w-20 h-7 px-2 text-right tabular text-xs"
+                              className="w-20 h-8 px-2 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-slate-800 text-right tabular text-xs font-semibold text-slate-900 dark:text-white"
                             />
                           </td>
                           <td className="py-2 px-3 text-center">
@@ -424,10 +570,10 @@ export function ApuracaoLideresView({
                                 })
                               }
                               aria-label={`Falta injustificada de ${det.funcionario.nome}`}
-                              className="w-4 h-4 accent-[#ea580c] cursor-pointer"
+                              className="w-4 h-4 accent-cyan-600 cursor-pointer"
                             />
                           </td>
-                          <td className="py-2 px-3 text-right tabular font-semibold text-[var(--ink-primary)]">
+                          <td className="py-2 px-3 text-right tabular font-heading font-black text-slate-900 dark:text-white">
                             {formatHorasDecimais(det.horasEfetivas)}
                           </td>
                           <td className="py-2 px-3 text-right">
@@ -437,7 +583,7 @@ export function ApuracaoLideresView({
                                 removerFuncionario(det.funcionario.id)
                               }
                               aria-label={`Remover ${det.funcionario.nome}`}
-                              className="p-1 rounded text-[var(--ink-muted)] hover:text-[#dc2626] cursor-pointer"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -469,13 +615,13 @@ export function ApuracaoLideresView({
                       }))
                     }
                     placeholder="Novo funcionário no setor..."
-                    className="rams-input flex-1 h-9 px-3 text-xs"
+                    className="flex-1 h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
                   />
                   <button
                     type="submit"
-                    className="h-9 px-3 rounded-lg border border-[var(--hairline)] bg-[var(--bg-surface)] text-xs font-medium text-[var(--ink-primary)] hover:border-[var(--ink-muted)] flex items-center gap-1.5 cursor-pointer"
+                    className="h-9 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
                   >
-                    <UserPlus className="w-3.5 h-3.5" />
+                    <UserPlus className="w-3.5 h-3.5 text-cyan-600" />
                     Adicionar
                   </button>
                 </form>
@@ -489,7 +635,7 @@ export function ApuracaoLideresView({
       {criandoSetor ? (
         <form
           onSubmit={handleCriarSetor}
-          className="rams-surface p-4 flex flex-wrap items-center gap-3 text-xs"
+          className="glow-card p-4 flex flex-wrap items-center gap-3 text-xs"
         >
           <input
             type="text"
@@ -497,7 +643,7 @@ export function ApuracaoLideresView({
             onChange={(e) => setNovoSetorNome(e.target.value)}
             placeholder="Nome do setor (ex: Pintura)"
             required
-            className="rams-input h-9 px-3 flex-1 min-w-[180px]"
+            className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex-1 min-w-[180px] text-slate-900 dark:text-white"
             autoFocus
           />
           <input
@@ -506,19 +652,19 @@ export function ApuracaoLideresView({
             onChange={(e) => setNovoLiderNome(e.target.value)}
             placeholder="Nome do líder"
             required
-            className="rams-input h-9 px-3 flex-1 min-w-[160px]"
+            className="h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 flex-1 min-w-[160px] text-slate-900 dark:text-white"
           />
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setCriandoSetor(false)}
-              className="h-9 px-3 rounded-lg text-[var(--ink-secondary)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+              className="h-10 px-3 rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer font-bold"
             >
               Cancelar
             </button>
             <button
               type="submit"
-              className="h-9 px-4 rounded-lg bg-[#ea580c] text-white font-semibold cursor-pointer"
+              className="h-10 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 text-white font-heading font-bold cursor-pointer"
             >
               Salvar setor
             </button>
@@ -528,12 +674,32 @@ export function ApuracaoLideresView({
         <button
           type="button"
           onClick={() => setCriandoSetor(true)}
-          className="w-full h-11 rounded-xl border border-dashed border-[var(--hairline)] text-xs font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:border-[var(--ink-muted)] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+          className="w-full h-12 rounded-2xl border-2 border-dashed border-slate-300 dark:border-slate-700 text-xs font-heading font-bold text-slate-600 dark:text-slate-300 hover:text-cyan-700 dark:hover:text-cyan-300 hover:border-cyan-500 flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
         >
           <Plus className="w-4 h-4" />
-          Adicionar setor / líder
+          Adicionar novo setor / líder
         </button>
       )}
+
+      {/* RODAPÉ DE CONDUÇÃO */}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <button
+          type="button"
+          onClick={onAbrirFontes}
+          className="text-xs font-heading font-bold text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-300 flex items-center gap-1.5 cursor-pointer"
+        >
+          <span>Passo 3: Ajustar regras, mínimos ou adicionar fontes</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
+
+        <GlassCapsuleButton
+          variant="emerald"
+          icon={<CheckCircle2 className="w-4 h-4" />}
+          onClick={onAbrirFechamento}
+        >
+          Finalizar: Fechar Mês &amp; Baixar Planilha
+        </GlassCapsuleButton>
+      </div>
     </div>
   );
 }
