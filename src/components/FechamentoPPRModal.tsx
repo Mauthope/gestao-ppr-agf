@@ -16,6 +16,9 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
   const {
     state,
     resultadosSetores,
+    resultadoQualidade,
+    resultadoGeral,
+    totalFolhaMes,
     fecharMesAtual,
     exportarCSV,
     exportarJSON,
@@ -23,11 +26,58 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
 
   if (!open) return null;
 
-  const totalFolha = resultadosSetores.reduce((acc, r) => acc + r.premioFinal, 0);
+  const linhas = [
+    {
+      id: "geral",
+      badge: "Líder Geral",
+      badgeClass:
+        "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
+      area: `Geral (${resultadoGeral.totalFuncionariosPlanta} func.)`,
+      lider: resultadoGeral.config.liderNome,
+      indice: resultadoGeral.eficienciaPlantaPct,
+      base: resultadoGeral.premioProducao,
+      bonusPct: resultadoGeral.bonusAplicadoPct,
+      anulou: resultadoGeral.anulouPorMinimo,
+      motivos: resultadoGeral.fontesQueAnularam
+        .map((f) => f.fonte.nome)
+        .join(", "),
+      final: resultadoGeral.premioFinal,
+    },
+    {
+      id: "qualidade",
+      badge: "Qualidade",
+      badgeClass:
+        "bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200",
+      area: resultadoQualidade.config.setorNome,
+      lider: resultadoQualidade.config.liderNome,
+      indice: resultadoQualidade.indiceQualidadePct,
+      base: resultadoQualidade.premioBaseQualidade,
+      bonusPct: resultadoQualidade.bonusAplicadoPct,
+      anulou: resultadoQualidade.anulouPorMinimo,
+      motivos: resultadoQualidade.fontesQueAnularam
+        .map((f) => f.fonte.nome)
+        .join(", "),
+      final: resultadoQualidade.premioFinal,
+    },
+    ...resultadosSetores.map((r) => ({
+      id: r.setor.id,
+      badge: "Setor",
+      badgeClass:
+        "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+      area: `${r.setor.nome} (${r.qtdFuncionarios})`,
+      lider: r.setor.liderNome,
+      indice: r.eficienciaPct,
+      base: r.premioProducao,
+      bonusPct: r.bonusAplicadoPct,
+      anulou: r.anulouPorMinimo,
+      motivos: r.fontesQueAnularam.map((f) => f.fonte.nome).join(", "),
+      final: r.premioFinal,
+    })),
+  ];
 
   return (
     <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl glow-card p-6 bg-white dark:bg-slate-900 space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar">
+      <div className="w-full max-w-3xl glow-card p-6 bg-white dark:bg-slate-900 space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar">
         <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg">
@@ -38,7 +88,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 Fechamento do Mês · {state.competenciaAtual}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Confira o valor final de cada líder, salve o fechamento ou baixe a planilha.
+                Resumo consolidado da Líder Geral, Qualidade e Líderes de Setor.
               </p>
             </div>
           </div>
@@ -53,60 +103,63 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
         </div>
 
         <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
-          <table className="w-full min-w-[540px] text-xs text-left">
+          <table className="w-full min-w-[620px] text-xs text-left">
             <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-3">Setor · Líder</th>
-                <th className="py-3 px-3 text-right">Produção</th>
+                <th className="py-3 px-3">Perfil</th>
+                <th className="py-3 px-3">Área · Líder</th>
+                <th className="py-3 px-3 text-right">Índice (80%)</th>
                 <th className="py-3 px-3 text-right">Base</th>
                 <th className="py-3 px-3 text-right">Bônus</th>
                 <th className="py-3 px-3 text-right">PPR Final</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {resultadosSetores.map((r) => (
-                <tr
-                  key={r.setor.id}
-                  className="bg-white dark:bg-slate-900/60"
-                >
+              {linhas.map((l) => (
+                <tr key={l.id} className="bg-white dark:bg-slate-900/60">
                   <td className="py-3 px-3">
-                    <span className="font-heading font-bold text-slate-900 dark:text-white">
-                      {r.setor.nome}
-                    </span>
-                    <span className="ml-1.5 text-slate-500">
-                      · {r.setor.liderNome}
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-heading font-extrabold ${l.badgeClass}`}
+                    >
+                      {l.badge}
                     </span>
                   </td>
-                  <td className="py-3 px-3 text-right tabular text-slate-600 dark:text-slate-300">
-                    {r.eficienciaPct.toFixed(1).replace(".", ",")}%
+                  <td className="py-3 px-3">
+                    <div className="font-heading font-bold text-slate-900 dark:text-white">
+                      {l.lider}
+                    </div>
+                    <div className="text-[11px] text-slate-500">{l.area}</div>
+                  </td>
+                  <td className="py-3 px-3 text-right tabular text-slate-600 dark:text-slate-300 font-semibold">
+                    {l.indice.toFixed(1).replace(".", ",")}%
                   </td>
                   <td className="py-3 px-3 text-right tabular text-slate-600 dark:text-slate-300">
-                    {formatBRL(r.premioProducao)}
+                    {formatBRL(l.base)}
                   </td>
                   <td className="py-3 px-3 text-right tabular">
-                    {r.anulouPorMinimo ? (
+                    {l.anulou ? (
                       <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold">
                         Anulado
                         <InfoTooltip
                           title="Por que zerou?"
-                          text={`Não atingiu o mínimo aceitável em: ${r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")}.`}
+                          text={`Abaixo do mínimo aceitável em: ${l.motivos}.`}
                           align="right"
                         />
                       </span>
                     ) : (
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                        +{r.bonusAplicadoPct.toFixed(1).replace(".", ",")}%
+                        +{l.bonusPct.toFixed(1).replace(".", ",")}%
                       </span>
                     )}
                   </td>
                   <td
                     className={`py-3 px-3 text-right tabular font-heading font-black text-sm ${
-                      r.anulouPorMinimo
+                      l.anulou
                         ? "text-rose-600 dark:text-rose-400"
                         : "text-emerald-700 dark:text-emerald-300"
                     }`}
                   >
-                    {formatBRL(r.premioFinal)}
+                    {formatBRL(l.final)}
                   </td>
                 </tr>
               ))}
@@ -114,13 +167,13 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
             <tfoot className="bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800">
               <tr>
                 <td
-                  colSpan={4}
+                  colSpan={5}
                   className="py-3 px-3 text-right font-heading font-bold text-slate-700 dark:text-slate-300"
                 >
-                  TOTAL A PAGAR NO MÊS:
+                  TOTAL GERAL DA FOLHA PPR NO MÊS ({linhas.length} LÍDERES):
                 </td>
                 <td className="py-3 px-3 text-right font-heading font-black text-base tabular text-emerald-700 dark:text-emerald-300">
-                  {formatBRL(totalFolha)}
+                  {formatBRL(totalFolhaMes)}
                 </td>
               </tr>
             </tfoot>

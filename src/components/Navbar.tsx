@@ -36,11 +36,11 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
                 Gestão PPR
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
-                Líderes de Setor • Ref. 80%
+                Setores • Qualidade • Geral
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              Passo a passo guiado: Formulário de Horas → Metas (+20% máx.) → Fechamento
+              1. Formulário de Horas → 2. Qualidade (Gabriel) → 3. Líderes &amp; Geral (Juceli)
             </p>
           </div>
         </div>

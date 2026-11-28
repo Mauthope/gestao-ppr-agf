@@ -1,26 +1,29 @@
-# AGF · PPR Líderes de Setor
+# Gestão PPR — AGF Portas e Rodapés
 
-Sistema enxuto de apuração do Programa de Participação nos Resultados (PPR) para **Líderes de Setor** da **AGF – Portas e Rodapés**, alimentado diretamente pelo formulário de controle de horas.
+Sistema guiado de apuração do Programa de Participação nos Resultados (PPR) da **AGF – Portas e Rodapés**, estruturado em passos intuitivos com explicação automática da origem de cada valor.
 
-## Regras de Cálculo
+## Estrutura de Liderança Configurada
 
-1. **Produção por Horas (80% base)**:
-   - Soma no mês as horas efetivas da equipe (`Horas Normais + Horas do Formulário − Faltas/Descontos`), descontando eventuais atrasos (`Chegou às`).
-   - Divide pelo número de funcionários do setor para obter a **Média de Horas/Funcionário** e compara à base `220h` (`176h / 220h = 80,00%`).
-   - Atingir `80%` paga **R$ 900,00**, crescendo progressivamente até **R$ 2.600,00** (`93%+`).
-2. **Fontes de Bônus (teto +20%) e Trava Mínima**:
-   - Inicia com 5 fontes (`Qualidade`, `Horas Extras`, `Faltas`, `Atrasos`, `Organização & 5S`) e permite adicionar novas fontes.
-   - A soma dos bônus das fontes é limitada a **+20%** sobre o valor da produção.
-   - Se **qualquer fonte** ficar abaixo do **mínimo aceitável**, o PPR total é **zerado (`R$ 0,00`)**, anulando inclusive o valor da produção.
+- **Setores Produtivos (Base 80% = R$ 900,00 até R$ 2.600,00 + até 20% bônus)**:
+  1. **Expedição** — Líder **Andreia** (equipe de 12 pessoas)
+  2. **Preparação / Pintura UV / Recobrimento** — Líder **Wilmar** (equipe de 16 pessoas)
+  3. **Lustração / Pintura** — Líder **Tatiane** (equipe de 22 pessoas)
+  4. **Almoxarifado / Usinagem** — Líder **Adriano** (equipe de 12 pessoas)
+- **Qualidade — Líder Gabriel (Foco Invertido 80/20)**:
+  - Avalia os 4 setores em **Retrabalho**, **Gestão de Quadros** e **5S**.
+  - **80% Principal**: Índice de Qualidade da Fábrica (`40% Retrabalho + 35% 5S + 25% Quadros`, Base `80% = R$ 900,00`).
+  - **+20% Bônus e Travas Mínimas**: Produção Média da Fábrica, Reclamação/Devolução de Cliente Externo, Auditorias/RNCs em Dia e Assiduidade Pessoal.
+- **Líder Geral — Juceli (Escala Superior: Base 80% = R$ 1.200,00 até R$ 3.200,00 + até 20% bônus)**:
+  - Calculado 100% automaticamente pela média integrada das **62 pessoas** dos 4 setores e pelas médias consolidadas das fontes da planta.
 
-## Execução Local
+## Execução e Build
 
 ```bash
 npm install
 npm run dev
 ```
 
-Validação de produção:
+Validação:
 
 ```bash
 npx tsc --noEmit

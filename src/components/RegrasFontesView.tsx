@@ -28,6 +28,7 @@ export function RegrasFontesView({
     exportarJSON,
   } = usePPR();
 
+  const [abaTabela, setAbaTabela] = useState<"setor" | "geral">("setor");
   const [novaNome, setNovaNome] = useState("");
   const [novaUnidade, setNovaUnidade] = useState<"%" | "pts" | "un">("%");
   const [novaDirecao, setNovaDirecao] = useState<DirecaoMeta>("menor");
@@ -52,27 +53,32 @@ export function RegrasFontesView({
     setNovaNome("");
   };
 
+  const faixasAtivas =
+    abaTabela === "geral"
+      ? state.faixasProducaoGeral
+      : state.faixasProducaoSetor;
+
   return (
     <div className="space-y-6">
-      {/* GUIA VISUAL DO PASSO 3 */}
+      {/* GUIA VISUAL DO PASSO 4 */}
       <div className="glow-card p-5 bg-gradient-to-r from-violet-50/80 via-white to-cyan-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-violet-950/30 border-violet-200 dark:border-violet-800/60">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              3
+              4
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 3: Regras, Fontes (+20% máx.) e Tabela da Produção
+                  Regras, Fontes (+20% máx.) e Tabelas (Setor vs. Líder Geral)
                 </h2>
                 <InfoTooltip
-                  title="Quando usar esta tela?"
-                  text="Só precisa mexer aqui se quiser alterar o mínimo aceitável, mudar a meta de alguma fonte, adicionar uma nova fonte de bônus ou editar os valores em R$ da tabela de produção."
+                  title="Configurações Gerais"
+                  text="Aqui você pode adicionar novas fontes de bônus, ajustar os mínimos aceitáveis e editar os valores em R$ tanto dos Líderes de Setor/Qualidade (80% = R$ 900) quanto da Líder Geral Juceli (80% = R$ 1.200)."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Você pode adicionar quantas fontes quiser — o sistema soma os bônus de quem bate a meta e trava automaticamente no teto de <strong>+{state.tetoBonusFontesPct}%</strong>.
+                Mesmo adicionando mais fontes, o bônus somado trava automaticamente em <strong>+{state.tetoBonusFontesPct}%</strong>.
               </p>
             </div>
           </div>
@@ -97,7 +103,7 @@ export function RegrasFontesView({
             </span>
             <InfoTooltip
               title="Limite de +20%"
-              text="Mesmo que você adicione 6, 7 ou mais fontes, o bônus somado nunca passa deste percentual sobre o valor da produção."
+              text="O bônus somado nunca ultrapassa este percentual sobre o valor base."
             />
             <input
               type="number"
@@ -113,10 +119,6 @@ export function RegrasFontesView({
             <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
               Dias úteis no mês:
             </span>
-            <InfoTooltip
-              title="Base para calcular % de Atrasos"
-              text="Usado para calcular quantas jornadas a equipe teve no mês (Funcionários × Dias úteis)."
-            />
             <input
               type="number"
               min={1}
@@ -147,11 +149,11 @@ export function RegrasFontesView({
           <div className="flex items-center gap-2">
             <Sliders className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              Fontes de Bônus e Trava Mínima
+              Fontes dos Setores e da Líder Geral
             </h3>
           </div>
           <span className="text-xs font-medium text-rose-600 dark:text-rose-400">
-            Regra: se não atingir o Mínimo Aceitável, zera todo o PPR (inclusive produção)
+            Abaixo do Mínimo Aceitável = zera todo o PPR
           </span>
         </div>
 
@@ -161,35 +163,16 @@ export function RegrasFontesView({
               <tr>
                 <th className="py-3 px-4">Fonte</th>
                 <th className="py-3 px-3">Regra</th>
-                <th className="py-3 px-3">
-                  <span className="inline-flex items-center gap-1">
-                    Mínimo Aceitável
-                    <InfoTooltip
-                      title="Trava Eliminatória"
-                      text="Se o setor ficar pior que este número, todo o PPR do líder no mês é anulado (R$ 0,00)."
-                    />
-                  </span>
-                </th>
-                <th className="py-3 px-3">
-                  <span className="inline-flex items-center gap-1">
-                    Meta Bônus
-                    <InfoTooltip
-                      title="Meta para ganhar o bônus"
-                      text="Se atingir este valor, ganha o % de bônus desta fonte. Entre o mínimo e a meta, ganha 0% nesta fonte sem zerar a produção."
-                    />
-                  </span>
-                </th>
+                <th className="py-3 px-3">Mínimo Aceitável</th>
+                <th className="py-3 px-3">Meta Bônus</th>
                 <th className="py-3 px-3">Bônus (%)</th>
-                <th className="py-3 px-3">Origem</th>
+                <th className="py-3 px-3">Origem Automática</th>
                 <th className="py-3 px-3 w-10" />
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {state.fontes.map((fonte) => (
-                <tr
-                  key={fonte.id}
-                  className="bg-white dark:bg-slate-900/60"
-                >
+                <tr key={fonte.id} className="bg-white dark:bg-slate-900/60">
                   <td className="py-2.5 px-4">
                     <input
                       type="text"
@@ -272,12 +255,21 @@ export function RegrasFontesView({
                       }
                       className="h-9 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     >
-                      <option value="manual">Manual</option>
+                      <option value="qualidade_retrabalho">
+                        Qualidade ({state.liderQualidade.liderNome} · Retrabalho)
+                      </option>
+                      <option value="qualidade_quadros">
+                        Qualidade ({state.liderQualidade.liderNome} · Quadros)
+                      </option>
+                      <option value="qualidade_5s">
+                        Qualidade ({state.liderQualidade.liderNome} · 5S)
+                      </option>
                       <option value="formulario_he">Formulário (HE)</option>
                       <option value="formulario_atrasos">
                         Formulário (Atrasos)
                       </option>
                       <option value="equipe_faltas">Equipe (Faltas)</option>
+                      <option value="manual">Manual</option>
                     </select>
                   </td>
                   <td className="py-2.5 px-3 text-right">
@@ -311,7 +303,7 @@ export function RegrasFontesView({
               type="text"
               value={novaNome}
               onChange={(e) => setNovaNome(e.target.value)}
-              placeholder="Ex: Segurança / Uso de EPI"
+              placeholder="Ex: Segurança / EPI"
               required
               className="w-full h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white"
             />
@@ -399,27 +391,48 @@ export function RegrasFontesView({
         </form>
       </section>
 
-      {/* TABELA DE PRODUÇÃO (22 FAIXAS — 80% = R$ 900) */}
-      <section className="glow-card p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
+      {/* TABELAS DE 22 FAIXAS: SETOR/QUALIDADE (R$ 900) vs LÍDER GERAL (R$ 1.200) */}
+      <section className="glow-card p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
             <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              Tabela de Valores da Produção (80% = R$ 900,00)
+              Tabelas de Valores Base (22 Faixas)
             </h3>
-            <InfoTooltip
-              title="Como funciona esta tabela?"
-              text="A faixa de 80% (equivalente a 176h/220h) paga R$ 900,00. Conforme a média de horas da equipe sobe acima de 80%, o valor cresce até R$ 2.600,00. Depois disso ainda soma até +20% das fontes."
-            />
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              A Líder Geral ({state.liderGeral.liderNome}) possui tabela superior à dos líderes de setor
+            </p>
           </div>
-          <span className="text-xs text-slate-500 dark:text-slate-400">
-            Valores base antes do bônus de até +{state.tetoBonusFontesPct}%
-          </span>
+
+          <div className="p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setAbaTabela("setor")}
+              className={`px-3.5 py-1.5 rounded-full font-heading font-bold cursor-pointer transition-all ${
+                abaTabela === "setor"
+                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Setores &amp; Qualidade (80% = R$ 900)
+            </button>
+            <button
+              type="button"
+              onClick={() => setAbaTabela("geral")}
+              className={`px-3.5 py-1.5 rounded-full font-heading font-bold cursor-pointer transition-all ${
+                abaTabela === "geral"
+                  ? "bg-violet-600 text-white"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Líder Geral · {state.liderGeral.liderNome} (80% = R$ 1.200)
+            </button>
+          </div>
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
-          {state.faixasProducao.map((f) => (
+          {faixasAtivas.map((f) => (
             <div
-              key={f.eficiencia}
+              key={`${abaTabela}-${f.eficiencia}`}
               className={`rounded-2xl border p-2.5 flex items-center justify-between gap-2 ${
                 f.destaque
                   ? "border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/50"
@@ -434,11 +447,12 @@ export function RegrasFontesView({
                 value={f.premio}
                 onChange={(e) =>
                   atualizarFaixaProducao(
+                    abaTabela,
                     f.eficiencia,
                     Number(e.target.value) || 0
                   )
                 }
-                aria-label={`Prêmio para ${f.eficiencia}%`}
+                aria-label={`Prêmio ${abaTabela} para ${f.eficiencia}%`}
                 className="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-right tabular font-bold text-slate-900 dark:text-white"
               />
             </div>
@@ -492,7 +506,7 @@ export function RegrasFontesView({
           icon={<ArrowLeft className="w-4 h-4" />}
           onClick={onVoltarParaLideres}
         >
-          Voltar para Conferir Líderes
+          Voltar ao Resultado dos Líderes
         </GlassCapsuleButton>
 
         <GlassCapsuleButton

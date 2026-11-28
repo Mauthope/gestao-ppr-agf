@@ -692,7 +692,7 @@ export function FormularioHorasView({
           icon={<ArrowRight className="w-4 h-4" />}
           onClick={onAvancarParaLideres}
         >
-          Próximo Passo: Conferir Líderes e Metas
+          Próximo Passo: Avaliação da Qualidade (Gabriel)
         </GlassCapsuleButton>
       </div>
     </div>

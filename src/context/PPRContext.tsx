@@ -10,20 +10,30 @@ import React, {
   useSyncExternalStore,
 } from "react";
 import { AGF_SEED_STATE } from "@/data/agfSeedData";
-import { calcularSetorLider } from "@/services/pprCalculator";
+import {
+  calcularLiderGeral,
+  calcularLiderQualidade,
+  calcularSetorLider,
+} from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import type {
   ApontamentoFormularioHoras,
+  AvaliacaoQualidadeSetor,
+  ConfigLiderGeral,
+  ConfigLiderQualidade,
   FechamentoMensal,
   FonteMeta,
   FuncionarioSetor,
   PPRDatabaseState,
+  ResultadoLiderGeral,
+  ResultadoLiderQualidade,
   ResultadoSetorLider,
+  ResumoLiderFechamento,
   SetorLider,
   ValorFonteSetor,
 } from "@/types/ppr";
 
-const STORAGE_KEY = "gestao_ppr_agf_state_v2";
+const STORAGE_KEY = "gestao_ppr_agf_state_v3";
 const emptySubscribe = () => () => {};
 
 export interface NovoApontamentoInput {
@@ -44,11 +54,24 @@ interface PPRContextValue {
   state: PPRDatabaseState;
   hydrated: boolean;
   resultadosSetores: ResultadoSetorLider[];
+  resultadoQualidade: ResultadoLiderQualidade;
+  resultadoGeral: ResultadoLiderGeral;
+  totalFolhaMes: number;
   setCompetenciaAtual: (competencia: string) => void;
   setDiasUteisMes: (dias: number) => void;
   setTetoBonusFontesPct: (teto: number) => void;
-  adicionarSetor: (nome: string, liderNome: string) => string;
+  adicionarSetor: (
+    nome: string,
+    liderNome: string,
+    qtdEquipe?: number
+  ) => string;
   atualizarSetor: (setorId: string, patch: Partial<SetorLider>) => void;
+  atualizarAvaliacaoQualidadeSetor: (
+    setorId: string,
+    patch: Partial<AvaliacaoQualidadeSetor>
+  ) => void;
+  atualizarLiderQualidade: (patch: Partial<ConfigLiderQualidade>) => void;
+  atualizarLiderGeral: (patch: Partial<ConfigLiderGeral>) => void;
   removerSetor: (setorId: string) => void;
   adicionarFuncionario: (
     setorId: string,
@@ -74,7 +97,11 @@ interface PPRContextValue {
   adicionarFonte: (fonte: Omit<FonteMeta, "id">) => void;
   atualizarFonte: (fonteId: string, patch: Partial<FonteMeta>) => void;
   removerFonte: (fonteId: string) => void;
-  atualizarFaixaProducao: (eficiencia: number, premio: number) => void;
+  atualizarFaixaProducao: (
+    tabela: "setor" | "geral",
+    eficiencia: number,
+    premio: number
+  ) => void;
   fecharMesAtual: () => FechamentoMensal;
   exportarCSV: () => void;
   exportarJSON: () => void;
@@ -103,7 +130,11 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw) as PPRDatabaseState;
-          if (parsed?.setores?.length && parsed?.fontes?.length) {
+          if (
+            parsed?.setores?.length &&
+            parsed?.liderQualidade &&
+            parsed?.liderGeral
+          ) {
             hasRestoredRef.current = true;
             setState(parsed);
             return;
@@ -140,6 +171,30 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     [state]
   );
 
+  const resultadoQualidade = useMemo(
+    () => calcularLiderQualidade(state, resultadosSetores),
+    [state, resultadosSetores]
+  );
+
+  const resultadoGeral = useMemo(
+    () => calcularLiderGeral(state, resultadosSetores),
+    [state, resultadosSetores]
+  );
+
+  const totalFolhaMes = useMemo(() => {
+    const somaSetores = resultadosSetores.reduce(
+      (acc, r) => acc + r.premioFinal,
+      0
+    );
+    return Number(
+      (
+        somaSetores +
+        resultadoQualidade.premioFinal +
+        resultadoGeral.premioFinal
+      ).toFixed(2)
+    );
+  }, [resultadosSetores, resultadoQualidade, resultadoGeral]);
+
   const setCompetenciaAtual = (competenciaAtual: string) => {
     setState((prev) => ({ ...prev, competenciaAtual }));
   };
@@ -158,14 +213,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const adicionarSetor = (nome: string, liderNome: string): string => {
+  const adicionarSetor = (
+    nome: string,
+    liderNome: string,
+    qtdEquipe = 10
+  ): string => {
     const id = `setor_${Date.now()}`;
     const novo: SetorLider = {
       id,
       nome: nome.trim(),
       liderNome: liderNome.trim() || "Líder",
+      qtdEquipe: Math.max(1, qtdEquipe),
       horasBaseCLT: 220,
       horasNormaisPadrao: 176,
+      faltasExtrasSemNome: 0,
+      horasDescontoExtrasSemNome: 0,
+      avaliacaoQualidade: {
+        retrabalhoPct: 2.0,
+        gestaoQuadrosPts: 90,
+        organizacao5sPts: 90,
+      },
       valoresFontes: state.fontes.map((f) => ({
         fonteId: f.id,
         valorManual: f.metaBonus,
@@ -183,6 +250,37 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       setores: prev.setores.map((s) =>
         s.id === setorId ? { ...s, ...patch } : s
       ),
+    }));
+  };
+
+  const atualizarAvaliacaoQualidadeSetor = (
+    setorId: string,
+    patch: Partial<AvaliacaoQualidadeSetor>
+  ) => {
+    setState((prev) => ({
+      ...prev,
+      setores: prev.setores.map((s) =>
+        s.id === setorId
+          ? {
+              ...s,
+              avaliacaoQualidade: { ...s.avaliacaoQualidade, ...patch },
+            }
+          : s
+      ),
+    }));
+  };
+
+  const atualizarLiderQualidade = (patch: Partial<ConfigLiderQualidade>) => {
+    setState((prev) => ({
+      ...prev,
+      liderQualidade: { ...prev.liderQualidade, ...patch },
+    }));
+  };
+
+  const atualizarLiderGeral = (patch: Partial<ConfigLiderGeral>) => {
+    setState((prev) => ({
+      ...prev,
+      liderGeral: { ...prev.liderGeral, ...patch },
     }));
   };
 
@@ -391,13 +489,71 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     showToast("Fonte removida.");
   };
 
-  const atualizarFaixaProducao = (eficiencia: number, premio: number) => {
-    setState((prev) => ({
-      ...prev,
-      faixasProducao: prev.faixasProducao.map((f) =>
-        f.eficiencia === eficiencia ? { ...f, premio: Math.max(0, premio) } : f
-      ),
-    }));
+  const atualizarFaixaProducao = (
+    tabela: "setor" | "geral",
+    eficiencia: number,
+    premio: number
+  ) => {
+    setState((prev) => {
+      const key =
+        tabela === "geral" ? "faixasProducaoGeral" : "faixasProducaoSetor";
+      return {
+        ...prev,
+        [key]: prev[key].map((f) =>
+          f.eficiencia === eficiencia ? { ...f, premio: Math.max(0, premio) } : f
+        ),
+      };
+    });
+  };
+
+  const montarResumoTodosLideres = (): ResumoLiderFechamento[] => {
+    const lista: ResumoLiderFechamento[] = [
+      {
+        id: "lider_geral",
+        perfil: "lider_geral",
+        areaNome: `Coordenação Geral (${resultadoGeral.totalFuncionariosPlanta} func.)`,
+        liderNome: resultadoGeral.config.liderNome,
+        indicePrincipalPct: resultadoGeral.eficienciaPlantaPct,
+        premioBase: resultadoGeral.premioProducao,
+        bonusFontesPct: resultadoGeral.bonusAplicadoPct,
+        anulouPorMinimo: resultadoGeral.anulouPorMinimo,
+        motivoAnulacao: resultadoGeral.anulouPorMinimo
+          ? resultadoGeral.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
+          : undefined,
+        premioFinal: resultadoGeral.premioFinal,
+      },
+      {
+        id: "lider_qualidade",
+        perfil: "lider_qualidade",
+        areaNome: `${resultadoQualidade.config.setorNome} (Auditoria Fabril)`,
+        liderNome: resultadoQualidade.config.liderNome,
+        indicePrincipalPct: resultadoQualidade.indiceQualidadePct,
+        premioBase: resultadoQualidade.premioBaseQualidade,
+        bonusFontesPct: resultadoQualidade.bonusAplicadoPct,
+        anulouPorMinimo: resultadoQualidade.anulouPorMinimo,
+        motivoAnulacao: resultadoQualidade.anulouPorMinimo
+          ? resultadoQualidade.fontesQueAnularam
+              .map((f) => f.fonte.nome)
+              .join(", ")
+          : undefined,
+        premioFinal: resultadoQualidade.premioFinal,
+      },
+      ...resultadosSetores.map((r) => ({
+        id: r.setor.id,
+        perfil: "lider_setor" as const,
+        areaNome: `${r.setor.nome} (${r.qtdFuncionarios} func.)`,
+        liderNome: r.setor.liderNome,
+        indicePrincipalPct: r.eficienciaPct,
+        premioBase: r.premioProducao,
+        bonusFontesPct: r.bonusAplicadoPct,
+        anulouPorMinimo: r.anulouPorMinimo,
+        motivoAnulacao: r.anulouPorMinimo
+          ? r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
+          : undefined,
+        premioFinal: r.premioFinal,
+      })),
+    ];
+    return lista;
   };
 
   const downloadBlob = (filename: string, content: string, mime: string) => {
@@ -413,45 +569,45 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const exportarCSV = () => {
+    const resumo = montarResumoTodosLideres();
     const header = [
       "Competência",
-      "Setor",
+      "Perfil",
+      "Setor / Área",
       "Líder",
-      "Funcionários",
-      "Média Horas/Func.",
-      "Eficiência (%)",
-      "Produção (R$)",
+      "Índice Principal (%)",
+      "Base 80% (R$)",
       "Bônus Fontes (%)",
       "Status Mínimo",
       "PPR Final (R$)",
     ].join(";");
 
-    const rows = resultadosSetores.map((r) =>
+    const rows = resumo.map((r) =>
       [
         state.competenciaAtual,
-        r.setor.nome,
-        r.setor.liderNome,
-        r.qtdFuncionarios,
-        r.mediaHorasPorFunc.toFixed(2).replace(".", ","),
-        r.eficienciaPct.toFixed(2).replace(".", ","),
-        r.premioProducao.toFixed(2).replace(".", ","),
-        `${r.bonusAplicadoPct.toFixed(1).replace(".", ",")}%`,
-        r.anulouPorMinimo
-          ? `ANULADO (${r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")})`
-          : "OK",
+        r.perfil === "lider_geral"
+          ? "Líder Geral"
+          : r.perfil === "lider_qualidade"
+            ? "Líder Qualidade"
+            : "Líder de Setor",
+        r.areaNome,
+        r.liderNome,
+        r.indicePrincipalPct.toFixed(2).replace(".", ","),
+        r.premioBase.toFixed(2).replace(".", ","),
+        `${r.bonusFontesPct.toFixed(1).replace(".", ",")}%`,
+        r.anulouPorMinimo ? `ANULADO (${r.motivoAnulacao})` : "OK",
         r.premioFinal.toFixed(2).replace(".", ","),
       ].join(";")
     );
 
-    const total = resultadosSetores.reduce((acc, r) => acc + r.premioFinal, 0);
-    rows.push(`TOTAL;;;;;;;;;${total.toFixed(2).replace(".", ",")}`);
+    rows.push(`TOTAL;;;;;;;;${totalFolhaMes.toFixed(2).replace(".", ",")}`);
 
     downloadBlob(
       `ppr-lideres-agf-${state.competenciaAtual}.csv`,
       "\uFEFF" + [header, ...rows].join("\n"),
       "text/csv;charset=utf-8;"
     );
-    showToast("Planilha CSV exportada.");
+    showToast("Planilha CSV exportada com todos os 6 líderes.");
   };
 
   const exportarJSON = () => {
@@ -465,44 +621,28 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
   const fecharMesAtual = (): FechamentoMensal => {
     const hoje = new Date().toISOString().slice(0, 10);
-    const resumoSetores = resultadosSetores.map((r) => ({
-      setorId: r.setor.id,
-      setorNome: r.setor.nome,
-      liderNome: r.setor.liderNome,
-      qtdFuncionarios: r.qtdFuncionarios,
-      mediaHorasPorFunc: r.mediaHorasPorFunc,
-      eficienciaPct: r.eficienciaPct,
-      premioProducao: r.premioProducao,
-      bonusFontesPct: r.bonusAplicadoPct,
-      anulouPorMinimo: r.anulouPorMinimo,
-      motivoAnulacao: r.anulouPorMinimo
-        ? r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
-        : undefined,
-      premioFinal: r.premioFinal,
-    }));
-
-    const totalFolhaPPR = Number(
-      resumoSetores.reduce((acc, s) => acc + s.premioFinal, 0).toFixed(2)
-    );
+    const resumoLideres = montarResumoTodosLideres();
 
     const registro: FechamentoMensal = {
       id: `fech_${Date.now()}`,
       competencia: state.competenciaAtual,
       fechadoEm: hoje,
-      totalFolhaPPR,
-      resumoSetores,
+      totalFolhaPPR: totalFolhaMes,
+      resumoLideres,
     };
 
     setState((prev) => ({
       ...prev,
       fechamentos: [
         registro,
-        ...prev.fechamentos.filter((f) => f.competencia !== prev.competenciaAtual),
+        ...prev.fechamentos.filter(
+          (f) => f.competencia !== prev.competenciaAtual
+        ),
       ],
     }));
 
     showToast(
-      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaPPR)}.`
+      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaMes)}.`
     );
     return registro;
   };
@@ -510,7 +650,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   const restaurarDadosIniciais = () => {
     setState(AGF_SEED_STATE);
     localStorage.removeItem(STORAGE_KEY);
-    showToast("Dados de exemplo restaurados.");
+    showToast("Dados padrão da AGF restaurados.");
   };
 
   return (
@@ -519,11 +659,17 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         state,
         hydrated,
         resultadosSetores,
+        resultadoQualidade,
+        resultadoGeral,
+        totalFolhaMes,
         setCompetenciaAtual,
         setDiasUteisMes,
         setTetoBonusFontesPct,
         adicionarSetor,
         atualizarSetor,
+        atualizarAvaliacaoQualidadeSetor,
+        atualizarLiderQualidade,
+        atualizarLiderGeral,
         removerSetor,
         adicionarFuncionario,
         atualizarFuncionario,

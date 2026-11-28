@@ -5,6 +5,8 @@ import type {
   FaixaEficiencia,
   FonteMeta,
   PPRDatabaseState,
+  ResultadoLiderGeral,
+  ResultadoLiderQualidade,
   ResultadoSetorLider,
   SetorLider,
 } from "@/types/ppr";
@@ -23,12 +25,6 @@ export function parseHoraParaMinutos(hora?: string): number | null {
 
 export function formatHorasDecimais(horas: number): string {
   return `${horas.toFixed(1).replace(".", ",")}h`;
-}
-
-export function formatMinutosParaHoras(minutos: number): string {
-  const h = Math.floor(minutos / 60);
-  const m = Math.round(minutos % 60);
-  return `${String(h).padStart(2, "0")}h${String(m).padStart(2, "0")}`;
 }
 
 export interface DetalheHorasApontamento {
@@ -180,9 +176,9 @@ export function calcularSetorLider(
 
   const normalize = (s: string) => s.trim().toLowerCase();
 
-  let totalHorasNormais = 0;
+  let somaNormaisListados = 0;
   let totalHorasFormulario = 0;
-  let totalHorasDescontos = 0;
+  let somaDescontosListados = 0;
   let totalAtrasosFormulario = 0;
 
   const matchedApontamentoIds = new Set<string>();
@@ -213,9 +209,9 @@ export function calcularSetorLider(
         Number((horasNormais + horasFormFunc - horasDesconto).toFixed(2))
       );
 
-      totalHorasNormais += horasNormais;
+      somaNormaisListados += horasNormais;
       totalHorasFormulario += horasFormFunc;
-      totalHorasDescontos += horasDesconto;
+      somaDescontosListados += horasDesconto;
 
       return {
         funcionario: func,
@@ -229,7 +225,6 @@ export function calcularSetorLider(
     }
   );
 
-  // Caso haja lançamentos no formulário com nome ainda não cadastrado na equipe
   const nomesExtras = new Set<string>();
   for (const ap of apontamentos) {
     if (!matchedApontamentoIds.has(ap.id)) {
@@ -242,7 +237,21 @@ export function calcularSetorLider(
     }
   }
 
-  const qtdFuncionarios = funcionarios.length + nomesExtras.size;
+  const qtdListados = funcionarios.length + nomesExtras.size;
+  const qtdEquipeAlvo = Math.max(1, setor.qtdEquipe || qtdListados || 1);
+  const qtdFuncionarios = Math.max(qtdEquipeAlvo, qtdListados);
+  const qtdNaoListados = Math.max(0, qtdFuncionarios - funcionarios.length);
+
+  const padraoNormais = Math.max(0, setor.horasNormaisPadrao || 176);
+  const totalHorasNormais = Number(
+    (somaNormaisListados + qtdNaoListados * padraoNormais).toFixed(2)
+  );
+  const totalHorasDescontos = Number(
+    (
+      somaDescontosListados + Math.max(0, setor.horasDescontoExtrasSemNome || 0)
+    ).toFixed(2)
+  );
+
   const totalHorasEfetivas = Number(
     Math.max(
       0,
@@ -259,9 +268,9 @@ export function calcularSetorLider(
   const eficienciaPct = Number(((mediaHorasPorFunc / baseCLT) * 100).toFixed(2));
 
   const { premio: premioProducao, label: faixaAtingidaLabel } =
-    avaliarFaixaEficiencia(state.faixasProducao, eficienciaPct);
+    avaliarFaixaEficiencia(state.faixasProducaoSetor, eficienciaPct);
 
-  // Taxas automáticas vindas do Formulário de Horas e da Equipe
+  // Taxas automáticas vindas do Formulário, da Equipe e da Qualidade (Gabriel)
   const heAutoPct =
     totalHorasNormais > 0
       ? Number(((totalHorasFormulario / totalHorasNormais) * 100).toFixed(2))
@@ -272,10 +281,16 @@ export function calcularSetorLider(
     ((totalAtrasosFormulario / jornadasMes) * 100).toFixed(2)
   );
 
-  const qtdComFalta = funcionarios.filter((f) => f.teveFaltaInjustificada).length;
+  const qtdComFaltaListados = funcionarios.filter(
+    (f) => f.teveFaltaInjustificada
+  ).length;
+  const qtdComFaltaTotal = Math.min(
+    qtdFuncionarios,
+    qtdComFaltaListados + Math.max(0, setor.faltasExtrasSemNome || 0)
+  );
   const faltasAutoPct =
     qtdFuncionarios > 0
-      ? Number(((qtdComFalta / qtdFuncionarios) * 100).toFixed(2))
+      ? Number(((qtdComFaltaTotal / qtdFuncionarios) * 100).toFixed(2))
       : 0;
 
   const avaliacoesFontes: AvaliacaoFonteResultado[] = state.fontes.map(
@@ -294,6 +309,12 @@ export function calcularSetorLider(
           valorApurado = atrasosAutoPct;
         else if (fonte.origemDados === "equipe_faltas")
           valorApurado = faltasAutoPct;
+        else if (fonte.origemDados === "qualidade_retrabalho")
+          valorApurado = setor.avaliacaoQualidade.retrabalhoPct;
+        else if (fonte.origemDados === "qualidade_quadros")
+          valorApurado = setor.avaliacaoQualidade.gestaoQuadrosPts;
+        else if (fonte.origemDados === "qualidade_5s")
+          valorApurado = setor.avaliacaoQualidade.organizacao5sPts;
       }
 
       return avaliarFonte(fonte, valorApurado, usarAuto);
@@ -324,9 +345,11 @@ export function calcularSetorLider(
   return {
     setor,
     qtdFuncionarios,
-    totalHorasNormais: Number(totalHorasNormais.toFixed(2)),
+    qtdNaoListados,
+    qtdComFaltaTotal,
+    totalHorasNormais,
     totalHorasFormulario: Number(totalHorasFormulario.toFixed(2)),
-    totalHorasDescontos: Number(totalHorasDescontos.toFixed(2)),
+    totalHorasDescontos,
     totalHorasEfetivas,
     mediaHorasPorFunc,
     eficienciaPct,
@@ -343,5 +366,327 @@ export function calcularSetorLider(
     detalhesFuncionarios,
     totalRegistrosFormulario: apontamentos.length,
     totalAtrasosFormulario,
+  };
+}
+
+export function calcularLiderQualidade(
+  state: PPRDatabaseState,
+  resultadosSetores: ResultadoSetorLider[]
+): ResultadoLiderQualidade {
+  const cfg = state.liderQualidade;
+  const qtdSetores = Math.max(1, resultadosSetores.length);
+
+  const mediaRetrabalhoSetores = Number(
+    (
+      resultadosSetores.reduce(
+        (acc, r) => acc + r.setor.avaliacaoQualidade.retrabalhoPct,
+        0
+      ) / qtdSetores
+    ).toFixed(2)
+  );
+  const media5SSetores = Number(
+    (
+      resultadosSetores.reduce(
+        (acc, r) => acc + r.setor.avaliacaoQualidade.organizacao5sPts,
+        0
+      ) / qtdSetores
+    ).toFixed(1)
+  );
+  const mediaQuadrosSetores = Number(
+    (
+      resultadosSetores.reduce(
+        (acc, r) => acc + r.setor.avaliacaoQualidade.gestaoQuadrosPts,
+        0
+      ) / qtdSetores
+    ).toFixed(1)
+  );
+
+  // Conversão transparente para a escala 72%..93%+ (onde padrão AGF = 80,0%)
+  // Retrabalho: 2,50% = 80%; cada -0,15% melhora +1 pt na escala
+  const notaRetrabalhoEquiv = Number(
+    Math.max(
+      0,
+      Math.min(95, 80 + (2.5 - mediaRetrabalhoSetores) / 0.15)
+    ).toFixed(2)
+  );
+  // 5S e Gestão de Quadros: 90 pts = 80%; 100 pts = 93%
+  const nota5SEquiv = Number(
+    Math.max(0, Math.min(95, 80 + (media5SSetores - 90) * 1.3)).toFixed(2)
+  );
+  const notaQuadrosEquiv = Number(
+    Math.max(0, Math.min(95, 80 + (mediaQuadrosSetores - 90) * 1.3)).toFixed(2)
+  );
+
+  const somaPesos = Math.max(
+    1,
+    cfg.pesoRetrabalho + cfg.peso5S + cfg.pesoQuadros
+  );
+  const indiceQualidadePct = Number(
+    (
+      (notaRetrabalhoEquiv * cfg.pesoRetrabalho +
+        nota5SEquiv * cfg.peso5S +
+        notaQuadrosEquiv * cfg.pesoQuadros) /
+      somaPesos
+    ).toFixed(2)
+  );
+
+  const { premio: premioBaseQualidade, label: faixaAtingidaLabel } =
+    avaliarFaixaEficiencia(state.faixasProducaoSetor, indiceQualidadePct);
+
+  // Produção média ponderada da fábrica
+  const totalFunc = resultadosSetores.reduce(
+    (acc, r) => acc + r.qtdFuncionarios,
+    0
+  );
+  const totalHorasEfetivas = resultadosSetores.reduce(
+    (acc, r) => acc + r.totalHorasEfetivas,
+    0
+  );
+  const producaoMediaFabricaPct =
+    totalFunc > 0
+      ? Number(((totalHorasEfetivas / totalFunc / 220) * 100).toFixed(2))
+      : 80;
+
+  const fontesQualidade: Array<{
+    fonte: FonteMeta;
+    valor: number;
+    auto: boolean;
+  }> = [
+    {
+      fonte: {
+        id: "gq_producao",
+        nome: "Produção Média da Fábrica",
+        unidade: "%",
+        direcao: "maior",
+        minimoAceitavel: cfg.minProducaoFabricaPct,
+        metaBonus: cfg.metaProducaoFabricaPct,
+        bonusPct: cfg.bonusProducaoPct,
+        origemDados: "manual",
+      },
+      valor: producaoMediaFabricaPct,
+      auto: true,
+    },
+    {
+      fonte: {
+        id: "gq_reclamacao_cliente",
+        nome: "Reclamação / Devolução Cliente",
+        unidade: "%",
+        direcao: "menor",
+        minimoAceitavel: cfg.minReclamacaoPct,
+        metaBonus: cfg.metaReclamacaoPct,
+        bonusPct: cfg.bonusReclamacaoPct,
+        origemDados: "manual",
+      },
+      valor: cfg.reclamacaoClientePct,
+      auto: false,
+    },
+    {
+      fonte: {
+        id: "gq_auditorias_rnc",
+        nome: "Auditorias & RNCs em Dia",
+        unidade: "%",
+        direcao: "maior",
+        minimoAceitavel: cfg.minAuditoriasPct,
+        metaBonus: cfg.metaAuditoriasPct,
+        bonusPct: cfg.bonusAuditoriasPct,
+        origemDados: "manual",
+      },
+      valor: cfg.auditoriasRncPct,
+      auto: false,
+    },
+    {
+      fonte: {
+        id: "gq_assiduidade",
+        nome: "Faltas / Atrasos Pessoais",
+        unidade: "%",
+        direcao: "menor",
+        minimoAceitavel: cfg.minAssiduidadePct,
+        metaBonus: cfg.metaAssiduidadePct,
+        bonusPct: cfg.bonusAssiduidadePct,
+        origemDados: "manual",
+      },
+      valor: cfg.faltasAtrasosPessoalPct,
+      auto: false,
+    },
+  ];
+
+  const avaliacoesFontes = fontesQualidade.map((item) =>
+    avaliarFonte(item.fonte, item.valor, item.auto)
+  );
+
+  const fontesQueAnularam = avaliacoesFontes.filter((a) => !a.atingiuMinimo);
+  const anulouPorMinimo = fontesQueAnularam.length > 0;
+
+  const somaBrutaBonusPct = Number(
+    avaliacoesFontes.reduce((acc, a) => acc + a.bonusGanhoPct, 0).toFixed(2)
+  );
+  const teto = Math.max(0, state.tetoBonusFontesPct);
+  const bonusAplicadoPct = anulouPorMinimo
+    ? 0
+    : Math.min(teto, somaBrutaBonusPct);
+  const tetoAtingido = !anulouPorMinimo && somaBrutaBonusPct > teto;
+
+  const valorBonusFontes = anulouPorMinimo
+    ? 0
+    : Number((premioBaseQualidade * (bonusAplicadoPct / 100)).toFixed(2));
+  const premioFinal = anulouPorMinimo
+    ? 0
+    : Number((premioBaseQualidade + valorBonusFontes).toFixed(2));
+
+  return {
+    config: cfg,
+    mediaRetrabalhoSetores,
+    media5SSetores,
+    mediaQuadrosSetores,
+    notaRetrabalhoEquiv,
+    nota5SEquiv,
+    notaQuadrosEquiv,
+    indiceQualidadePct,
+    faixaAtingidaLabel,
+    premioBaseQualidade,
+    producaoMediaFabricaPct,
+    avaliacoesFontes,
+    somaBrutaBonusPct,
+    bonusAplicadoPct,
+    tetoAtingido,
+    anulouPorMinimo,
+    fontesQueAnularam,
+    valorBonusFontes,
+    premioFinal,
+  };
+}
+
+export function calcularLiderGeral(
+  state: PPRDatabaseState,
+  resultadosSetores: ResultadoSetorLider[]
+): ResultadoLiderGeral {
+  const cfg = state.liderGeral;
+  const qtdSetores = Math.max(1, resultadosSetores.length);
+
+  const totalFuncionariosPlanta = resultadosSetores.reduce(
+    (acc, r) => acc + r.qtdFuncionarios,
+    0
+  );
+  const totalHorasNormaisPlanta = Number(
+    resultadosSetores
+      .reduce((acc, r) => acc + r.totalHorasNormais, 0)
+      .toFixed(2)
+  );
+  const totalHorasFormularioPlanta = Number(
+    resultadosSetores
+      .reduce((acc, r) => acc + r.totalHorasFormulario, 0)
+      .toFixed(2)
+  );
+  const totalHorasDescontosPlanta = Number(
+    resultadosSetores
+      .reduce((acc, r) => acc + r.totalHorasDescontos, 0)
+      .toFixed(2)
+  );
+  const totalHorasEfetivasPlanta = Number(
+    resultadosSetores
+      .reduce((acc, r) => acc + r.totalHorasEfetivas, 0)
+      .toFixed(2)
+  );
+
+  const mediaHorasPorFuncPlanta =
+    totalFuncionariosPlanta > 0
+      ? Number((totalHorasEfetivasPlanta / totalFuncionariosPlanta).toFixed(2))
+      : 0;
+  const eficienciaPlantaPct = Number(
+    ((mediaHorasPorFuncPlanta / 220) * 100).toFixed(2)
+  );
+
+  const { premio: premioProducao, label: faixaAtingidaLabel } =
+    avaliarFaixaEficiencia(state.faixasProducaoGeral, eficienciaPlantaPct);
+
+  const totalAtrasosPlanta = resultadosSetores.reduce(
+    (acc, r) => acc + r.totalAtrasosFormulario,
+    0
+  );
+  const totalFaltasPlanta = resultadosSetores.reduce(
+    (acc, r) => acc + r.qtdComFaltaTotal,
+    0
+  );
+
+  const hePlantaPct =
+    totalHorasNormaisPlanta > 0
+      ? Number(
+          ((totalHorasFormularioPlanta / totalHorasNormaisPlanta) * 100).toFixed(
+            2
+          )
+        )
+      : 0;
+  const jornadasPlanta = Math.max(
+    1,
+    totalFuncionariosPlanta * (state.diasUteisMes || 22)
+  );
+  const atrasosPlantaPct = Number(
+    ((totalAtrasosPlanta / jornadasPlanta) * 100).toFixed(2)
+  );
+  const faltasPlantaPct =
+    totalFuncionariosPlanta > 0
+      ? Number(((totalFaltasPlanta / totalFuncionariosPlanta) * 100).toFixed(2))
+      : 0;
+
+  const avaliacoesFontes: AvaliacaoFonteResultado[] = state.fontes.map(
+    (fonte) => {
+      let valorConsolidado = 0;
+      if (fonte.origemDados === "formulario_he") {
+        valorConsolidado = hePlantaPct;
+      } else if (fonte.origemDados === "formulario_atrasos") {
+        valorConsolidado = atrasosPlantaPct;
+      } else if (fonte.origemDados === "equipe_faltas") {
+        valorConsolidado = faltasPlantaPct;
+      } else {
+        // Média dos valores apurados nos setores para Qualidade, Quadros, 5S e fontes extras
+        const soma = resultadosSetores.reduce((acc, r) => {
+          const av = r.avaliacoesFontes.find((a) => a.fonte.id === fonte.id);
+          return acc + (av ? av.valorApurado : fonte.metaBonus);
+        }, 0);
+        valorConsolidado = Number((soma / qtdSetores).toFixed(2));
+      }
+
+      return avaliarFonte(fonte, valorConsolidado, true);
+    }
+  );
+
+  const fontesQueAnularam = avaliacoesFontes.filter((a) => !a.atingiuMinimo);
+  const anulouPorMinimo = fontesQueAnularam.length > 0;
+
+  const somaBrutaBonusPct = Number(
+    avaliacoesFontes.reduce((acc, a) => acc + a.bonusGanhoPct, 0).toFixed(2)
+  );
+  const teto = Math.max(0, state.tetoBonusFontesPct);
+  const bonusAplicadoPct = anulouPorMinimo
+    ? 0
+    : Math.min(teto, somaBrutaBonusPct);
+  const tetoAtingido = !anulouPorMinimo && somaBrutaBonusPct > teto;
+
+  const valorBonusFontes = anulouPorMinimo
+    ? 0
+    : Number((premioProducao * (bonusAplicadoPct / 100)).toFixed(2));
+  const premioFinal = anulouPorMinimo
+    ? 0
+    : Number((premioProducao + valorBonusFontes).toFixed(2));
+
+  return {
+    config: cfg,
+    totalFuncionariosPlanta,
+    totalHorasNormaisPlanta,
+    totalHorasFormularioPlanta,
+    totalHorasDescontosPlanta,
+    totalHorasEfetivasPlanta,
+    mediaHorasPorFuncPlanta,
+    eficienciaPlantaPct,
+    faixaAtingidaLabel,
+    premioProducao,
+    avaliacoesFontes,
+    somaBrutaBonusPct,
+    bonusAplicadoPct,
+    tetoAtingido,
+    anulouPorMinimo,
+    fontesQueAnularam,
+    valorBonusFontes,
+    premioFinal,
   };
 }
