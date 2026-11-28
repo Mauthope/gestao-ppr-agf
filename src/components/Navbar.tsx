@@ -4,7 +4,6 @@ import React from "react";
 import {
   CheckCircle2,
   Download,
-  Layers,
   RotateCcw,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
@@ -28,13 +27,13 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
     <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl shadow-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-sky-500 to-blue-600 text-white flex items-center justify-center font-heading font-black text-base shadow-[0_10px_24px_-6px_rgba(6,182,212,0.55)] shrink-0">
-            <Layers className="w-5 h-5" />
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-sky-500 to-blue-600 text-white flex items-center justify-center font-heading font-black text-xs tracking-tight shadow-[0_10px_24px_-6px_rgba(6,182,212,0.55)] shrink-0">
+            AGF
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white truncate">
-                Gestão PPR — AGF
+                Gestão PPR
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
                 Líderes de Setor • Ref. 80%
