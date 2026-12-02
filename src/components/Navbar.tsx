@@ -4,6 +4,7 @@ import React from "react";
 import {
   CheckCircle2,
   Download,
+  FileText,
   RotateCcw,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
@@ -68,6 +69,17 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
               align="right"
             />
           </div>
+
+          <a
+            href="/Manual_Passo_a_Passo_PPR_AGF.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="min-h-[44px] px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 transition-all"
+            title="Abrir Manual Passo a Passo em PDF"
+          >
+            <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+            <span className="hidden md:inline">Manual PDF</span>
+          </a>
 
           <button
             type="button"
