@@ -141,13 +141,19 @@ export interface FechamentoMensal {
   resumoLideres: ResumoLiderFechamento[];
 }
 
+export type BaseEficienciaColaborador = "individual" | "setor";
+
 export interface PPRDatabaseState {
   competenciaAtual: string;
   diasUteisMes: number;
   horasPadraoDia?: number; // Padrão 8h por dia útil (176h / 22d)
   descontarAtestadoNaProducao?: boolean; // Padrão true (desconta da produção sem contar na trava de faltas)
   contarSaidaEmAtrasos?: boolean; // Padrão true (saída no expediente pontua em Atrasos %)
+  baseEficienciaColaborador?: BaseEficienciaColaborador; // Padrão "individual" (Horas Efetivas / 220h)
+  aplicarBonusSetorColaborador?: boolean; // Padrão true (aplica bônus/trava do setor até +20%)
+  zerarColaboradorPorFaltaIndividual?: boolean; // Padrão true (falta injustificada individual zera o prêmio do colaborador)
   tetoBonusFontesPct: number; // Trava máxima de +20%
+  faixasProducaoOperacional?: FaixaEficiencia[]; // Base 80% = R$ 450 (72% = R$ 50 até 93%+ = R$ 1.100)
   faixasProducaoSetor: FaixaEficiencia[]; // Base 80% = R$ 900
   faixasProducaoGeral: FaixaEficiencia[]; // Base 80% = R$ 1.200 (Líder Geral)
   fontes: FonteMeta[];
@@ -181,6 +187,38 @@ export interface CalculoFuncionarioResumo {
   horasDesconto: number; // Passo 1 + ajuste manual
   horasEfetivas: number;
   qtdRegistrosFormulario: number;
+  eficienciaIndividualPct: number;
+  eficienciaUsadaCalculoPct: number;
+  faixaColaboradorLabel: string;
+  premioBaseColaborador: number;
+  bonusColaboradorPct: number;
+  valorBonusColaborador: number;
+  teveFaltaIndividual: boolean;
+  anulouColaborador: boolean;
+  motivoAnulacaoColaborador?: string;
+  premioFinalColaborador: number;
+}
+
+export interface ResumoNaoListadosSetor {
+  qtdPessoas: number;
+  qtdComFalta: number;
+  qtdElegiveis: number;
+  horasNormais: number;
+  horasExtras: number;
+  horasDescForm: number;
+  horasDescManual: number;
+  horasAtestado: number;
+  horasEfetivas: number;
+  eficienciaMediaPct: number;
+  eficienciaUsadaCalculoPct: number;
+  faixaLabel: string;
+  premioBaseUnitario: number;
+  bonusPct: number;
+  valorBonusUnitario: number;
+  premioFinalUnitario: number;
+  premioFinalTotalGrupo: number;
+  anulouPorSetor: boolean;
+  motivoAnulacao?: string;
 }
 
 export interface ResultadoSetorLider {
@@ -207,6 +245,11 @@ export interface ResultadoSetorLider {
   valorBonusFontes: number;
   premioFinal: number;
   detalhesFuncionarios: CalculoFuncionarioResumo[];
+  resumoNaoListados: ResumoNaoListadosSetor | null;
+  totalPremioColaboradoresListados: number;
+  totalPremioColaboradoresSetor: number;
+  qtdColaboradoresPagos: number;
+  qtdColaboradoresAnulados: number;
   totalRegistrosFormulario: number;
   totalRegistrosHoraExtra: number;
   totalRegistrosOcorrencias: number;

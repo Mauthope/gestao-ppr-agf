@@ -59,6 +59,8 @@ export function ResultadoConsolidadoView({
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
+    totalFolhaColaboradores,
+    totalFolhaGeral,
     exportarConsolidadoDetalhadoCSV,
   } = usePPR();
 
@@ -170,6 +172,22 @@ export function ResultadoConsolidadoView({
     return { somaBase, somaBonus, aprovados, anulados };
   }, [beneficiarios]);
 
+  const resumoOperacionalGlobal = useMemo(() => {
+    const totalPagos = resultadosSetores.reduce(
+      (acc, r) => acc + r.qtdColaboradoresPagos,
+      0
+    );
+    const totalAnulados = resultadosSetores.reduce(
+      (acc, r) => acc + r.qtdColaboradoresAnulados,
+      0
+    );
+    const totalPessoas = resultadosSetores.reduce(
+      (acc, r) => acc + r.qtdFuncionarios,
+      0
+    );
+    return { totalPagos, totalAnulados, totalPessoas };
+  }, [resultadosSetores]);
+
   interface LinhaColaboradorAuditoria {
     key: string;
     setorId: string;
@@ -177,6 +195,8 @@ export function ResultadoConsolidadoView({
     liderNome: string;
     colaboradorNome: string;
     isGrupoPadrao: boolean;
+    qtdPessoasGrupo: number;
+    qtdElegiveisGrupo: number;
     horasNormais: number;
     horasExtras: number;
     horasDescForm: number;
@@ -187,6 +207,15 @@ export function ResultadoConsolidadoView({
     teveFalta: boolean;
     horasEfetivas: number;
     eficienciaIndivPct: number;
+    eficienciaUsadaPct: number;
+    faixaLabel: string;
+    premioBase: number;
+    bonusPct: number;
+    valorBonus: number;
+    anulou: boolean;
+    motivoAnulacao?: string;
+    premioUnitario: number;
+    premioFinal: number;
   }
 
   const linhasColaboradores = useMemo(() => {
@@ -197,7 +226,6 @@ export function ResultadoConsolidadoView({
       if (filtroSetorColab !== "todos" && r.setor.id !== filtroSetorColab) {
         continue;
       }
-      const baseClt = Math.max(1, r.setor.horasBaseCLT || 220);
 
       for (const det of r.detalhesFuncionarios) {
         if (
@@ -206,9 +234,6 @@ export function ResultadoConsolidadoView({
         ) {
           continue;
         }
-        const teveFalta =
-          det.funcionario.teveFaltaInjustificada ||
-          det.qtdFaltasInjustificadasForm > 0;
         lista.push({
           key: det.funcionario.id,
           setorId: r.setor.id,
@@ -216,52 +241,65 @@ export function ResultadoConsolidadoView({
           liderNome: r.setor.liderNome,
           colaboradorNome: det.funcionario.nome,
           isGrupoPadrao: false,
+          qtdPessoasGrupo: 1,
+          qtdElegiveisGrupo: det.anulouColaborador ? 0 : 1,
           horasNormais: det.horasNormais,
           horasExtras: det.horasFormulario,
           horasDescForm: det.horasDescontoFormulario,
           horasDescManual: det.funcionario.horasDescontoManual,
           horasAtestado: det.horasAtestado,
           minutosAtraso: det.minutosAtrasoFormulario,
-          faltaLabel: teveFalta
+          faltaLabel: det.teveFaltaIndividual
             ? det.qtdFaltasInjustificadasForm > 0
-              ? `Sim (${det.qtdFaltasInjustificadasForm}x Passo 1)`
+              ? `Sim (${det.qtdFaltasInjustificadasForm}x P1)`
               : "Sim (Manual)"
             : "Não",
-          teveFalta,
+          teveFalta: det.teveFaltaIndividual,
           horasEfetivas: det.horasEfetivas,
-          eficienciaIndivPct: Number(
-            ((det.horasEfetivas / baseClt) * 100).toFixed(1)
-          ),
+          eficienciaIndivPct: det.eficienciaIndividualPct,
+          eficienciaUsadaPct: det.eficienciaUsadaCalculoPct,
+          faixaLabel: det.faixaColaboradorLabel,
+          premioBase: det.premioBaseColaborador,
+          bonusPct: det.bonusColaboradorPct,
+          valorBonus: det.valorBonusColaborador,
+          anulou: det.anulouColaborador,
+          motivoAnulacao: det.motivoAnulacaoColaborador,
+          premioUnitario: det.premioFinalColaborador,
+          premioFinal: det.premioFinalColaborador,
         });
       }
 
-      if (r.qtdNaoListados > 0 && !buscaNorm) {
-        const normNaoList = r.qtdNaoListados * r.setor.horasNormaisPadrao;
-        const descNaoList = r.setor.horasDescontoExtrasSemNome || 0;
-        const efNaoList = Math.max(0, normNaoList - descNaoList);
-        const mediaEf = Number(
-          ((efNaoList / r.qtdNaoListados / baseClt) * 100).toFixed(1)
-        );
+      if (r.resumoNaoListados && !buscaNorm) {
+        const grp = r.resumoNaoListados;
         lista.push({
           key: `${r.setor.id}_nao_listados`,
           setorId: r.setor.id,
           setorNome: r.setor.nome,
           liderNome: r.setor.liderNome,
-          colaboradorNome: `Demais colaboradores da equipe (${r.qtdNaoListados} pessoas × ${r.setor.horasNormaisPadrao}h)`,
+          colaboradorNome: `Demais colaboradores (${grp.qtdPessoas} pessoas × ${r.setor.horasNormaisPadrao}h)`,
           isGrupoPadrao: true,
-          horasNormais: normNaoList,
-          horasExtras: 0,
-          horasDescForm: 0,
-          horasDescManual: descNaoList,
-          horasAtestado: 0,
+          qtdPessoasGrupo: grp.qtdPessoas,
+          qtdElegiveisGrupo: grp.qtdElegiveis,
+          horasNormais: grp.horasNormais,
+          horasExtras: grp.horasExtras,
+          horasDescForm: grp.horasDescForm,
+          horasDescManual: grp.horasDescManual,
+          horasAtestado: grp.horasAtestado,
           minutosAtraso: 0,
           faltaLabel:
-            r.setor.faltasExtrasSemNome > 0
-              ? `${r.setor.faltasExtrasSemNome} pessoa(s)`
-              : "Não",
-          teveFalta: r.setor.faltasExtrasSemNome > 0,
-          horasEfetivas: efNaoList,
-          eficienciaIndivPct: mediaEf,
+            grp.qtdComFalta > 0 ? `${grp.qtdComFalta} pessoa(s)` : "Não",
+          teveFalta: grp.qtdComFalta > 0,
+          horasEfetivas: grp.horasEfetivas,
+          eficienciaIndivPct: grp.eficienciaMediaPct,
+          eficienciaUsadaPct: grp.eficienciaUsadaCalculoPct,
+          faixaLabel: grp.faixaLabel,
+          premioBase: grp.premioBaseUnitario,
+          bonusPct: grp.bonusPct,
+          valorBonus: grp.valorBonusUnitario,
+          anulou: grp.anulouPorSetor,
+          motivoAnulacao: grp.motivoAnulacao,
+          premioUnitario: grp.premioFinalUnitario,
+          premioFinal: grp.premioFinalTotalGrupo,
         });
       }
     }
@@ -272,16 +310,31 @@ export function ResultadoConsolidadoView({
   const totaisColaboradores = useMemo(() => {
     return linhasColaboradores.reduce(
       (acc, l) => ({
+        pessoas: acc.pessoas + l.qtdPessoasGrupo,
         normais: acc.normais + l.horasNormais,
         extras: acc.extras + l.horasExtras,
         descForm: acc.descForm + l.horasDescForm,
         descManual: acc.descManual + l.horasDescManual,
         atestado: acc.atestado + l.horasAtestado,
         efetivas: acc.efetivas + l.horasEfetivas,
+        premioFinal: Number((acc.premioFinal + l.premioFinal).toFixed(2)),
       }),
-      { normais: 0, extras: 0, descForm: 0, descManual: 0, atestado: 0, efetivas: 0 }
+      {
+        pessoas: 0,
+        normais: 0,
+        extras: 0,
+        descForm: 0,
+        descManual: 0,
+        atestado: 0,
+        efetivas: 0,
+        premioFinal: 0,
+      }
     );
   }, [linhasColaboradores]);
+
+  const baseEficienciaModo = state.baseEficienciaColaborador ?? "individual";
+  const aplicarBonusColab = state.aplicarBonusSetorColaborador ?? true;
+  const zerarPorFaltaIndiv = state.zerarColaboradorPorFaltaIndividual ?? true;
 
   const hojeStr = new Date().toLocaleDateString("pt-BR");
 
@@ -363,63 +416,58 @@ export function ResultadoConsolidadoView({
         <div className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular">
           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
             <span className="block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
-              Prêmios Base (80%)
+              Folha Líderes ({beneficiarios.length})
             </span>
             <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
-              {formatBRL(totaisPagamento.somaBase)}
+              {formatBRL(totalFolhaMes)}
             </strong>
             <span className="block text-[11px] text-slate-500">
-              {totaisPagamento.aprovados} de {beneficiarios.length} aprovados
+              Base {formatBRL(totaisPagamento.somaBase)} + Bônus {formatBRL(totaisPagamento.somaBonus)}
             </span>
           </div>
 
-          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5">
-            <span className="block text-[10px] font-heading font-bold uppercase text-emerald-800 dark:text-emerald-300">
-              Total Bônus Fontes (+{state.tetoBonusFontesPct}% máx.)
+          <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/70 dark:bg-cyan-950/30 p-3.5">
+            <span className="block text-[10px] font-heading font-bold uppercase text-cyan-900 dark:text-cyan-300">
+              Folha Colaboradores ({resumoOperacionalGlobal.totalPessoas} pessoas)
             </span>
-            <strong className="font-heading font-black text-lg text-emerald-700 dark:text-emerald-300">
-              +{formatBRL(totaisPagamento.somaBonus)}
+            <strong className="font-heading font-black text-lg text-cyan-800 dark:text-cyan-300">
+              {formatBRL(totalFolhaColaboradores)}
             </strong>
             <span className="block text-[11px] text-slate-600 dark:text-slate-400">
-              Soma dos bônus conquistados
+              {resumoOperacionalGlobal.totalPagos} com prêmio · {resumoOperacionalGlobal.totalAnulados} anulado(s)
             </span>
           </div>
 
           <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-3.5">
             <span className="block text-[10px] font-heading font-bold uppercase text-emerald-900 dark:text-emerald-200">
-              Folha PPR Final a Pagar
+              Folha PPR Total Geral
             </span>
             <strong className="font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
-              {formatBRL(totalFolhaMes)}
+              {formatBRL(totalFolhaGeral)}
             </strong>
             <span className="block text-[11px] text-slate-600 dark:text-slate-300">
-              {beneficiarios.length} líderes consolidados
+              Líderes + Equipes Operacionais
             </span>
           </div>
 
           <div
             className={`rounded-2xl border p-3.5 ${
-              totaisPagamento.anulados > 0
+              totaisPagamento.anulados > 0 || resumoOperacionalGlobal.totalAnulados > 0
                 ? "border-rose-300 bg-rose-50/80 dark:border-rose-800 dark:bg-rose-950/30"
                 : "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/50"
             }`}
           >
             <span className="block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
-              Travas Mínimas / Equipe
+              Regra Operacional Ativa
             </span>
-            <strong
-              className={`font-heading font-black text-lg ${
-                totaisPagamento.anulados > 0
-                  ? "text-rose-700 dark:text-rose-300"
-                  : "text-slate-900 dark:text-white"
-              }`}
-            >
-              {totaisPagamento.anulados > 0
-                ? `${totaisPagamento.anulados} anulado(s)`
-                : "0 anulações"}
+            <strong className="font-heading font-black text-sm text-slate-900 dark:text-white block mt-0.5">
+              {baseEficienciaModo === "setor"
+                ? "Eficiência do Setor"
+                : "Eficiência Individual (/ 220h)"}
             </strong>
-            <span className="block text-[11px] text-slate-500">
-              {resultadoGeral.totalFuncionariosPlanta} colaboradores na planta
+            <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              80% = R$ 450 · {aplicarBonusColab ? `Bônus +${state.tetoBonusFontesPct}%` : "Sem bônus"} ·{" "}
+              {zerarPorFaltaIndiv ? "Falta zera" : "Falta não zera"}
             </span>
           </div>
         </div>
@@ -742,7 +790,7 @@ export function ResultadoConsolidadoView({
         </div>
       </section>
 
-      {/* SECAO 2: AUDITORIA INDIVIDUAL DE HORAS POR COLABORADOR DAS EQUIPES */}
+      {/* SECAO 2: PAGAMENTO E AUDITORIA INDIVIDUAL POR COLABORADOR DAS EQUIPES */}
       <section className="glow-card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -750,10 +798,21 @@ export function ResultadoConsolidadoView({
               <Users className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
               <div>
                 <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                  2. Detalhamento por Colaborador das Equipes (Composição das Horas)
+                  2. Pagamento &amp; Auditoria por Colaborador das Equipes (Tabela Operacional AGF)
                 </h3>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Mostra exatamente como as horas normais, extras, faltas, atrasos e atestados de cada funcionário compõem a eficiência do setor.
+                  Faixa operacional (72% = R$ 50 até 93%+ = R$ 1.100 · Meta 80% = R$ 450) aplicada sobre a{" "}
+                  <strong>
+                    {baseEficienciaModo === "setor"
+                      ? "eficiência do setor"
+                      : "eficiência individual (/ 220h)"}
+                  </strong>
+                  {aplicarBonusColab
+                    ? ` + bônus/trava das fontes do setor (até +${state.tetoBonusFontesPct}%)`
+                    : ""}
+                  {zerarPorFaltaIndiv
+                    ? " · falta injustificada individual zera o prêmio."
+                    : "."}
                 </p>
               </div>
             </div>
@@ -800,122 +859,277 @@ export function ResultadoConsolidadoView({
         </div>
 
         <div className="w-full overflow-x-auto custom-scrollbar">
-          <table className="w-full min-w-[920px] text-xs text-left border-collapse">
+          <table className="w-full min-w-[1060px] text-xs text-left border-collapse">
             <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-4">Colaborador</th>
-                <th className="py-3 px-3">Setor (Líder)</th>
-                <th className="py-3 px-3 text-right">Normais (h)</th>
-                <th className="py-3 px-3 text-right">H. Extras (+)</th>
-                <th className="py-3 px-3 text-right">Desc. Passo 1 (-)</th>
-                <th className="py-3 px-3 text-right">Ajuste Manual (-)</th>
-                <th className="py-3 px-3 text-right">Atestados (Just.)</th>
-                <th className="py-3 px-3 text-right">Atrasos/Saídas</th>
-                <th className="py-3 px-3 text-center">Falta Injust.</th>
-                <th className="py-3 px-3 text-right">Horas Efetivas</th>
-                <th className="py-3 px-4 text-right">Efic. (/ 220h)</th>
+                <th className="py-3 px-4">Colaborador · Setor</th>
+                <th className="py-3 px-2.5 text-right">Normais</th>
+                <th className="py-3 px-2.5 text-right">Extras (+)</th>
+                <th className="py-3 px-2.5 text-right">Desc. (-)</th>
+                <th className="py-3 px-2.5 text-center">Falta / Atraso</th>
+                <th className="py-3 px-2.5 text-right">Efetivas</th>
+                <th className="py-3 px-2.5 text-right">Efic. (/ 220h)</th>
+                <th className="py-3 px-2.5 text-center">Faixa</th>
+                <th className="py-3 px-2.5 text-right">Base (R$)</th>
+                <th className="py-3 px-2.5 text-right">Bônus Setor</th>
+                <th className="py-3 px-2.5 text-center">Situação</th>
+                <th className="py-3 px-4 text-right">Valor a Pagar</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {linhasColaboradores.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={11}
+                    colSpan={12}
                     className="py-8 text-center text-slate-500 dark:text-slate-400"
                   >
                     Nenhum colaborador encontrado para este filtro.
                   </td>
                 </tr>
               ) : (
-                linhasColaboradores.map((l) => (
-                  <tr
-                    key={l.key}
-                    className={
-                      l.isGrupoPadrao
-                        ? "bg-slate-50/90 dark:bg-slate-950/50 italic text-slate-600 dark:text-slate-300"
-                        : l.teveFalta
-                          ? "bg-rose-50/50 dark:bg-rose-950/20"
-                          : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                    }
-                  >
-                    <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white">
-                      {l.colaboradorNome}
-                    </td>
-                    <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
-                      <span className="font-semibold text-slate-800 dark:text-slate-200">
-                        {l.setorNome}
-                      </span>{" "}
-                      <span className="text-[11px] text-slate-500">
-                        ({l.liderNome})
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular">
-                      {formatHorasDecimais(l.horasNormais)}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular font-bold text-cyan-700 dark:text-cyan-300">
-                      {l.horasExtras > 0 ? `+${formatHorasDecimais(l.horasExtras)}` : "-"}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular text-rose-600 dark:text-rose-400 font-semibold">
-                      {l.horasDescForm > 0 ? `-${formatHorasDecimais(l.horasDescForm)}` : "-"}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular text-slate-600 dark:text-slate-300">
-                      {l.horasDescManual > 0
-                        ? `-${formatHorasDecimais(l.horasDescManual)}`
-                        : "-"}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular text-indigo-700 dark:text-indigo-300">
-                      {l.horasAtestado > 0 ? formatHorasDecimais(l.horasAtestado) : "-"}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular text-amber-700 dark:text-amber-300">
-                      {l.minutosAtraso > 0 ? `${l.minutosAtraso}m` : "-"}
-                    </td>
-                    <td className="py-2.5 px-3 text-center">
-                      {l.teveFalta ? (
-                        <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
-                          {l.faltaLabel}
+                linhasColaboradores.map((l) => {
+                  const totalDesc = Number(
+                    (l.horasDescForm + l.horasDescManual).toFixed(2)
+                  );
+                  const abaixoFaixa = !l.anulou && l.premioBase <= 0;
+                  return (
+                    <tr
+                      key={l.key}
+                      className={
+                        l.anulou
+                          ? "bg-rose-50/60 dark:bg-rose-950/20"
+                          : l.isGrupoPadrao
+                            ? "bg-slate-50/90 dark:bg-slate-950/50 text-slate-700 dark:text-slate-300"
+                            : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                      }
+                    >
+                      <td className="py-2.5 px-4">
+                        <div
+                          className={`font-semibold text-slate-900 dark:text-white ${
+                            l.isGrupoPadrao ? "italic" : ""
+                          }`}
+                        >
+                          {l.colaboradorNome}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {l.setorNome} ({l.liderNome})
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular">
+                        {formatHorasDecimais(l.horasNormais)}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular font-bold text-cyan-700 dark:text-cyan-300">
+                        {l.horasExtras > 0
+                          ? `+${formatHorasDecimais(l.horasExtras)}`
+                          : "-"}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular">
+                        {totalDesc > 0 ? (
+                          <div>
+                            <span className="font-semibold text-rose-600 dark:text-rose-400">
+                              -{formatHorasDecimais(totalDesc)}
+                            </span>
+                            <span className="block text-[10px] text-slate-500">
+                              {l.horasDescForm > 0 && l.horasDescManual > 0
+                                ? `P1: ${formatHorasDecimais(l.horasDescForm)} · Man: ${formatHorasDecimais(l.horasDescManual)}`
+                                : l.horasDescManual > 0
+                                  ? "Ajuste manual"
+                                  : "Passo 1"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-400">-</span>
+                        )}
+                        {l.horasAtestado > 0 && (
+                          <span className="block text-[10px] text-indigo-700 dark:text-indigo-300">
+                            Atest: {formatHorasDecimais(l.horasAtestado)}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-center">
+                        <div className="flex flex-col items-center gap-0.5">
+                          {l.teveFalta ? (
+                            <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                              Falta: {l.faltaLabel}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">Não</span>
+                          )}
+                          {l.minutosAtraso > 0 && (
+                            <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 tabular">
+                              {l.minutosAtraso}m atraso
+                            </span>
+                          )}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular font-heading font-black text-slate-900 dark:text-white">
+                        {formatHorasDecimais(l.horasEfetivas)}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular font-bold text-slate-700 dark:text-slate-200">
+                        {l.eficienciaIndivPct.toFixed(1).replace(".", ",")}%
+                        {baseEficienciaModo === "setor" && (
+                          <span className="block text-[10px] font-normal text-slate-500">
+                            setor {l.eficienciaUsadaPct.toFixed(1).replace(".", ",")}%
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-center">
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
+                            abaixoFaixa
+                              ? "bg-slate-200/80 dark:bg-slate-800 text-slate-500"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200"
+                          }`}
+                        >
+                          {l.faixaLabel}
                         </span>
-                      ) : (
-                        <span className="text-slate-400">Não</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular font-heading font-black text-slate-900 dark:text-white">
-                      {formatHorasDecimais(l.horasEfetivas)}
-                    </td>
-                    <td className="py-2.5 px-4 text-right tabular font-bold text-slate-700 dark:text-slate-200">
-                      {l.eficienciaIndivPct.toFixed(1).replace(".", ",")}%
-                    </td>
-                  </tr>
-                ))
+                      </td>
+
+                      <td
+                        className={`py-2.5 px-2.5 text-right tabular font-semibold whitespace-nowrap ${
+                          l.anulou
+                            ? "line-through text-slate-400"
+                            : "text-slate-800 dark:text-slate-200"
+                        }`}
+                      >
+                        {formatBRL(l.premioBase)}
+                        {l.isGrupoPadrao && (
+                          <span className="block text-[10px] font-normal text-slate-500">
+                            por pessoa
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-right tabular whitespace-nowrap">
+                        {l.anulou || abaixoFaixa ? (
+                          <span className="text-slate-400">-</span>
+                        ) : l.bonusPct > 0 ? (
+                          <div>
+                            <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                              +{l.bonusPct.toFixed(1).replace(".", ",")}%
+                            </span>
+                            <span className="block text-[10px] text-slate-500">
+                              +{formatBRL(l.valorBonus)}
+                              {l.isGrupoPadrao ? "/p" : ""}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-slate-500">0,0%</span>
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-2.5 text-center">
+                        {l.anulou ? (
+                          <div className="flex flex-col items-center">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-heading font-bold">
+                              <AlertTriangle className="w-3 h-3" />
+                              Anulado
+                            </span>
+                            {l.motivoAnulacao && (
+                              <span className="text-[10px] text-rose-700 dark:text-rose-300 mt-0.5 max-w-[140px] leading-tight">
+                                {l.motivoAnulacao}
+                              </span>
+                            )}
+                          </div>
+                        ) : abaixoFaixa ? (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-heading font-bold">
+                            Abaixo 72%
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-heading font-bold">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Aprovado
+                          </span>
+                        )}
+                      </td>
+
+                      <td
+                        className={`py-2.5 px-4 text-right tabular font-heading font-black text-sm whitespace-nowrap ${
+                          l.anulou
+                            ? "text-rose-600 dark:text-rose-400"
+                            : l.premioFinal > 0
+                              ? "text-[#007a36] dark:text-emerald-300"
+                              : "text-slate-400 dark:text-slate-500"
+                        }`}
+                      >
+                        {formatBRL(l.premioFinal)}
+                        {l.isGrupoPadrao && l.premioUnitario > 0 && (
+                          <span className="block text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+                            {l.qtdElegiveisGrupo} eleg. × {formatBRL(l.premioUnitario)}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
-            <tfoot className="bg-slate-100 dark:bg-slate-950 border-t border-slate-300 dark:border-slate-700 font-heading font-bold">
+            <tfoot className="bg-slate-100 dark:bg-slate-950 border-t-2 border-slate-300 dark:border-slate-700 font-heading font-bold">
               <tr>
-                <td colSpan={2} className="py-2.5 px-4 text-right text-[11px] uppercase text-slate-600 dark:text-slate-300">
-                  Total do Recorte:
+                <td className="py-3 px-4 text-right text-[11px] uppercase text-slate-700 dark:text-slate-200">
+                  Total do Recorte ({totaisColaboradores.pessoas} pessoas):
                 </td>
-                <td className="py-2.5 px-3 text-right tabular">
+                <td className="py-3 px-2.5 text-right tabular">
                   {formatHorasDecimais(totaisColaboradores.normais)}
                 </td>
-                <td className="py-2.5 px-3 text-right tabular text-cyan-700 dark:text-cyan-300">
+                <td className="py-3 px-2.5 text-right tabular text-cyan-700 dark:text-cyan-300">
                   +{formatHorasDecimais(totaisColaboradores.extras)}
                 </td>
-                <td className="py-2.5 px-3 text-right tabular text-rose-600 dark:text-rose-400">
-                  -{formatHorasDecimais(totaisColaboradores.descForm)}
-                </td>
-                <td className="py-2.5 px-3 text-right tabular">
-                  -{formatHorasDecimais(totaisColaboradores.descManual)}
-                </td>
-                <td className="py-2.5 px-3 text-right tabular text-indigo-700 dark:text-indigo-300">
-                  {formatHorasDecimais(totaisColaboradores.atestado)}
-                </td>
-                <td colSpan={2} />
-                <td className="py-2.5 px-3 text-right tabular font-black text-slate-900 dark:text-white">
-                  {formatHorasDecimais(totaisColaboradores.efetivas)}
+                <td className="py-3 px-2.5 text-right tabular text-rose-600 dark:text-rose-400">
+                  -{formatHorasDecimais(totaisColaboradores.descForm + totaisColaboradores.descManual)}
                 </td>
                 <td />
+                <td className="py-3 px-2.5 text-right tabular font-black text-slate-900 dark:text-white">
+                  {formatHorasDecimais(totaisColaboradores.efetivas)}
+                </td>
+                <td colSpan={5} className="py-3 px-2.5 text-right text-[11px] uppercase text-slate-600 dark:text-slate-300">
+                  Total a Pagar (Equipes):
+                </td>
+                <td className="py-3 px-4 text-right tabular font-black text-base text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
+                  {formatBRL(totaisColaboradores.premioFinal)}
+                </td>
               </tr>
             </tfoot>
           </table>
+        </div>
+
+        {/* BARRA DE FECHAMENTO GERAL (LIDERES + COLABORADORES) */}
+        <div className="px-5 py-4 bg-emerald-50/70 dark:bg-emerald-950/30 border-t border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center justify-between gap-4 text-xs">
+          <div className="flex flex-wrap items-center gap-4 tabular">
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
+                Subtotal Líderes ({beneficiarios.length})
+              </span>
+              <strong className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                {formatBRL(totalFolhaMes)}
+              </strong>
+            </div>
+            <span className="text-slate-400 font-bold">+</span>
+            <div>
+              <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
+                Subtotal Colaboradores ({resumoOperacionalGlobal.totalPessoas} pessoas)
+              </span>
+              <strong className="font-heading font-black text-sm text-cyan-800 dark:text-cyan-300">
+                {formatBRL(totalFolhaColaboradores)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="text-right tabular">
+            <span className="block text-[10px] uppercase font-heading font-extrabold text-emerald-900 dark:text-emerald-200">
+              Total Geral da Folha PPR ({state.competenciaAtual})
+            </span>
+            <strong className="font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
+              {formatBRL(totalFolhaGeral)}
+            </strong>
+          </div>
         </div>
       </section>
 

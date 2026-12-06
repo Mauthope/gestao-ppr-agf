@@ -1,5 +1,31 @@
 import type { FaixaEficiencia, FonteMeta, PPRDatabaseState } from "@/types/ppr";
 
+// Escala 22 Faixas — Operacional / Colaboradores AGF (72% = R$ 50, 80% = R$ 450, até R$ 1.100)
+export const FAIXAS_PRODUCAO_OPERACIONAL: FaixaEficiencia[] = [
+  { eficiencia: 72, premio: 50 },
+  { eficiencia: 73, premio: 100 },
+  { eficiencia: 74, premio: 150 },
+  { eficiencia: 75, premio: 200 },
+  { eficiencia: 76, premio: 250 },
+  { eficiencia: 77, premio: 300 },
+  { eficiencia: 78, premio: 350 },
+  { eficiencia: 79, premio: 400 },
+  { eficiencia: 80, premio: 450, destaque: true },
+  { eficiencia: 81, premio: 500 },
+  { eficiencia: 82, premio: 550 },
+  { eficiencia: 83, premio: 600 },
+  { eficiencia: 84, premio: 650 },
+  { eficiencia: 85, premio: 700 },
+  { eficiencia: 86, premio: 750 },
+  { eficiencia: 87, premio: 800 },
+  { eficiencia: 88, premio: 850 },
+  { eficiencia: 89, premio: 900 },
+  { eficiencia: 90, premio: 950 },
+  { eficiencia: 91, premio: 1000 },
+  { eficiencia: 92, premio: 1050 },
+  { eficiencia: 93, premio: 1100 },
+];
+
 // Escala 22 Faixas — Líderes de Setor & Qualidade (80% = R$ 900, até R$ 2.600)
 export const FAIXAS_PRODUCAO_LIDER_SETOR: FaixaEficiencia[] = [
   { eficiencia: 72, premio: 100 },
@@ -135,7 +161,11 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
   horasPadraoDia: 8,
   descontarAtestadoNaProducao: true,
   contarSaidaEmAtrasos: true,
+  baseEficienciaColaborador: "individual",
+  aplicarBonusSetorColaborador: true,
+  zerarColaboradorPorFaltaIndividual: true,
   tetoBonusFontesPct: 20,
+  faixasProducaoOperacional: FAIXAS_PRODUCAO_OPERACIONAL,
   faixasProducaoSetor: FAIXAS_PRODUCAO_LIDER_SETOR,
   faixasProducaoGeral: FAIXAS_PRODUCAO_LIDER_GERAL,
   fontes: FONTES_PADRAO_AGF,

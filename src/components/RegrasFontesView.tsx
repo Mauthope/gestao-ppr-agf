@@ -2,9 +2,14 @@
 
 import React, { useState } from "react";
 import { ArrowLeft, CheckCircle2, Plus, Sliders, Trash2 } from "lucide-react";
+import { FAIXAS_PRODUCAO_OPERACIONAL } from "@/data/agfSeedData";
 import { usePPR } from "@/context/PPRContext";
 import { formatBRL } from "@/lib/utils";
-import type { DirecaoMeta, OrigemDadosFonte } from "@/types/ppr";
+import type {
+  BaseEficienciaColaborador,
+  DirecaoMeta,
+  OrigemDadosFonte,
+} from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 import { InfoTooltip } from "./ui/info-tooltip";
 
@@ -24,6 +29,9 @@ export function RegrasFontesView({
     setHorasPadraoDia,
     setDescontarAtestadoNaProducao,
     setContarSaidaEmAtrasos,
+    setBaseEficienciaColaborador,
+    setAplicarBonusSetorColaborador,
+    setZerarColaboradorPorFaltaIndividual,
     adicionarFonte,
     atualizarFonte,
     removerFonte,
@@ -31,7 +39,9 @@ export function RegrasFontesView({
     exportarJSON,
   } = usePPR();
 
-  const [abaTabela, setAbaTabela] = useState<"setor" | "geral">("setor");
+  const [abaTabela, setAbaTabela] = useState<"operacional" | "setor" | "geral">(
+    "operacional"
+  );
   const [novaNome, setNovaNome] = useState("");
   const [novaUnidade, setNovaUnidade] = useState<"%" | "pts" | "un">("%");
   const [novaDirecao, setNovaDirecao] = useState<DirecaoMeta>("menor");
@@ -57,9 +67,13 @@ export function RegrasFontesView({
   };
 
   const faixasAtivas =
-    abaTabela === "geral"
-      ? state.faixasProducaoGeral
-      : state.faixasProducaoSetor;
+    abaTabela === "operacional"
+      ? state.faixasProducaoOperacional && state.faixasProducaoOperacional.length > 0
+        ? state.faixasProducaoOperacional
+        : FAIXAS_PRODUCAO_OPERACIONAL
+      : abaTabela === "geral"
+        ? state.faixasProducaoGeral
+        : state.faixasProducaoSetor;
 
   return (
     <div className="space-y-6">
@@ -68,16 +82,16 @@ export function RegrasFontesView({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              4
+              5
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Regras, Fontes (+20% máx.) e Tabelas (Setor vs. Líder Geral)
+                  Regras, Fontes (+20% máx.) e Tabelas (Operacional, Setor e Líder Geral)
                 </h2>
                 <InfoTooltip
                   title="Configurações Gerais"
-                  text="Aqui você pode adicionar novas fontes de bônus, ajustar os mínimos aceitáveis e editar os valores em R$ tanto dos Líderes de Setor/Qualidade (80% = R$ 900) quanto da Líder Geral Juceli (80% = R$ 1.200)."
+                  text="Aqui você pode adicionar novas fontes de bônus, ajustar os mínimos aceitáveis, definir as regras dos colaboradores e editar os valores em R$ da tabela Operacional (80% = R$ 450), Líderes de Setor/Qualidade (80% = R$ 900) e Líder Geral (80% = R$ 1.200)."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
@@ -199,6 +213,56 @@ export function RegrasFontesView({
               title="Saídas durante o horário de trabalho"
               text="Quando marcado, saídas antecipadas sem atestado somam junto com os atrasos no cálculo automático do indicador de Atrasos (%) do setor."
             />
+          </label>
+        </div>
+
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-6">
+          <label className="flex items-center gap-2">
+            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+              Eficiência do colaborador:
+            </span>
+            <select
+              value={state.baseEficienciaColaborador ?? "individual"}
+              onChange={(e) =>
+                setBaseEficienciaColaborador(
+                  e.target.value as BaseEficienciaColaborador
+                )
+              }
+              className="h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-heading font-bold text-slate-900 dark:text-white"
+            >
+              <option value="individual">
+                Individual (Horas Efetivas ÷ 220h)
+              </option>
+              <option value="setor">Eficiência Geral do Setor</option>
+            </select>
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.aplicarBonusSetorColaborador ?? true}
+              onChange={(e) =>
+                setAplicarBonusSetorColaborador(e.target.checked)
+              }
+              className="w-4 h-4 accent-emerald-600 cursor-pointer"
+            />
+            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+              Aplicar bônus (+{state.tetoBonusFontesPct}%) e trava das fontes do setor nos colaboradores
+            </span>
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.zerarColaboradorPorFaltaIndividual ?? true}
+              onChange={(e) =>
+                setZerarColaboradorPorFaltaIndividual(e.target.checked)
+              }
+              className="w-4 h-4 accent-rose-600 cursor-pointer"
+            />
+            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+              Falta injustificada individual zera o prêmio do colaborador
+            </span>
           </label>
         </div>
       </section>
@@ -451,7 +515,7 @@ export function RegrasFontesView({
         </form>
       </section>
 
-      {/* TABELAS DE 22 FAIXAS: SETOR/QUALIDADE (R$ 900) vs LÍDER GERAL (R$ 1.200) */}
+      {/* TABELAS DE 22 FAIXAS: OPERACIONAL (R$ 450) vs SETOR/QUALIDADE (R$ 900) vs LÍDER GERAL (R$ 1.200) */}
       <section className="glow-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -459,11 +523,22 @@ export function RegrasFontesView({
               Tabelas de Valores Base (22 Faixas)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              A Líder Geral ({state.liderGeral.liderNome}) possui tabela superior à dos líderes de setor
+              Edite livremente os valores em R$ de cada faixa para Colaboradores (Operacional), Líderes de Setor e Líder Geral ({state.liderGeral.liderNome}).
             </p>
           </div>
 
-          <div className="p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1 text-xs">
+          <div className="p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center gap-1 text-xs">
+            <button
+              type="button"
+              onClick={() => setAbaTabela("operacional")}
+              className={`px-3.5 py-1.5 rounded-full font-heading font-bold cursor-pointer transition-all ${
+                abaTabela === "operacional"
+                  ? "bg-[#009944] text-white"
+                  : "text-slate-600 dark:text-slate-300"
+              }`}
+            >
+              Operacional · Colaboradores (80% = R$ 450)
+            </button>
             <button
               type="button"
               onClick={() => setAbaTabela("setor")}

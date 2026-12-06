@@ -36,6 +36,8 @@ function DashboardContent() {
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
+    totalFolhaColaboradores,
+    totalFolhaGeral,
     toastMessage,
   } = usePPR();
   const [activeStep, setActiveStep] = useState<ActiveStep>("formulario");
@@ -157,9 +159,9 @@ function DashboardContent() {
           <SquircleKpiCard
             badgeNumber={4}
             title="Folha PPR Total"
-            value={formatBRL(totalFolhaMes)}
-            subtitle={`Soma dos ${totalLideres} líderes — ver consolidado`}
-            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando bônus de até +20% e travas mínimas. Clique para abrir a tabela detalhada de pagamento."
+            value={formatBRL(totalFolhaGeral)}
+            subtitle={`Líderes: ${formatBRL(totalFolhaMes)} • Equipes: ${formatBRL(totalFolhaColaboradores)}`}
+            tooltip="Soma final de toda a folha PPR (Líderes + Equipes Operacionais), já considerando a tabela Operacional AGF, bônus de até +20% e travas mínimas. Clique para abrir o demonstrativo consolidado."
             icon={Scale}
             color="emerald"
             active={activeStep === "consolidado"}

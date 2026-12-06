@@ -19,8 +19,10 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
+    totalFolhaColaboradores,
+    totalFolhaGeral,
     fecharMesAtual,
-    exportarCSV,
+    exportarConsolidadoDetalhadoCSV,
     exportarJSON,
   } = usePPR();
 
@@ -168,12 +170,34 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
               <tr>
                 <td
                   colSpan={5}
-                  className="py-3 px-3 text-right font-heading font-bold text-slate-700 dark:text-slate-300"
+                  className="py-2.5 px-3 text-right font-heading font-bold text-slate-600 dark:text-slate-300"
                 >
-                  TOTAL GERAL DA FOLHA PPR NO MÊS ({linhas.length} LÍDERES):
+                  Subtotal Líderes ({linhas.length}):
+                </td>
+                <td className="py-2.5 px-3 text-right font-heading font-bold tabular text-slate-900 dark:text-white">
+                  {formatBRL(totalFolhaMes)}
+                </td>
+              </tr>
+              <tr>
+                <td
+                  colSpan={5}
+                  className="py-2.5 px-3 text-right font-heading font-bold text-slate-600 dark:text-slate-300"
+                >
+                  Subtotal Equipes Operacionais ({resultadoGeral.totalFuncionariosPlanta} colaboradores):
+                </td>
+                <td className="py-2.5 px-3 text-right font-heading font-bold tabular text-cyan-700 dark:text-cyan-300">
+                  {formatBRL(totalFolhaColaboradores)}
+                </td>
+              </tr>
+              <tr className="border-t border-slate-200 dark:border-slate-800 bg-emerald-50/70 dark:bg-emerald-950/30">
+                <td
+                  colSpan={5}
+                  className="py-3 px-3 text-right font-heading font-black text-slate-900 dark:text-white"
+                >
+                  TOTAL GERAL DA FOLHA PPR NO MÊS (LÍDERES + EQUIPES):
                 </td>
                 <td className="py-3 px-3 text-right font-heading font-black text-base tabular text-emerald-700 dark:text-emerald-300">
-                  {formatBRL(totalFolhaMes)}
+                  {formatBRL(totalFolhaGeral)}
                 </td>
               </tr>
             </tfoot>
@@ -184,11 +208,11 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={exportarCSV}
+              onClick={exportarConsolidadoDetalhadoCSV}
               className="h-10 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-cyan-600" />
-              Planilha (.csv)
+              Planilha Consolidada (.csv)
             </button>
             <button
               type="button"

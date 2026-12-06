@@ -9,7 +9,10 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AGF_SEED_STATE } from "@/data/agfSeedData";
+import {
+  AGF_SEED_STATE,
+  FAIXAS_PRODUCAO_OPERACIONAL,
+} from "@/data/agfSeedData";
 import {
   calcularHorasApontamento,
   calcularLiderGeral,
@@ -23,6 +26,7 @@ import { formatBRL } from "@/lib/utils";
 import type {
   ApontamentoFormularioHoras,
   AvaliacaoQualidadeSetor,
+  BaseEficienciaColaborador,
   ConfigLiderGeral,
   ConfigLiderQualidade,
   FechamentoMensal,
@@ -70,6 +74,14 @@ function normalizarEstadoRestaurado(raw: PPRDatabaseState): PPRDatabaseState {
     horasPadraoDia: raw.horasPadraoDia ?? 8,
     descontarAtestadoNaProducao: raw.descontarAtestadoNaProducao ?? true,
     contarSaidaEmAtrasos: raw.contarSaidaEmAtrasos ?? true,
+    baseEficienciaColaborador: raw.baseEficienciaColaborador ?? "individual",
+    aplicarBonusSetorColaborador: raw.aplicarBonusSetorColaborador ?? true,
+    zerarColaboradorPorFaltaIndividual:
+      raw.zerarColaboradorPorFaltaIndividual ?? true,
+    faixasProducaoOperacional:
+      raw.faixasProducaoOperacional && raw.faixasProducaoOperacional.length > 0
+        ? raw.faixasProducaoOperacional
+        : FAIXAS_PRODUCAO_OPERACIONAL,
     apontamentos,
   };
 }
@@ -106,11 +118,16 @@ interface PPRContextValue {
   resultadoQualidade: ResultadoLiderQualidade;
   resultadoGeral: ResultadoLiderGeral;
   totalFolhaMes: number;
+  totalFolhaColaboradores: number;
+  totalFolhaGeral: number;
   setCompetenciaAtual: (competencia: string) => void;
   setDiasUteisMes: (dias: number) => void;
   setHorasPadraoDia: (horas: number) => void;
   setDescontarAtestadoNaProducao: (descontar: boolean) => void;
   setContarSaidaEmAtrasos: (contar: boolean) => void;
+  setBaseEficienciaColaborador: (modo: BaseEficienciaColaborador) => void;
+  setAplicarBonusSetorColaborador: (aplicar: boolean) => void;
+  setZerarColaboradorPorFaltaIndividual: (zerar: boolean) => void;
   setTetoBonusFontesPct: (teto: number) => void;
   adicionarSetor: (
     nome: string,
@@ -150,7 +167,7 @@ interface PPRContextValue {
   atualizarFonte: (fonteId: string, patch: Partial<FonteMeta>) => void;
   removerFonte: (fonteId: string) => void;
   atualizarFaixaProducao: (
-    tabela: "setor" | "geral",
+    tabela: "operacional" | "setor" | "geral",
     eficiencia: number,
     premio: number
   ) => void;
@@ -253,6 +270,18 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     );
   }, [resultadosSetores, resultadoQualidade, resultadoGeral]);
 
+  const totalFolhaColaboradores = useMemo(() => {
+    return Number(
+      resultadosSetores
+        .reduce((acc, r) => acc + r.totalPremioColaboradoresSetor, 0)
+        .toFixed(2)
+    );
+  }, [resultadosSetores]);
+
+  const totalFolhaGeral = useMemo(() => {
+    return Number((totalFolhaMes + totalFolhaColaboradores).toFixed(2));
+  }, [totalFolhaMes, totalFolhaColaboradores]);
+
   const setCompetenciaAtual = (competenciaAtual: string) => {
     setState((prev) => ({ ...prev, competenciaAtual }));
   };
@@ -277,6 +306,24 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
   const setContarSaidaEmAtrasos = (contarSaidaEmAtrasos: boolean) => {
     setState((prev) => ({ ...prev, contarSaidaEmAtrasos }));
+  };
+
+  const setBaseEficienciaColaborador = (
+    baseEficienciaColaborador: BaseEficienciaColaborador
+  ) => {
+    setState((prev) => ({ ...prev, baseEficienciaColaborador }));
+  };
+
+  const setAplicarBonusSetorColaborador = (
+    aplicarBonusSetorColaborador: boolean
+  ) => {
+    setState((prev) => ({ ...prev, aplicarBonusSetorColaborador }));
+  };
+
+  const setZerarColaboradorPorFaltaIndividual = (
+    zerarColaboradorPorFaltaIndividual: boolean
+  ) => {
+    setState((prev) => ({ ...prev, zerarColaboradorPorFaltaIndividual }));
   };
 
   const setTetoBonusFontesPct = (teto: number) => {
@@ -567,11 +614,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const atualizarFaixaProducao = (
-    tabela: "setor" | "geral",
+    tabela: "operacional" | "setor" | "geral",
     eficiencia: number,
     premio: number
   ) => {
     setState((prev) => {
+      if (tabela === "operacional") {
+        const atual =
+          prev.faixasProducaoOperacional &&
+          prev.faixasProducaoOperacional.length > 0
+            ? prev.faixasProducaoOperacional
+            : FAIXAS_PRODUCAO_OPERACIONAL;
+        return {
+          ...prev,
+          faixasProducaoOperacional: atual.map((f) =>
+            f.eficiencia === eficiencia
+              ? { ...f, premio: Math.max(0, premio) }
+              : f
+          ),
+        };
+      }
       const key =
         tabela === "geral" ? "faixasProducaoGeral" : "faixasProducaoSetor";
       return {
@@ -969,11 +1031,11 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     const linhasColaboradores: string[] = [];
     resultadosSetores.forEach((r) => {
       r.detalhesFuncionarios.forEach((det) => {
-        const baseClt = Math.max(1, r.setor.horasBaseCLT || 220);
-        const efIndiv = (det.horasEfetivas / baseClt) * 100;
-        const teveFalta =
-          det.funcionario.teveFaltaInjustificada ||
-          det.qtdFaltasInjustificadasForm > 0;
+        const statusColab = det.anulouColaborador
+          ? `ANULADO (${det.motivoAnulacaoColaborador ?? "Trava"})`
+          : det.premioBaseColaborador <= 0
+            ? "ABAIXO DE 72%"
+            : "APROVADO";
         linhasColaboradores.push(
           [
             clean(r.setor.nome),
@@ -985,31 +1047,45 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             fmt(det.funcionario.horasDescontoManual, 1),
             fmt(det.horasAtestado, 1),
             `${det.minutosAtrasoFormulario} min`,
-            teveFalta ? "Sim" : "Não",
+            det.teveFaltaIndividual ? "Sim" : "Não",
             fmt(det.horasEfetivas, 1),
-            `${fmt(efIndiv, 1)}%`,
+            `${fmt(det.eficienciaIndividualPct, 1)}%`,
+            clean(det.faixaColaboradorLabel),
+            fmt(det.premioBaseColaborador),
+            `${fmt(det.bonusColaboradorPct, 1)}%`,
+            fmt(det.valorBonusColaborador),
+            clean(statusColab),
+            fmt(det.premioFinalColaborador),
           ].join(";")
         );
       });
-      if (r.qtdNaoListados > 0) {
-        const normNaoList = r.qtdNaoListados * r.setor.horasNormaisPadrao;
-        const descNaoList = r.setor.horasDescontoExtrasSemNome || 0;
-        const efNaoList = Math.max(0, normNaoList - descNaoList);
-        const mediaEf = (efNaoList / r.qtdNaoListados / (r.setor.horasBaseCLT || 220)) * 100;
+      if (r.resumoNaoListados) {
+        const grp = r.resumoNaoListados;
+        const statusGrp = grp.anulouPorSetor
+          ? `ANULADO (${grp.motivoAnulacao ?? "Trava setor"})`
+          : grp.premioBaseUnitario <= 0
+            ? "ABAIXO DE 72%"
+            : `${grp.qtdElegiveis}/${grp.qtdPessoas} ELEGIVEIS (${fmt(grp.premioFinalUnitario)}/pess.)`;
         linhasColaboradores.push(
           [
             clean(r.setor.nome),
             clean(r.setor.liderNome),
-            `Demais colaboradores (${r.qtdNaoListados} pessoas padrao)`,
-            fmt(normNaoList, 1),
-            "0,0",
-            "0,0",
-            fmt(descNaoList, 1),
-            "0,0",
+            `Demais colaboradores (${grp.qtdPessoas} pessoas padrao)`,
+            fmt(grp.horasNormais, 1),
+            fmt(grp.horasExtras, 1),
+            fmt(grp.horasDescForm, 1),
+            fmt(grp.horasDescManual, 1),
+            fmt(grp.horasAtestado, 1),
             "0 min",
-            r.setor.faltasExtrasSemNome > 0 ? `${r.setor.faltasExtrasSemNome} falta(s)` : "Não",
-            fmt(efNaoList, 1),
-            `${fmt(mediaEf, 1)}%`,
+            grp.qtdComFalta > 0 ? `${grp.qtdComFalta} pessoa(s)` : "Não",
+            fmt(grp.horasEfetivas, 1),
+            `${fmt(grp.eficienciaMediaPct, 1)}%`,
+            clean(grp.faixaLabel),
+            `${fmt(grp.premioBaseUnitario)}/pess.`,
+            `${fmt(grp.bonusPct, 1)}%`,
+            `${fmt(grp.valorBonusUnitario)}/pess.`,
+            clean(statusGrp),
+            fmt(grp.premioFinalTotalGrupo),
           ].join(";")
         );
       }
@@ -1017,20 +1093,22 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
     const csv = [
       `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR — AGF PORTAS`,
-      `Competência;${state.competenciaAtual};Total Folha PPR (R$);${fmt(totalFolhaMes)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
+      `Competência;${state.competenciaAtual};Folha Líderes (R$);${fmt(totalFolhaMes)};Folha Colaboradores (R$);${fmt(totalFolhaColaboradores)};TOTAL GERAL PPR (R$);${fmt(totalFolhaGeral)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
       ``,
-      `1. COMPOSIÇÃO DO PRÊMIO POR BENEFICIÁRIO (PAGAMENTO)`,
+      `1. COMPOSIÇÃO DO PRÊMIO A PAGAR — LÍDERES`,
       `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Memória Índice Principal;Índice (%);Faixa;Prêmio Base (R$);Bônus Bruto (%);Bônus Aplicado (%);Valor Bônus (R$);Status Trava;Motivo Anulação;PPR Final (R$)`,
       ...linhasLideres,
-      `TOTAL FOLHA PPR;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
+      `SUBTOTAL LÍDERES;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
       ``,
       `2. DETALHAMENTO DAS FONTES DE BÔNUS E TRAVAS MÍNIMAS`,
       `Beneficiário;Área / Setor;Fonte;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho`,
       ...linhasFontes,
       ``,
-      `3. AUDITORIA DE HORAS POR COLABORADOR DAS EQUIPES`,
-      `Setor;Líder;Colaborador;Normais (h);Horas Extras (+);Desc. Passo 1 (-);Ajuste Manual (-);Atestados Justif. (h);Atrasos/Saídas;Falta Injustificada;Horas Efetivas (h);Eficiência Indiv. (% / 220h)`,
+      `3. PAGAMENTO E AUDITORIA POR COLABORADOR DAS EQUIPES (TABELA OPERACIONAL)`,
+      `Setor;Líder;Colaborador;Normais (h);Horas Extras (+);Desc. Passo 1 (-);Ajuste Manual (-);Atestados Justif. (h);Atrasos/Saídas;Falta Injustificada;Horas Efetivas (h);Eficiência Indiv. (% / 220h);Faixa Operacional;Prêmio Base (R$);Bônus Setor (%);Valor Bônus (R$);Situação Pagamento;Valor a Pagar (R$)`,
       ...linhasColaboradores,
+      `SUBTOTAL EQUIPES OPERACIONAIS;;;;;;;;;;;;;;;;;${fmt(totalFolhaColaboradores)}`,
+      `TOTAL GERAL FOLHA PPR (LÍDERES + EQUIPES);;;;;;;;;;;;;;;;;${fmt(totalFolhaGeral)}`,
     ].join("\n");
 
     downloadBlob(
@@ -1058,7 +1136,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       id: `fech_${Date.now()}`,
       competencia: state.competenciaAtual,
       fechadoEm: hoje,
-      totalFolhaPPR: totalFolhaMes,
+      totalFolhaPPR: totalFolhaGeral,
       resumoLideres,
     };
 
@@ -1073,7 +1151,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
 
     showToast(
-      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaMes)}.`
+      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaGeral)} (Líderes + Equipes).`
     );
     return registro;
   };
@@ -1093,11 +1171,16 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         resultadoQualidade,
         resultadoGeral,
         totalFolhaMes,
+        totalFolhaColaboradores,
+        totalFolhaGeral,
         setCompetenciaAtual,
         setDiasUteisMes,
         setHorasPadraoDia,
         setDescontarAtestadoNaProducao,
         setContarSaidaEmAtrasos,
+        setBaseEficienciaColaborador,
+        setAplicarBonusSetorColaborador,
+        setZerarColaboradorPorFaltaIndividual,
         setTetoBonusFontesPct,
         adicionarSetor,
         atualizarSetor,

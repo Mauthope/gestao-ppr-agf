@@ -1,3 +1,4 @@
+import { FAIXAS_PRODUCAO_OPERACIONAL } from "@/data/agfSeedData";
 import type {
   ApontamentoFormularioHoras,
   AvaliacaoFonteResultado,
@@ -8,6 +9,7 @@ import type {
   ResultadoLiderGeral,
   ResultadoLiderQualidade,
   ResultadoSetorLider,
+  ResumoNaoListadosSetor,
   SetorLider,
   TipoApontamentoHoras,
 } from "@/types/ppr";
@@ -317,7 +319,22 @@ export function calcularSetorLider(
   const matchedApontamentoIds = new Set<string>();
   let qtdComFaltaListados = 0;
 
-  const detalhesFuncionarios: CalculoFuncionarioResumo[] = funcionarios.map(
+  interface BaseFuncionarioCalculo {
+    funcionario: (typeof funcionarios)[number];
+    horasNormais: number;
+    horasFormulario: number;
+    horasDescontoFormulario: number;
+    horasAtestado: number;
+    minutosAtrasoFormulario: number;
+    qtdAtrasosSaidas: number;
+    qtdFaltasInjustificadasForm: number;
+    horasDesconto: number;
+    horasEfetivas: number;
+    qtdRegistrosFormulario: number;
+    teveFaltaIndividual: boolean;
+  }
+
+  const detalhesBaseFuncionarios: BaseFuncionarioCalculo[] = funcionarios.map(
     (func) => {
       const apsFunc = apontamentos.filter(
         (a) =>
@@ -338,8 +355,10 @@ export function calcularSetorLider(
         0,
         Number((horasNormais + horasExtras - horasDesconto).toFixed(2))
       );
+      const teveFaltaIndividual =
+        func.teveFaltaInjustificada || acc.qtdFaltas > 0;
 
-      if (func.teveFaltaInjustificada || acc.qtdFaltas > 0) {
+      if (teveFaltaIndividual) {
         qtdComFaltaListados += 1;
       }
 
@@ -361,6 +380,7 @@ export function calcularSetorLider(
         horasDesconto,
         horasEfetivas,
         qtdRegistrosFormulario: apsFunc.length,
+        teveFaltaIndividual,
       };
     }
   );
@@ -491,6 +511,175 @@ export function calcularSetorLider(
     ? 0
     : Number((premioProducao + valorBonusFontes).toFixed(2));
 
+  // Cálculo do Prêmio Operacional (Colaboradores da Equipe)
+  const faixasOperacional =
+    state.faixasProducaoOperacional && state.faixasProducaoOperacional.length > 0
+      ? state.faixasProducaoOperacional
+      : FAIXAS_PRODUCAO_OPERACIONAL;
+  const baseEficienciaColab = state.baseEficienciaColaborador ?? "individual";
+  const aplicarBonusColab = state.aplicarBonusSetorColaborador ?? true;
+  const zerarPorFaltaIndiv = state.zerarColaboradorPorFaltaIndividual ?? true;
+  const motivoSetorAnulacao = fontesQueAnularam
+    .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
+    .join(", ");
+
+  const detalhesFuncionarios: CalculoFuncionarioResumo[] =
+    detalhesBaseFuncionarios.map((det) => {
+      const eficienciaIndividualPct = Number(
+        ((det.horasEfetivas / baseCLT) * 100).toFixed(2)
+      );
+      const eficienciaUsadaCalculoPct =
+        baseEficienciaColab === "setor"
+          ? eficienciaPct
+          : eficienciaIndividualPct;
+      const faixaColab = avaliarFaixaEficiencia(
+        faixasOperacional,
+        eficienciaUsadaCalculoPct
+      );
+
+      const motivos: string[] = [];
+      if (anulouPorMinimo) {
+        motivos.push(`Trava do setor: ${motivoSetorAnulacao}`);
+      }
+      if (zerarPorFaltaIndiv && det.teveFaltaIndividual) {
+        motivos.push("Falta injustificada individual");
+      }
+
+      const anulouColaborador = motivos.length > 0;
+      const bonusColaboradorPct =
+        anulouColaborador || !aplicarBonusColab ? 0 : bonusAplicadoPct;
+      const valorBonusColaborador = anulouColaborador
+        ? 0
+        : Number((faixaColab.premio * (bonusColaboradorPct / 100)).toFixed(2));
+      const premioFinalColaborador = anulouColaborador
+        ? 0
+        : Number((faixaColab.premio + valorBonusColaborador).toFixed(2));
+
+      return {
+        funcionario: det.funcionario,
+        horasNormais: det.horasNormais,
+        horasFormulario: det.horasFormulario,
+        horasDescontoFormulario: det.horasDescontoFormulario,
+        horasAtestado: det.horasAtestado,
+        minutosAtrasoFormulario: det.minutosAtrasoFormulario,
+        qtdAtrasosSaidas: det.qtdAtrasosSaidas,
+        qtdFaltasInjustificadasForm: det.qtdFaltasInjustificadasForm,
+        horasDesconto: det.horasDesconto,
+        horasEfetivas: det.horasEfetivas,
+        qtdRegistrosFormulario: det.qtdRegistrosFormulario,
+        eficienciaIndividualPct,
+        eficienciaUsadaCalculoPct,
+        faixaColaboradorLabel: faixaColab.label,
+        premioBaseColaborador: faixaColab.premio,
+        bonusColaboradorPct,
+        valorBonusColaborador,
+        teveFaltaIndividual: det.teveFaltaIndividual,
+        anulouColaborador,
+        motivoAnulacaoColaborador:
+          motivos.length > 0 ? motivos.join(" | ") : undefined,
+        premioFinalColaborador,
+      };
+    });
+
+  let resumoNaoListados: ResumoNaoListadosSetor | null = null;
+  if (qtdNaoListados > 0) {
+    const horasNormaisGrupo = Number((qtdNaoListados * padraoNormais).toFixed(2));
+    const horasExtrasGrupo = Number(accExtras.horasExtras.toFixed(2));
+    const horasDescFormGrupo = Number(accExtras.horasDescontoForm.toFixed(2));
+    const horasDescManualGrupo = Number(
+      Math.max(0, setor.horasDescontoExtrasSemNome || 0).toFixed(2)
+    );
+    const horasAtestadoGrupo = Number(accExtras.horasAtestado.toFixed(2));
+    const horasEfetivasGrupo = Number(
+      Math.max(
+        0,
+        horasNormaisGrupo +
+          horasExtrasGrupo -
+          horasDescFormGrupo -
+          horasDescManualGrupo
+      ).toFixed(2)
+    );
+    const eficienciaMediaPct = Number(
+      ((horasEfetivasGrupo / qtdNaoListados / baseCLT) * 100).toFixed(2)
+    );
+    const eficienciaUsadaCalculoPct =
+      baseEficienciaColab === "setor" ? eficienciaPct : eficienciaMediaPct;
+    const faixaGrupo = avaliarFaixaEficiencia(
+      faixasOperacional,
+      eficienciaUsadaCalculoPct
+    );
+    const qtdComFaltaGrupo = Math.min(
+      qtdNaoListados,
+      nomesComFaltaExtra.size + Math.max(0, setor.faltasExtrasSemNome || 0)
+    );
+    const qtdElegiveisGrupo = anulouPorMinimo
+      ? 0
+      : zerarPorFaltaIndiv
+        ? Math.max(0, qtdNaoListados - qtdComFaltaGrupo)
+        : qtdNaoListados;
+    const bonusGrupoPct =
+      anulouPorMinimo || !aplicarBonusColab ? 0 : bonusAplicadoPct;
+    const valorBonusUnitario = anulouPorMinimo
+      ? 0
+      : Number((faixaGrupo.premio * (bonusGrupoPct / 100)).toFixed(2));
+    const premioFinalUnitario = anulouPorMinimo
+      ? 0
+      : Number((faixaGrupo.premio + valorBonusUnitario).toFixed(2));
+    const premioFinalTotalGrupo = Number(
+      (premioFinalUnitario * qtdElegiveisGrupo).toFixed(2)
+    );
+
+    resumoNaoListados = {
+      qtdPessoas: qtdNaoListados,
+      qtdComFalta: qtdComFaltaGrupo,
+      qtdElegiveis: qtdElegiveisGrupo,
+      horasNormais: horasNormaisGrupo,
+      horasExtras: horasExtrasGrupo,
+      horasDescForm: horasDescFormGrupo,
+      horasDescManual: horasDescManualGrupo,
+      horasAtestado: horasAtestadoGrupo,
+      horasEfetivas: horasEfetivasGrupo,
+      eficienciaMediaPct,
+      eficienciaUsadaCalculoPct,
+      faixaLabel: faixaGrupo.label,
+      premioBaseUnitario: faixaGrupo.premio,
+      bonusPct: bonusGrupoPct,
+      valorBonusUnitario,
+      premioFinalUnitario,
+      premioFinalTotalGrupo,
+      anulouPorSetor: anulouPorMinimo,
+      motivoAnulacao: anulouPorMinimo
+        ? `Trava do setor: ${motivoSetorAnulacao}`
+        : undefined,
+    };
+  }
+
+  const totalPremioColaboradoresListados = Number(
+    detalhesFuncionarios
+      .reduce((acc, d) => acc + d.premioFinalColaborador, 0)
+      .toFixed(2)
+  );
+  const totalPremioColaboradoresSetor = Number(
+    (
+      totalPremioColaboradoresListados +
+      (resumoNaoListados?.premioFinalTotalGrupo ?? 0)
+    ).toFixed(2)
+  );
+  const qtdColaboradoresPagos =
+    detalhesFuncionarios.filter((d) => d.premioFinalColaborador > 0).length +
+    (resumoNaoListados && resumoNaoListados.premioFinalUnitario > 0
+      ? resumoNaoListados.qtdElegiveis
+      : 0);
+  const qtdColaboradoresAnulados =
+    detalhesFuncionarios.filter((d) => d.anulouColaborador).length +
+    (resumoNaoListados
+      ? resumoNaoListados.anulouPorSetor
+        ? resumoNaoListados.qtdPessoas
+        : zerarPorFaltaIndiv
+          ? resumoNaoListados.qtdComFalta
+          : 0
+      : 0);
+
   return {
     setor,
     qtdFuncionarios,
@@ -517,6 +706,11 @@ export function calcularSetorLider(
     valorBonusFontes,
     premioFinal,
     detalhesFuncionarios,
+    resumoNaoListados,
+    totalPremioColaboradoresListados,
+    totalPremioColaboradoresSetor,
+    qtdColaboradoresPagos,
+    qtdColaboradoresAnulados,
     totalRegistrosFormulario: apontamentos.length,
     totalRegistrosHoraExtra,
     totalRegistrosOcorrencias,
