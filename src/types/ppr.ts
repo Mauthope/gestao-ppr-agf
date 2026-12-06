@@ -175,6 +175,22 @@ export interface AvaliacaoFonteResultado {
   status: "meta" | "minimo_ok" | "anulou";
 }
 
+export interface DetalheNotaBonus {
+  fonteId: string;
+  fonteNome: string;
+  unidade: FonteMeta["unidade"];
+  direcao: DirecaoMeta;
+  valorApurado: number;
+  minimoAceitavel: number;
+  metaBonus: number;
+  pesoMaximoPct: number;
+  status: AvaliacaoFonteResultado["status"];
+  bonusNominalPct: number;
+  valorNominalReais: number;
+  bonusEfetivoPct: number;
+  valorEfetivoReais: number;
+}
+
 export interface CalculoFuncionarioResumo {
   funcionario: FuncionarioSetor;
   horasNormais: number;

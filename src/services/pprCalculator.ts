@@ -3,6 +3,7 @@ import type {
   ApontamentoFormularioHoras,
   AvaliacaoFonteResultado,
   CalculoFuncionarioResumo,
+  DetalheNotaBonus,
   FaixaEficiencia,
   FonteMeta,
   PPRDatabaseState,
@@ -230,6 +231,95 @@ export function avaliarFonte(
     bonusGanhoPct: atingiuMeta ? fonte.bonusPct : 0,
     status: atingiuMeta ? "meta" : "minimo_ok",
   };
+}
+
+export function calcularDetalheBonusPorFonte(params: {
+  avaliacoesFontes: AvaliacaoFonteResultado[];
+  premioBase: number;
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  valorBonusTotal: number;
+  anulou: boolean;
+  aplicarBonus?: boolean;
+}): DetalheNotaBonus[] {
+  const {
+    avaliacoesFontes,
+    premioBase,
+    somaBrutaBonusPct,
+    bonusAplicadoPct,
+    valorBonusTotal,
+    anulou,
+    aplicarBonus = true,
+  } = params;
+
+  const fatorTeto =
+    !anulou &&
+    aplicarBonus &&
+    somaBrutaBonusPct > 0 &&
+    bonusAplicadoPct > 0 &&
+    somaBrutaBonusPct > bonusAplicadoPct
+      ? bonusAplicadoPct / somaBrutaBonusPct
+      : 1;
+
+  const itens: DetalheNotaBonus[] = avaliacoesFontes.map((av) => {
+    const bonusNominalPct = aplicarBonus ? av.bonusGanhoPct : 0;
+    const valorNominalReais = Number(
+      (premioBase * (bonusNominalPct / 100)).toFixed(2)
+    );
+
+    const zerado =
+      anulou || !aplicarBonus || bonusAplicadoPct <= 0 || bonusNominalPct <= 0;
+    const bonusEfetivoPct = zerado
+      ? 0
+      : Number((bonusNominalPct * fatorTeto).toFixed(2));
+    const valorEfetivoReais = zerado
+      ? 0
+      : Number((premioBase * ((bonusNominalPct * fatorTeto) / 100)).toFixed(2));
+
+    return {
+      fonteId: av.fonte.id,
+      fonteNome: av.fonte.nome,
+      unidade: av.fonte.unidade,
+      direcao: av.fonte.direcao,
+      valorApurado: av.valorApurado,
+      minimoAceitavel: av.fonte.minimoAceitavel,
+      metaBonus: av.fonte.metaBonus,
+      pesoMaximoPct: av.fonte.bonusPct,
+      status: av.status,
+      bonusNominalPct,
+      valorNominalReais,
+      bonusEfetivoPct,
+      valorEfetivoReais,
+    };
+  });
+
+  // Garante que a soma das notas feche no centavo exato com valorBonusTotal
+  if (!anulou && aplicarBonus && valorBonusTotal > 0) {
+    const soma = Number(
+      itens.reduce((acc, i) => acc + i.valorEfetivoReais, 0).toFixed(2)
+    );
+    const diff = Number((valorBonusTotal - soma).toFixed(2));
+    if (diff !== 0 && Math.abs(diff) <= 0.1) {
+      let idxMaior = -1;
+      let maiorVal = -1;
+      itens.forEach((item, idx) => {
+        if (item.valorEfetivoReais > maiorVal) {
+          maiorVal = item.valorEfetivoReais;
+          idxMaior = idx;
+        }
+      });
+      if (idxMaior >= 0) {
+        itens[idxMaior] = {
+          ...itens[idxMaior],
+          valorEfetivoReais: Number(
+            (itens[idxMaior].valorEfetivoReais + diff).toFixed(2)
+          ),
+        };
+      }
+    }
+  }
+
+  return itens;
 }
 
 export function calcularSetorLider(

@@ -14,6 +14,7 @@ import {
   FAIXAS_PRODUCAO_OPERACIONAL,
 } from "@/data/agfSeedData";
 import {
+  calcularDetalheBonusPorFonte,
   calcularHorasApontamento,
   calcularLiderGeral,
   calcularLiderQualidade,
@@ -945,22 +946,32 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         ].join(";")
       );
 
-      item.fontes.forEach((av) => {
-        const op = av.fonte.direcao === "menor" ? "<=" : ">=";
+      const notas = calcularDetalheBonusPorFonte({
+        avaliacoesFontes: item.fontes,
+        premioBase: item.premioBase,
+        somaBrutaBonusPct: item.somaBrutaPct,
+        bonusAplicadoPct: item.bonusAplicadoPct,
+        valorBonusTotal: item.valorBonus,
+        anulou: item.anulou,
+      });
+
+      notas.forEach((nb) => {
+        const op = nb.direcao === "menor" ? "<=" : ">=";
         linhasFontes.push(
           [
             clean(item.lider),
             clean(item.area),
-            clean(av.fonte.nome),
-            `${fmt(av.valorApurado)}${av.fonte.unidade}`,
-            `${op} ${av.fonte.minimoAceitavel}${av.fonte.unidade}`,
-            `${op} ${av.fonte.metaBonus}${av.fonte.unidade}`,
-            av.status === "anulou"
+            clean(nb.fonteNome),
+            `${fmt(nb.valorApurado)}${nb.unidade}`,
+            `${op} ${nb.minimoAceitavel}${nb.unidade}`,
+            `${op} ${nb.metaBonus}${nb.unidade}`,
+            nb.status === "anulou"
               ? "ZERA PPR (Abaixo Minimo)"
-              : av.status === "meta"
+              : nb.status === "meta"
                 ? "Bateu Meta"
                 : "Dentro do Minimo",
-            `+${fmt(av.bonusGanhoPct, 1)}%`,
+            `+${fmt(nb.bonusEfetivoPct, 1)}%`,
+            fmt(nb.valorEfetivoReais),
           ].join(";")
         );
       });
@@ -1028,6 +1039,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
+    const aplicarBonusColab = state.aplicarBonusSetorColaborador ?? true;
     const linhasColaboradores: string[] = [];
     resultadosSetores.forEach((r) => {
       r.detalhesFuncionarios.forEach((det) => {
@@ -1036,6 +1048,19 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           : det.premioBaseColaborador <= 0
             ? "ABAIXO DE 72%"
             : "APROVADO";
+        const notasColab = calcularDetalheBonusPorFonte({
+          avaliacoesFontes: r.avaliacoesFontes,
+          premioBase: det.premioBaseColaborador,
+          somaBrutaBonusPct: r.somaBrutaBonusPct,
+          bonusAplicadoPct: det.bonusColaboradorPct,
+          valorBonusTotal: det.valorBonusColaborador,
+          anulou: det.anulouColaborador,
+          aplicarBonus: aplicarBonusColab,
+        });
+        const valoresNotasCols = state.fontes.map((f) => {
+          const nb = notasColab.find((n) => n.fonteId === f.id);
+          return fmt(nb ? nb.valorEfetivoReais : 0);
+        });
         linhasColaboradores.push(
           [
             clean(r.setor.nome),
@@ -1052,6 +1077,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             `${fmt(det.eficienciaIndividualPct, 1)}%`,
             clean(det.faixaColaboradorLabel),
             fmt(det.premioBaseColaborador),
+            ...valoresNotasCols,
             `${fmt(det.bonusColaboradorPct, 1)}%`,
             fmt(det.valorBonusColaborador),
             clean(statusColab),
@@ -1066,6 +1092,20 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           : grp.premioBaseUnitario <= 0
             ? "ABAIXO DE 72%"
             : `${grp.qtdElegiveis}/${grp.qtdPessoas} ELEGIVEIS (${fmt(grp.premioFinalUnitario)}/pess.)`;
+        const notasGrp = calcularDetalheBonusPorFonte({
+          avaliacoesFontes: r.avaliacoesFontes,
+          premioBase: grp.premioBaseUnitario,
+          somaBrutaBonusPct: r.somaBrutaBonusPct,
+          bonusAplicadoPct: grp.bonusPct,
+          valorBonusTotal: grp.valorBonusUnitario,
+          anulou: grp.anulouPorSetor,
+          aplicarBonus: aplicarBonusColab,
+        });
+        const valoresNotasGrp = state.fontes.map((f) => {
+          const nb = notasGrp.find((n) => n.fonteId === f.id);
+          const unit = nb ? nb.valorEfetivoReais : 0;
+          return `${fmt(unit * grp.qtdElegiveis)} (${fmt(unit)}/p)`;
+        });
         linhasColaboradores.push(
           [
             clean(r.setor.nome),
@@ -1082,6 +1122,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             `${fmt(grp.eficienciaMediaPct, 1)}%`,
             clean(grp.faixaLabel),
             `${fmt(grp.premioBaseUnitario)}/pess.`,
+            ...valoresNotasGrp,
             `${fmt(grp.bonusPct, 1)}%`,
             `${fmt(grp.valorBonusUnitario)}/pess.`,
             clean(statusGrp),
@@ -1090,6 +1131,11 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         );
       }
     });
+
+    const headersNotasCSV = state.fontes.map(
+      (f) => `Nota: ${clean(f.nome)} (+${f.bonusPct}% R$)`
+    );
+    const padColsTotais = ";".repeat(17 + state.fontes.length);
 
     const csv = [
       `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR — AGF PORTAS`,
@@ -1100,15 +1146,35 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       ...linhasLideres,
       `SUBTOTAL LÍDERES;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
       ``,
-      `2. DETALHAMENTO DAS FONTES DE BÔNUS E TRAVAS MÍNIMAS`,
-      `Beneficiário;Área / Setor;Fonte;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho`,
+      `2. DETALHAMENTO EM R$ DE CADA NOTA DOS +${state.tetoBonusFontesPct}% — LÍDERES`,
+      `Beneficiário;Área / Setor;Fonte / Nota;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho (%);Valor da Nota (R$)`,
       ...linhasFontes,
       ``,
-      `3. PAGAMENTO E AUDITORIA POR COLABORADOR DAS EQUIPES (TABELA OPERACIONAL)`,
-      `Setor;Líder;Colaborador;Normais (h);Horas Extras (+);Desc. Passo 1 (-);Ajuste Manual (-);Atestados Justif. (h);Atrasos/Saídas;Falta Injustificada;Horas Efetivas (h);Eficiência Indiv. (% / 220h);Faixa Operacional;Prêmio Base (R$);Bônus Setor (%);Valor Bônus (R$);Situação Pagamento;Valor a Pagar (R$)`,
+      `3. PAGAMENTO E COMPOSIÇÃO DE CADA NOTA POR COLABORADOR (TABELA OPERACIONAL)`,
+      [
+        "Setor",
+        "Líder",
+        "Colaborador",
+        "Normais (h)",
+        "Horas Extras (+)",
+        "Desc. Passo 1 (-)",
+        "Ajuste Manual (-)",
+        "Atestados Justif. (h)",
+        "Atrasos/Saídas",
+        "Falta Injustificada",
+        "Horas Efetivas (h)",
+        "Eficiência Indiv. (% / 220h)",
+        "Faixa Operacional",
+        "Prêmio Base (R$)",
+        ...headersNotasCSV,
+        "Bônus Setor (%)",
+        "Valor Bônus Total (R$)",
+        "Situação Pagamento",
+        "Valor a Pagar (R$)",
+      ].join(";"),
       ...linhasColaboradores,
-      `SUBTOTAL EQUIPES OPERACIONAIS;;;;;;;;;;;;;;;;;${fmt(totalFolhaColaboradores)}`,
-      `TOTAL GERAL FOLHA PPR (LÍDERES + EQUIPES);;;;;;;;;;;;;;;;;${fmt(totalFolhaGeral)}`,
+      `SUBTOTAL EQUIPES OPERACIONAIS${padColsTotais}${fmt(totalFolhaColaboradores)}`,
+      `TOTAL GERAL FOLHA PPR (LÍDERES + EQUIPES)${padColsTotais}${fmt(totalFolhaGeral)}`,
     ].join("\n");
 
     downloadBlob(
