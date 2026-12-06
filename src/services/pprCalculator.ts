@@ -9,7 +9,39 @@ import type {
   ResultadoLiderQualidade,
   ResultadoSetorLider,
   SetorLider,
+  TipoApontamentoHoras,
 } from "@/types/ppr";
+
+export function resolverTipoApontamento(
+  ap: Pick<ApontamentoFormularioHoras, "tipo">
+): TipoApontamentoHoras {
+  return ap.tipo ?? "hora_extra";
+}
+
+export const LABELS_TIPO_APONTAMENTO: Record<TipoApontamentoHoras, string> = {
+  hora_extra: "Hora Extra",
+  atraso: "Atraso",
+  saida_expediente: "Saída no Expediente",
+  falta: "Falta",
+  atestado_horas: "Atestado (Horas)",
+  atestado_dias: "Atestado (Dias)",
+};
+
+export function isTipoHoraExtra(tipo: TipoApontamentoHoras): boolean {
+  return tipo === "hora_extra";
+}
+
+export function isTipoAtestado(tipo: TipoApontamentoHoras): boolean {
+  return tipo === "atestado_horas" || tipo === "atestado_dias";
+}
+
+export function isTipoHoraFaltaSemAtestado(
+  tipo: TipoApontamentoHoras
+): boolean {
+  return (
+    tipo === "atraso" || tipo === "saida_expediente" || tipo === "falta"
+  );
+}
 
 export function parseHoraParaMinutos(hora?: string): number | null {
   if (!hora) return null;
@@ -28,8 +60,14 @@ export function formatHorasDecimais(horas: number): string {
 }
 
 export interface DetalheHorasApontamento {
+  tipo: TipoApontamentoHoras;
   horasProgramadas: number;
-  horasEfetivas: number;
+  horasEfetivas: number; // Duração do lançamento (HE ou duração da ocorrência)
+  horasExtras: number; // > 0 apenas em hora_extra
+  horasAusencia: number; // > 0 apenas em atraso/saída/falta/atestado
+  isAtestado: boolean;
+  isFaltaInjustificada: boolean;
+  isSaidaExpediente: boolean;
   atrasoMinutos: number;
   teveAtraso: boolean;
   isSabado: boolean;
@@ -37,56 +75,85 @@ export interface DetalheHorasApontamento {
 }
 
 export function calcularHorasApontamento(
-  ap: ApontamentoFormularioHoras
+  ap: ApontamentoFormularioHoras,
+  horasPadraoDia = 8
 ): DetalheHorasApontamento {
-  const ini = parseHoraParaMinutos(ap.horaInicio);
-  const fimRaw = parseHoraParaMinutos(ap.horaTermino);
-
+  const tipo = resolverTipoApontamento(ap);
   const dateObj = ap.data ? new Date(`${ap.data}T12:00:00`) : null;
   const isSabado = dateObj ? dateObj.getDay() === 6 : false;
 
-  if (ini === null || fimRaw === null) {
-    return {
-      horasProgramadas: 0,
-      horasEfetivas: 0,
-      atrasoMinutos: 0,
-      teveAtraso: false,
-      isSabado,
-      foraRegraSemana: false,
-    };
-  }
+  const isHoraExtra = isTipoHoraExtra(tipo);
+  const isAtestado = isTipoAtestado(tipo);
+  const isFaltaInjustificada = tipo === "falta";
+  const isSaidaExpediente = tipo === "saida_expediente";
 
-  const fim = fimRaw < ini ? fimRaw + 24 * 60 : fimRaw;
-  const horasProgramadas = Number(((fim - ini) / 60).toFixed(2));
-
+  let horasProgramadas = 0;
+  let horasEfetivas = 0;
   let atrasoMinutos = 0;
-  let inicioEfetivo = ini;
 
-  if (ap.chegadaReal) {
-    const chegadaRaw = parseHoraParaMinutos(ap.chegadaReal);
-    if (chegadaRaw !== null) {
-      const chegada =
-        chegadaRaw < ini && fim >= 24 * 60 ? chegadaRaw + 24 * 60 : chegadaRaw;
-      if (chegada > ini) {
-        atrasoMinutos = chegada - ini;
-        inicioEfetivo = Math.min(fim, chegada);
+  const usarDias =
+    tipo === "atestado_dias" || ap.modoLancamento === "dias";
+  const usarHorasDiretas =
+    !usarDias &&
+    ap.modoLancamento === "horas" &&
+    typeof ap.horasInformadas === "number";
+
+  if (usarDias) {
+    const dias = Math.max(0.5, ap.quantidadeDias ?? 1);
+    const hDia = Math.max(0.5, ap.horasPorDia ?? horasPadraoDia);
+    horasProgramadas = Number((dias * hDia).toFixed(2));
+    horasEfetivas = horasProgramadas;
+  } else if (usarHorasDiretas) {
+    horasProgramadas = Number(Math.max(0, ap.horasInformadas ?? 0).toFixed(2));
+    horasEfetivas = horasProgramadas;
+  } else {
+    const ini = parseHoraParaMinutos(ap.horaInicio);
+    const fimRaw = parseHoraParaMinutos(ap.horaTermino);
+    if (ini !== null && fimRaw !== null) {
+      const fim = fimRaw < ini ? fimRaw + 24 * 60 : fimRaw;
+      horasProgramadas = Number(((fim - ini) / 60).toFixed(2));
+
+      let inicioEfetivo = ini;
+      if (isHoraExtra && ap.chegadaReal) {
+        const chegadaRaw = parseHoraParaMinutos(ap.chegadaReal);
+        if (chegadaRaw !== null) {
+          const chegada =
+            chegadaRaw < ini && fim >= 24 * 60
+              ? chegadaRaw + 24 * 60
+              : chegadaRaw;
+          if (chegada > ini) {
+            atrasoMinutos = chegada - ini;
+            inicioEfetivo = Math.min(fim, chegada);
+          }
+        }
       }
+      horasEfetivas = Number(
+        Math.max(0, (fim - inicioEfetivo) / 60).toFixed(2)
+      );
     }
   }
 
-  const horasEfetivas = Number(
-    Math.max(0, (fim - inicioEfetivo) / 60).toFixed(2)
-  );
+  if (tipo === "atraso") {
+    atrasoMinutos = Math.round(horasEfetivas * 60);
+  }
+
   const foraRegraSemana =
+    isHoraExtra &&
     !isSabado &&
-    horasProgramadas > 0 &&
-    (horasProgramadas < 1 || horasProgramadas > 2);
+    horasEfetivas > 0 &&
+    (horasEfetivas < 1 || horasEfetivas > 2);
 
   return {
+    tipo,
     horasProgramadas,
     horasEfetivas,
+    horasExtras: isHoraExtra ? horasEfetivas : 0,
+    horasAusencia: isHoraExtra ? 0 : horasEfetivas,
+    isAtestado,
+    isFaltaInjustificada,
+    isSaidaExpediente,
     atrasoMinutos,
-    teveAtraso: atrasoMinutos > 0,
+    teveAtraso: tipo === "atraso" || atrasoMinutos > 0,
     isSabado,
     foraRegraSemana,
   };
@@ -174,14 +241,81 @@ export function calcularSetorLider(
     (a) => a.setorId === setor.id && a.competencia === state.competenciaAtual
   );
 
+  const horasPadraoDia = Math.max(0.5, state.horasPadraoDia ?? 8);
+  const descontarAtestadoNaProducao = state.descontarAtestadoNaProducao ?? true;
+  const contarSaidaEmAtrasos = state.contarSaidaEmAtrasos ?? true;
   const normalize = (s: string) => s.trim().toLowerCase();
 
   let somaNormaisListados = 0;
   let totalHorasFormulario = 0;
+  let totalHorasDescontosFormulario = 0;
+  let totalHorasAtestado = 0;
   let somaDescontosListados = 0;
   let totalAtrasosFormulario = 0;
+  let totalRegistrosHoraExtra = 0;
+  let totalRegistrosOcorrencias = 0;
+
+  interface AcumuladorPessoa {
+    horasExtras: number;
+    horasDescontoForm: number;
+    horasAtestado: number;
+    minutosAtraso: number;
+    qtdAtrasosSaidas: number;
+    qtdFaltas: number;
+  }
+
+  const processarApontamentosPessoa = (
+    aps: ApontamentoFormularioHoras[]
+  ): AcumuladorPessoa => {
+    const acc: AcumuladorPessoa = {
+      horasExtras: 0,
+      horasDescontoForm: 0,
+      horasAtestado: 0,
+      minutosAtraso: 0,
+      qtdAtrasosSaidas: 0,
+      qtdFaltas: 0,
+    };
+
+    for (const ap of aps) {
+      const det = calcularHorasApontamento(ap, horasPadraoDia);
+      if (isTipoHoraExtra(det.tipo)) {
+        acc.horasExtras += det.horasExtras;
+        totalRegistrosHoraExtra += 1;
+        if (det.teveAtraso) {
+          acc.minutosAtraso += det.atrasoMinutos;
+          acc.qtdAtrasosSaidas += 1;
+          totalAtrasosFormulario += 1;
+        }
+        continue;
+      }
+
+      totalRegistrosOcorrencias += 1;
+      if (det.isAtestado) {
+        acc.horasAtestado += det.horasAusencia;
+        if (descontarAtestadoNaProducao) {
+          acc.horasDescontoForm += det.horasAusencia;
+        }
+      } else {
+        acc.horasDescontoForm += det.horasAusencia;
+        if (
+          det.tipo === "atraso" ||
+          (det.isSaidaExpediente && contarSaidaEmAtrasos)
+        ) {
+          acc.minutosAtraso += Math.round(det.horasAusencia * 60);
+          acc.qtdAtrasosSaidas += 1;
+          totalAtrasosFormulario += 1;
+        }
+        if (det.isFaltaInjustificada) {
+          acc.qtdFaltas += 1;
+        }
+      }
+    }
+
+    return acc;
+  };
 
   const matchedApontamentoIds = new Set<string>();
+  let qtdComFaltaListados = 0;
 
   const detalhesFuncionarios: CalculoFuncionarioResumo[] = funcionarios.map(
     (func) => {
@@ -190,34 +324,40 @@ export function calcularSetorLider(
           a.funcionarioId === func.id ||
           normalize(a.funcionarioNome) === normalize(func.nome)
       );
+      apsFunc.forEach((a) => matchedApontamentoIds.add(a.id));
 
-      let horasFormFunc = 0;
-      let minutosAtrasoFunc = 0;
-
-      for (const ap of apsFunc) {
-        matchedApontamentoIds.add(ap.id);
-        const det = calcularHorasApontamento(ap);
-        horasFormFunc += det.horasEfetivas;
-        minutosAtrasoFunc += det.atrasoMinutos;
-        if (det.teveAtraso) totalAtrasosFormulario += 1;
-      }
-
+      const acc = processarApontamentosPessoa(apsFunc);
       const horasNormais = Math.max(0, func.horasNormaisMes);
-      const horasDesconto = Math.max(0, func.horasDescontoManual);
+      const horasDescontoForm = Number(acc.horasDescontoForm.toFixed(2));
+      const horasDesconto = Number(
+        (horasDescontoForm + Math.max(0, func.horasDescontoManual)).toFixed(2)
+      );
+      const horasExtras = Number(acc.horasExtras.toFixed(2));
+      const horasAtestado = Number(acc.horasAtestado.toFixed(2));
       const horasEfetivas = Math.max(
         0,
-        Number((horasNormais + horasFormFunc - horasDesconto).toFixed(2))
+        Number((horasNormais + horasExtras - horasDesconto).toFixed(2))
       );
 
+      if (func.teveFaltaInjustificada || acc.qtdFaltas > 0) {
+        qtdComFaltaListados += 1;
+      }
+
       somaNormaisListados += horasNormais;
-      totalHorasFormulario += horasFormFunc;
+      totalHorasFormulario += horasExtras;
+      totalHorasDescontosFormulario += horasDescontoForm;
+      totalHorasAtestado += horasAtestado;
       somaDescontosListados += horasDesconto;
 
       return {
         funcionario: func,
         horasNormais,
-        horasFormulario: Number(horasFormFunc.toFixed(2)),
-        minutosAtrasoFormulario: minutosAtrasoFunc,
+        horasFormulario: horasExtras,
+        horasDescontoFormulario: horasDescontoForm,
+        horasAtestado,
+        minutosAtrasoFormulario: acc.minutosAtraso,
+        qtdAtrasosSaidas: acc.qtdAtrasosSaidas,
+        qtdFaltasInjustificadasForm: acc.qtdFaltas,
         horasDesconto,
         horasEfetivas,
         qtdRegistrosFormulario: apsFunc.length,
@@ -225,14 +365,22 @@ export function calcularSetorLider(
     }
   );
 
+  const apontamentosNaoListados = apontamentos.filter(
+    (ap) => !matchedApontamentoIds.has(ap.id)
+  );
+  const accExtras = processarApontamentosPessoa(apontamentosNaoListados);
+  totalHorasFormulario += accExtras.horasExtras;
+  totalHorasDescontosFormulario += accExtras.horasDescontoForm;
+  totalHorasAtestado += accExtras.horasAtestado;
+
   const nomesExtras = new Set<string>();
-  for (const ap of apontamentos) {
-    if (!matchedApontamentoIds.has(ap.id)) {
-      const det = calcularHorasApontamento(ap);
-      totalHorasFormulario += det.horasEfetivas;
-      if (det.teveAtraso) totalAtrasosFormulario += 1;
-      if (ap.funcionarioNome.trim()) {
-        nomesExtras.add(normalize(ap.funcionarioNome));
+  const nomesComFaltaExtra = new Set<string>();
+  for (const ap of apontamentosNaoListados) {
+    const normNome = normalize(ap.funcionarioNome);
+    if (normNome) {
+      nomesExtras.add(normNome);
+      if (resolverTipoApontamento(ap) === "falta") {
+        nomesComFaltaExtra.add(normNome);
       }
     }
   }
@@ -248,7 +396,9 @@ export function calcularSetorLider(
   );
   const totalHorasDescontos = Number(
     (
-      somaDescontosListados + Math.max(0, setor.horasDescontoExtrasSemNome || 0)
+      somaDescontosListados +
+      accExtras.horasDescontoForm +
+      Math.max(0, setor.horasDescontoExtrasSemNome || 0)
     ).toFixed(2)
   );
 
@@ -281,12 +431,11 @@ export function calcularSetorLider(
     ((totalAtrasosFormulario / jornadasMes) * 100).toFixed(2)
   );
 
-  const qtdComFaltaListados = funcionarios.filter(
-    (f) => f.teveFaltaInjustificada
-  ).length;
   const qtdComFaltaTotal = Math.min(
     qtdFuncionarios,
-    qtdComFaltaListados + Math.max(0, setor.faltasExtrasSemNome || 0)
+    qtdComFaltaListados +
+      nomesComFaltaExtra.size +
+      Math.max(0, setor.faltasExtrasSemNome || 0)
   );
   const faltasAutoPct =
     qtdFuncionarios > 0
@@ -349,6 +498,10 @@ export function calcularSetorLider(
     qtdComFaltaTotal,
     totalHorasNormais,
     totalHorasFormulario: Number(totalHorasFormulario.toFixed(2)),
+    totalHorasDescontosFormulario: Number(
+      totalHorasDescontosFormulario.toFixed(2)
+    ),
+    totalHorasAtestado: Number(totalHorasAtestado.toFixed(2)),
     totalHorasDescontos,
     totalHorasEfetivas,
     mediaHorasPorFunc,
@@ -365,6 +518,8 @@ export function calcularSetorLider(
     premioFinal,
     detalhesFuncionarios,
     totalRegistrosFormulario: apontamentos.length,
+    totalRegistrosHoraExtra,
+    totalRegistrosOcorrencias,
     totalAtrasosFormulario,
   };
 }

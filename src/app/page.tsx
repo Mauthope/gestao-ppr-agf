@@ -41,6 +41,14 @@ function DashboardContent() {
     (acc, r) => acc + r.totalHorasFormulario,
     0
   );
+  const totalHorasDescontosForm = resultadosSetores.reduce(
+    (acc, r) => acc + r.totalHorasDescontosFormulario,
+    0
+  );
+  const totalHorasAtestadoForm = resultadosSetores.reduce(
+    (acc, r) => acc + r.totalHorasAtestado,
+    0
+  );
   const totalRegistros = resultadosSetores.reduce(
     (acc, r) => acc + r.totalRegistrosFormulario,
     0
@@ -94,13 +102,17 @@ function DashboardContent() {
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* 4 SQUIRCLE KPI CARDS GUIADOS */}
-        <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <section className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SquircleKpiCard
             badgeNumber={1}
             title="Passo 1 · Formulário"
-            value={formatHorasDecimais(totalHorasFormulario)}
-            subtitle={`${totalRegistros} lançamentos • ${resultadoGeral.totalFuncionariosPlanta} pessoas`}
-            tooltip="Horas lançadas a partir da folha de Controle de Horas Extras neste mês. Clique para digitar novos horários."
+            value={`+${formatHorasDecimais(totalHorasFormulario)}`}
+            subtitle={
+              totalHorasDescontosForm > 0 || totalHorasAtestadoForm > 0
+                ? `${totalRegistros} lanç. • -${formatHorasDecimais(totalHorasDescontosForm)} ocorr. / ${formatHorasDecimais(totalHorasAtestadoForm)} atest.`
+                : `${totalRegistros} lançamentos • ${resultadoGeral.totalFuncionariosPlanta} pessoas`
+            }
+            tooltip="Resumo da Central de Horas no mês: Horas Extras somadas (+), ocorrências de falta/atraso/saída (-) e atestados justificados."
             icon={ClipboardList}
             color="blue"
             active={activeStep === "formulario"}
@@ -141,7 +153,7 @@ function DashboardContent() {
         </section>
 
         {/* STEPPER GUIADO (TACTILE PILL TABS) */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
             className="flex flex-wrap items-center gap-2 p-2 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm"

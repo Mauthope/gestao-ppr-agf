@@ -98,7 +98,7 @@ export function ApuracaoLideresView({
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Se precisar lançar alguma falta da equipe, abra <strong>&ldquo;Equipe e Conta&rdquo;</strong> no setor correspondente. Quando estiver tudo certo, clique em <strong>Fechar Mês</strong>.
+                Horas Extras, Faltas, Atrasos, Saídas e Atestados do Passo 1 já entram aqui automaticamente. Use <strong>&ldquo;Equipe e Conta&rdquo;</strong> apenas se precisar conferir ou fazer ajuste manual.
               </p>
             </div>
           </div>
@@ -341,7 +341,7 @@ export function ApuracaoLideresView({
             const { setor } = res;
             const aberto = expandidoId === setor.id;
 
-            const tooltipProducao = `Origem da Produção: Equipe de ${res.qtdFuncionarios} pessoas (${formatHorasDecimais(res.totalHorasNormais)} normais) + ${formatHorasDecimais(res.totalHorasFormulario)} do Formulário${res.totalHorasDescontos > 0 ? ` − ${formatHorasDecimais(res.totalHorasDescontos)} de descontos` : ""} = ${formatHorasDecimais(res.totalHorasEfetivas)}. Dividido por ${res.qtdFuncionarios} pessoas = ${formatHorasDecimais(res.mediaHorasPorFunc)} por pessoa ÷ ${setor.horasBaseCLT}h = ${res.eficienciaPct.toFixed(1).replace(".", ",")}% (${formatBRL(res.premioProducao)}).`;
+            const tooltipProducao = `Origem da Produção: Equipe de ${res.qtdFuncionarios} pessoas (${formatHorasDecimais(res.totalHorasNormais)} normais) + ${formatHorasDecimais(res.totalHorasFormulario)} extras no Passo 1${res.totalHorasDescontos > 0 ? ` − ${formatHorasDecimais(res.totalHorasDescontos)} de descontos` : ""} = ${formatHorasDecimais(res.totalHorasEfetivas)}. Dividido por ${res.qtdFuncionarios} pessoas = ${formatHorasDecimais(res.mediaHorasPorFunc)} por pessoa ÷ ${setor.horasBaseCLT}h = ${res.eficienciaPct.toFixed(1).replace(".", ",")}% (${formatBRL(res.premioProducao)}).`;
 
             const tooltipFontes = res.anulouPorMinimo
               ? `Motivo da anulação: A(s) fonte(s) ${res.fontesQueAnularam.map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`).join(", ")} não atingiram o mínimo aceitável, zerando inclusive o valor da produção.`
@@ -725,8 +725,9 @@ export function ApuracaoLideresView({
                           <tr>
                             <th className="py-2.5 px-3">Funcionário</th>
                             <th className="py-2.5 px-3 text-right">Normais (h)</th>
-                            <th className="py-2.5 px-3 text-right">Formulário (h)</th>
-                            <th className="py-2.5 px-3 text-right">Falta / Desc. (h)</th>
+                            <th className="py-2.5 px-3 text-right">H. Extras (h)</th>
+                            <th className="py-2.5 px-3 text-right">Desc. Passo 1</th>
+                            <th className="py-2.5 px-3 text-right">Ajuste Manual (h)</th>
                             <th className="py-2.5 px-3 text-center">Falta injust.</th>
                             <th className="py-2.5 px-3 text-right">Total (h)</th>
                             <th className="py-2.5 px-3 w-10" />
@@ -736,10 +737,15 @@ export function ApuracaoLideresView({
                           {res.detalhesFuncionarios.map((det) => (
                             <tr key={det.funcionario.id}>
                               <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white">
-                                {det.funcionario.nome}
+                                <span>{det.funcionario.nome}</span>
                                 {det.minutosAtrasoFormulario > 0 && (
                                   <span className="ml-2 px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-bold tabular">
-                                    -{det.minutosAtrasoFormulario}m atraso
+                                    {det.minutosAtrasoFormulario}m atraso/saída
+                                  </span>
+                                )}
+                                {det.horasAtestado > 0 && (
+                                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300 text-[10px] font-bold tabular">
+                                    Atestado {formatHorasDecimais(det.horasAtestado)}
                                   </span>
                                 )}
                               </td>
@@ -761,6 +767,11 @@ export function ApuracaoLideresView({
                               <td className="py-2 px-3 text-right tabular font-bold text-cyan-700 dark:text-cyan-300">
                                 +{formatHorasDecimais(det.horasFormulario)}
                               </td>
+                              <td className="py-2 px-3 text-right tabular font-bold text-rose-600 dark:text-rose-400">
+                                {det.horasDescontoFormulario > 0
+                                  ? `-${formatHorasDecimais(det.horasDescontoFormulario)}`
+                                  : "0,0h"}
+                              </td>
                               <td className="py-2 px-3 text-right">
                                 <input
                                   type="number"
@@ -778,19 +789,32 @@ export function ApuracaoLideresView({
                                 />
                               </td>
                               <td className="py-2 px-3 text-center">
-                                <input
-                                  type="checkbox"
-                                  checked={
-                                    det.funcionario.teveFaltaInjustificada
-                                  }
-                                  onChange={(e) =>
-                                    atualizarFuncionario(det.funcionario.id, {
-                                      teveFaltaInjustificada: e.target.checked,
-                                    })
-                                  }
-                                  aria-label={`Falta injustificada de ${det.funcionario.nome}`}
-                                  className="w-4 h-4 accent-cyan-600 cursor-pointer"
-                                />
+                                <div className="inline-flex items-center gap-1.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={
+                                      det.funcionario.teveFaltaInjustificada ||
+                                      det.qtdFaltasInjustificadasForm > 0
+                                    }
+                                    disabled={
+                                      det.qtdFaltasInjustificadasForm > 0 &&
+                                      !det.funcionario.teveFaltaInjustificada
+                                    }
+                                    onChange={(e) =>
+                                      atualizarFuncionario(det.funcionario.id, {
+                                        teveFaltaInjustificada:
+                                          e.target.checked,
+                                      })
+                                    }
+                                    aria-label={`Falta injustificada de ${det.funcionario.nome}`}
+                                    className="w-4 h-4 accent-cyan-600 cursor-pointer disabled:opacity-60"
+                                  />
+                                  {det.qtdFaltasInjustificadasForm > 0 && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 text-[9px] font-bold">
+                                      Passo 1
+                                    </span>
+                                  )}
+                                </div>
                               </td>
                               <td className="py-2 px-3 text-right tabular font-heading font-black text-slate-900 dark:text-white">
                                 {formatHorasDecimais(det.horasEfetivas)}
@@ -823,6 +847,9 @@ export function ApuracaoLideresView({
                               </td>
                               <td className="py-2.5 px-3 text-right tabular">
                                 +0,0h
+                              </td>
+                              <td className="py-2.5 px-3 text-right tabular">
+                                0,0h
                               </td>
                               <td className="py-2.5 px-3 text-right tabular">
                                 {formatHorasDecimais(

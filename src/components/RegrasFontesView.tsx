@@ -21,6 +21,9 @@ export function RegrasFontesView({
     state,
     setTetoBonusFontesPct,
     setDiasUteisMes,
+    setHorasPadraoDia,
+    setDescontarAtestadoNaProducao,
+    setContarSaidaEmAtrasos,
     adicionarFonte,
     atualizarFonte,
     removerFonte,
@@ -95,51 +98,108 @@ export function RegrasFontesView({
       </div>
 
       {/* PARÂMETROS GERAIS */}
-      <section className="glow-card p-5 flex flex-wrap items-center justify-between gap-4 text-xs">
-        <div className="flex flex-wrap items-center gap-6">
-          <label className="flex items-center gap-2">
-            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
-              Teto máximo das fontes (%):
-            </span>
-            <InfoTooltip
-              title="Limite de +20%"
-              text="O bônus somado nunca ultrapassa este percentual sobre o valor base."
-            />
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={state.tetoBonusFontesPct}
-              onChange={(e) => setTetoBonusFontesPct(Number(e.target.value) || 0)}
-              className="w-20 h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-heading font-black tabular text-slate-900 dark:text-white"
-            />
-          </label>
+      <section className="glow-card p-5 space-y-4 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-6">
+            <label className="flex items-center gap-2">
+              <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+                Teto máximo das fontes (%):
+              </span>
+              <InfoTooltip
+                title="Limite de +20%"
+                text="O bônus somado nunca ultrapassa este percentual sobre o valor base."
+              />
+              <input
+                type="number"
+                min={0}
+                max={100}
+                value={state.tetoBonusFontesPct}
+                onChange={(e) =>
+                  setTetoBonusFontesPct(Number(e.target.value) || 0)
+                }
+                className="w-20 h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-heading font-black tabular text-slate-900 dark:text-white"
+              />
+            </label>
 
-          <label className="flex items-center gap-2">
-            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
-              Dias úteis no mês:
-            </span>
-            <input
-              type="number"
-              min={1}
-              max={31}
-              value={state.diasUteisMes}
-              onChange={(e) => setDiasUteisMes(Number(e.target.value) || 22)}
-              className="w-20 h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-heading font-black tabular text-slate-900 dark:text-white"
-            />
-          </label>
+            <label className="flex items-center gap-2">
+              <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+                Dias úteis no mês:
+              </span>
+              <input
+                type="number"
+                min={1}
+                max={31}
+                value={state.diasUteisMes}
+                onChange={(e) => setDiasUteisMes(Number(e.target.value) || 22)}
+                className="w-20 h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-heading font-black tabular text-slate-900 dark:text-white"
+              />
+            </label>
+
+            <label className="flex items-center gap-2">
+              <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+                Horas padrão por dia:
+              </span>
+              <InfoTooltip
+                title="Conversão de Dias para Horas"
+                text="Valor padrão usado ao lançar Falta de dia inteiro ou Atestado em Dias (ex: 8h = 176h ÷ 22 dias)."
+              />
+              <input
+                type="number"
+                min={1}
+                max={24}
+                step="0.5"
+                value={state.horasPadraoDia ?? 8}
+                onChange={(e) => setHorasPadraoDia(Number(e.target.value) || 8)}
+                className="w-20 h-9 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-center font-heading font-black tabular text-slate-900 dark:text-white"
+              />
+            </label>
+          </div>
+
+          <div className="tabular text-slate-600 dark:text-slate-300">
+            Soma das {state.fontes.length} fontes:{" "}
+            <strong className="text-slate-900 dark:text-white">
+              {somaPotencial}%
+            </strong>{" "}
+            (limitado a{" "}
+            <strong className="text-cyan-700 dark:text-cyan-300">
+              +{state.tetoBonusFontesPct}%
+            </strong>
+            )
+          </div>
         </div>
 
-        <div className="tabular text-slate-600 dark:text-slate-300">
-          Soma das {state.fontes.length} fontes:{" "}
-          <strong className="text-slate-900 dark:text-white">
-            {somaPotencial}%
-          </strong>{" "}
-          (limitado a{" "}
-          <strong className="text-cyan-700 dark:text-cyan-300">
-            +{state.tetoBonusFontesPct}%
-          </strong>
-          )
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-6">
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.descontarAtestadoNaProducao ?? true}
+              onChange={(e) => setDescontarAtestadoNaProducao(e.target.checked)}
+              className="w-4 h-4 accent-cyan-600 cursor-pointer"
+            />
+            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+              Descontar horas de Atestado na produção efetiva do setor
+            </span>
+            <InfoTooltip
+              title="Regra de Atestado Médico"
+              text="Atestado médico nunca entra na trava de Faltas Injustificadas. Com esta opção marcada, as horas ausentes reduzem as horas reais trabalhadas pelo setor no mês; se desmarcada, o atestado é abonado na meta de produção."
+            />
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={state.contarSaidaEmAtrasos ?? true}
+              onChange={(e) => setContarSaidaEmAtrasos(e.target.checked)}
+              className="w-4 h-4 accent-cyan-600 cursor-pointer"
+            />
+            <span className="font-heading font-bold text-slate-700 dark:text-slate-200">
+              Contar Saída no Expediente na meta de Atrasos (%)
+            </span>
+            <InfoTooltip
+              title="Saídas durante o horário de trabalho"
+              text="Quando marcado, saídas antecipadas sem atestado somam junto com os atrasos no cálculo automático do indicador de Atrasos (%) do setor."
+            />
+          </label>
         </div>
       </section>
 

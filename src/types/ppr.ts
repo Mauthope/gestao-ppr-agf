@@ -90,6 +90,16 @@ export interface FuncionarioSetor {
   teveFaltaInjustificada: boolean;
 }
 
+export type TipoApontamentoHoras =
+  | "hora_extra"
+  | "atraso"
+  | "saida_expediente"
+  | "falta"
+  | "atestado_horas"
+  | "atestado_dias";
+
+export type ModoLancamentoHoras = "horario" | "dias" | "horas";
+
 export interface ApontamentoFormularioHoras {
   id: string;
   competencia: string; // Ex: "2026-11"
@@ -97,10 +107,15 @@ export interface ApontamentoFormularioHoras {
   setorId: string;
   funcionarioId?: string;
   funcionarioNome: string;
+  tipo?: TipoApontamentoHoras; // Default "hora_extra" para retrocompatibilidade
+  modoLancamento?: ModoLancamentoHoras; // Default "horario"
   autorizacaoLider: string;
   horaInicio: string; // HH:mm
   horaTermino: string; // HH:mm
-  chegadaReal?: string; // HH:mm opcional (atraso)
+  quantidadeDias?: number; // Usado em Atestado (Dias) ou Falta em dias
+  horasPorDia?: number; // Padrão 8h/dia quando lançado em dias
+  horasInformadas?: number; // Entrada direta em horas (opcional)
+  chegadaReal?: string; // Campo legado opcional (migrado para horaInicio real)
   lanche: boolean;
   observacao?: string;
 }
@@ -129,6 +144,9 @@ export interface FechamentoMensal {
 export interface PPRDatabaseState {
   competenciaAtual: string;
   diasUteisMes: number;
+  horasPadraoDia?: number; // Padrão 8h por dia útil (176h / 22d)
+  descontarAtestadoNaProducao?: boolean; // Padrão true (desconta da produção sem contar na trava de faltas)
+  contarSaidaEmAtrasos?: boolean; // Padrão true (saída no expediente pontua em Atrasos %)
   tetoBonusFontesPct: number; // Trava máxima de +20%
   faixasProducaoSetor: FaixaEficiencia[]; // Base 80% = R$ 900
   faixasProducaoGeral: FaixaEficiencia[]; // Base 80% = R$ 1.200 (Líder Geral)
@@ -154,9 +172,13 @@ export interface AvaliacaoFonteResultado {
 export interface CalculoFuncionarioResumo {
   funcionario: FuncionarioSetor;
   horasNormais: number;
-  horasFormulario: number;
+  horasFormulario: number; // Horas Extras
+  horasDescontoFormulario: number; // Descontos vindos do Passo 1
+  horasAtestado: number; // Total horas de atestado médico (justificadas)
   minutosAtrasoFormulario: number;
-  horasDesconto: number;
+  qtdAtrasosSaidas: number;
+  qtdFaltasInjustificadasForm: number;
+  horasDesconto: number; // Passo 1 + ajuste manual
   horasEfetivas: number;
   qtdRegistrosFormulario: number;
 }
@@ -167,8 +189,10 @@ export interface ResultadoSetorLider {
   qtdNaoListados: number;
   qtdComFaltaTotal: number;
   totalHorasNormais: number;
-  totalHorasFormulario: number;
-  totalHorasDescontos: number;
+  totalHorasFormulario: number; // Total de Horas Extras
+  totalHorasDescontosFormulario: number; // Total descontado via Passo 1
+  totalHorasAtestado: number; // Total de horas de Atestado Médico
+  totalHorasDescontos: number; // Total geral descontado na produção
   totalHorasEfetivas: number;
   mediaHorasPorFunc: number;
   eficienciaPct: number;
@@ -184,6 +208,8 @@ export interface ResultadoSetorLider {
   premioFinal: number;
   detalhesFuncionarios: CalculoFuncionarioResumo[];
   totalRegistrosFormulario: number;
+  totalRegistrosHoraExtra: number;
+  totalRegistrosOcorrencias: number;
   totalAtrasosFormulario: number;
 }
 

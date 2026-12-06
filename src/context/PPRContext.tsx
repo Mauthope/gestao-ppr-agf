@@ -11,9 +11,13 @@ import React, {
 } from "react";
 import { AGF_SEED_STATE } from "@/data/agfSeedData";
 import {
+  calcularHorasApontamento,
   calcularLiderGeral,
   calcularLiderQualidade,
   calcularSetorLider,
+  LABELS_TIPO_APONTAMENTO,
+  parseHoraParaMinutos,
+  resolverTipoApontamento,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import type {
@@ -24,17 +28,58 @@ import type {
   FechamentoMensal,
   FonteMeta,
   FuncionarioSetor,
+  ModoLancamentoHoras,
   PPRDatabaseState,
   ResultadoLiderGeral,
   ResultadoLiderQualidade,
   ResultadoSetorLider,
   ResumoLiderFechamento,
   SetorLider,
+  TipoApontamentoHoras,
   ValorFonteSetor,
 } from "@/types/ppr";
 
 const STORAGE_KEY = "gestao_ppr_agf_state_v3";
 const emptySubscribe = () => () => {};
+
+function normalizarEstadoRestaurado(raw: PPRDatabaseState): PPRDatabaseState {
+  const apontamentos = (raw.apontamentos ?? []).map((ap) => {
+    const tipo = resolverTipoApontamento(ap);
+    let horaInicio = ap.horaInicio;
+    let chegadaReal = ap.chegadaReal;
+
+    // Migração suave de registros legados com 'chegadaReal' -> horário real direto no Início
+    if (tipo === "hora_extra" && chegadaReal) {
+      const mIni = parseHoraParaMinutos(horaInicio);
+      const mCheg = parseHoraParaMinutos(chegadaReal);
+      if (mIni !== null && mCheg !== null && mCheg > mIni) {
+        horaInicio = chegadaReal;
+      }
+      chegadaReal = undefined;
+    }
+
+    return {
+      ...ap,
+      tipo,
+      chegadaReal,
+    };
+  });
+
+  return {
+    ...raw,
+    horasPadraoDia: raw.horasPadraoDia ?? 8,
+    descontarAtestadoNaProducao: raw.descontarAtestadoNaProducao ?? true,
+    contarSaidaEmAtrasos: raw.contarSaidaEmAtrasos ?? true,
+    apontamentos,
+  };
+}
+
+export type FiltroSituacaoHoras =
+  | "todas"
+  | "horas_extras"
+  | "horas_faltas"
+  | "atestados"
+  | TipoApontamentoHoras;
 
 export interface NovoApontamentoInput {
   competencia?: string;
@@ -42,10 +87,14 @@ export interface NovoApontamentoInput {
   setorId: string;
   funcionarioId?: string;
   funcionarioNome: string;
+  tipo?: TipoApontamentoHoras;
+  modoLancamento?: ModoLancamentoHoras;
   autorizacaoLider: string;
   horaInicio: string;
   horaTermino: string;
-  chegadaReal?: string;
+  quantidadeDias?: number;
+  horasPorDia?: number;
+  horasInformadas?: number;
   lanche: boolean;
   observacao?: string;
 }
@@ -59,6 +108,9 @@ interface PPRContextValue {
   totalFolhaMes: number;
   setCompetenciaAtual: (competencia: string) => void;
   setDiasUteisMes: (dias: number) => void;
+  setHorasPadraoDia: (horas: number) => void;
+  setDescontarAtestadoNaProducao: (descontar: boolean) => void;
+  setContarSaidaEmAtrasos: (contar: boolean) => void;
   setTetoBonusFontesPct: (teto: number) => void;
   adicionarSetor: (
     nome: string,
@@ -104,6 +156,11 @@ interface PPRContextValue {
   ) => void;
   fecharMesAtual: () => FechamentoMensal;
   exportarCSV: () => void;
+  exportarRelatorioHorasCSV: (opcoes: {
+    filtroSetor: string;
+    filtroSituacao: FiltroSituacaoHoras;
+    busca?: string;
+  }) => void;
   exportarJSON: () => void;
   restaurarDadosIniciais: () => void;
   toastMessage: string | null;
@@ -136,7 +193,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             parsed?.liderGeral
           ) {
             hasRestoredRef.current = true;
-            setState(parsed);
+            setState(normalizarEstadoRestaurado(parsed));
             return;
           }
         }
@@ -204,6 +261,21 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       diasUteisMes: Math.max(1, Math.min(31, Math.round(dias) || 22)),
     }));
+  };
+
+  const setHorasPadraoDia = (horas: number) => {
+    setState((prev) => ({
+      ...prev,
+      horasPadraoDia: Math.max(1, Math.min(24, Number(horas) || 8)),
+    }));
+  };
+
+  const setDescontarAtestadoNaProducao = (descontarAtestadoNaProducao: boolean) => {
+    setState((prev) => ({ ...prev, descontarAtestadoNaProducao }));
+  };
+
+  const setContarSaidaEmAtrasos = (contarSaidaEmAtrasos: boolean) => {
+    setState((prev) => ({ ...prev, contarSaidaEmAtrasos }));
   };
 
   const setTetoBonusFontesPct = (teto: number) => {
@@ -377,10 +449,14 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           setorId: item.setorId,
           funcionarioId: funcMatch.id,
           funcionarioNome: funcMatch.nome,
+          tipo: item.tipo ?? "hora_extra",
+          modoLancamento: item.modoLancamento ?? "horario",
           autorizacaoLider: item.autorizacaoLider,
           horaInicio: item.horaInicio,
           horaTermino: item.horaTermino,
-          chegadaReal: item.chegadaReal?.trim() || undefined,
+          quantidadeDias: item.quantidadeDias,
+          horasPorDia: item.horasPorDia,
+          horasInformadas: item.horasInformadas,
           lanche: item.lanche,
           observacao: item.observacao?.trim() || undefined,
         });
@@ -610,6 +686,158 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     showToast("Planilha CSV exportada com todos os 6 líderes.");
   };
 
+  const exportarRelatorioHorasCSV = ({
+    filtroSetor,
+    filtroSituacao,
+    busca = "",
+  }: {
+    filtroSetor: string;
+    filtroSituacao: FiltroSituacaoHoras;
+    busca?: string;
+  }) => {
+    const setorObj = state.setores.find((s) => s.id === filtroSetor);
+    const setorNome = setorObj ? setorObj.nome : "Todos os Setores";
+    const liderNome = setorObj ? setorObj.liderNome : "Todos os Líderes";
+    const buscaNorm = busca.trim().toLowerCase();
+    const horasDia = state.horasPadraoDia ?? 8;
+
+    const filtrados = state.apontamentos
+      .filter((a) => a.competencia === state.competenciaAtual)
+      .filter((a) => filtroSetor === "todos" || a.setorId === filtroSetor)
+      .filter((a) => {
+        const tipo = resolverTipoApontamento(a);
+        if (filtroSituacao === "todas") return true;
+        if (filtroSituacao === "horas_extras") return tipo === "hora_extra";
+        if (filtroSituacao === "horas_faltas") {
+          return (
+            tipo === "atraso" ||
+            tipo === "saida_expediente" ||
+            tipo === "falta"
+          );
+        }
+        if (filtroSituacao === "atestados") {
+          return tipo === "atestado_horas" || tipo === "atestado_dias";
+        }
+        return tipo === filtroSituacao;
+      })
+      .filter(
+        (a) => !buscaNorm || a.funcionarioNome.toLowerCase().includes(buscaNorm)
+      )
+      .sort((a, b) => b.data.localeCompare(a.data));
+
+    const fmtNum = (n: number) => n.toFixed(2).replace(".", ",");
+    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
+
+    let totalExtras = 0;
+    let totalFaltasSemAtestado = 0;
+    let totalAtestados = 0;
+
+    interface ResumoPessoaCSV {
+      nome: string;
+      setor: string;
+      extras: number;
+      atrasos: number;
+      saidas: number;
+      faltas: number;
+      atestados: number;
+    }
+    const porPessoa = new Map<string, ResumoPessoaCSV>();
+
+    const detailRows = filtrados.map((ap) => {
+      const s = state.setores.find((item) => item.id === ap.setorId);
+      const det = calcularHorasApontamento(ap, horasDia);
+      const tipoLabel = LABELS_TIPO_APONTAMENTO[det.tipo];
+
+      if (det.tipo === "hora_extra") totalExtras += det.horasExtras;
+      else if (det.isAtestado) totalAtestados += det.horasAusencia;
+      else totalFaltasSemAtestado += det.horasAusencia;
+
+      const key = `${ap.setorId}::${ap.funcionarioNome.trim().toLowerCase()}`;
+      const atual = porPessoa.get(key) ?? {
+        nome: ap.funcionarioNome,
+        setor: s?.nome ?? "-",
+        extras: 0,
+        atrasos: 0,
+        saidas: 0,
+        faltas: 0,
+        atestados: 0,
+      };
+      if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
+      else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
+      else if (det.tipo === "saida_expediente") atual.saidas += det.horasAusencia;
+      else if (det.tipo === "falta") atual.faltas += det.horasAusencia;
+      else if (det.isAtestado) atual.atestados += det.horasAusencia;
+      porPessoa.set(key, atual);
+
+      const periodoTexto =
+        det.tipo === "atestado_dias" || ap.modoLancamento === "dias"
+          ? `${ap.quantidadeDias ?? 1} dia(s) x ${ap.horasPorDia ?? horasDia}h`
+          : ap.modoLancamento === "horas"
+            ? `${fmtNum(det.horasEfetivas)}h diretas`
+            : `${ap.horaInicio} - ${ap.horaTermino}`;
+
+      const impactoTexto =
+        det.tipo === "hora_extra"
+          ? `+${fmtNum(det.horasExtras)}`
+          : `-${fmtNum(det.horasAusencia)}`;
+
+      return [
+        ap.data.split("-").reverse().join("/"),
+        clean(s?.nome ?? "-"),
+        clean(ap.funcionarioNome),
+        tipoLabel,
+        periodoTexto,
+        impactoTexto,
+        clean(ap.autorizacaoLider),
+        det.tipo === "hora_extra" ? (ap.lanche ? "Sim" : "Não") : "-",
+        clean(ap.observacao),
+      ].join(";");
+    });
+
+    const resumoRows = Array.from(porPessoa.values())
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+      .map((p) => {
+        const faltasTot = p.atrasos + p.saidas + p.faltas;
+        const saldo = p.extras - faltasTot;
+        return [
+          clean(p.setor),
+          clean(p.nome),
+          fmtNum(p.extras),
+          fmtNum(p.atrasos),
+          fmtNum(p.saidas),
+          fmtNum(p.faltas),
+          fmtNum(p.atestados),
+          fmtNum(saldo),
+        ].join(";");
+      });
+
+    const linhas = [
+      `RELATÓRIO TRANSPARENTE DE HORAS E OCORRÊNCIAS — AGF`,
+      `Competência;${state.competenciaAtual};Setor;${clean(setorNome)};Líder;${clean(liderNome)}`,
+      `Total Horas Extras (+);${fmtNum(totalExtras)}h;Total Faltas/Atrasos/Saídas (-);${fmtNum(totalFaltasSemAtestado)}h;Total Atestados Justificados;${fmtNum(totalAtestados)}h;Saldo (Extras - Faltas);${fmtNum(totalExtras - totalFaltasSemAtestado)}h`,
+      ``,
+      `1. LANÇAMENTOS DETALHADOS (${filtrados.length} registros)`,
+      `Data;Setor;Colaborador;Situação;Período / Duração;Impacto (h);Autorização / Resp.;Lanche;Observação`,
+      ...detailRows,
+      ``,
+      `2. RESUMO CONSOLIDADO POR COLABORADOR`,
+      `Setor;Colaborador;Horas Extras (h);Atrasos (h);Saídas Expediente (h);Faltas (h);Atestados Justif. (h);Saldo Extras - Faltas (h)`,
+      ...resumoRows,
+    ];
+
+    const slugSetor = (setorObj?.nome ?? "todos")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
+
+    downloadBlob(
+      `relatorio-horas-${slugSetor}-${state.competenciaAtual}.csv`,
+      "\uFEFF" + linhas.join("\n"),
+      "text/csv;charset=utf-8;"
+    );
+    showToast(`Relatório exportado (${setorNome} · ${filtrados.length} registros).`);
+  };
+
   const exportarJSON = () => {
     downloadBlob(
       `backup-ppr-agf-${state.competenciaAtual}.json`,
@@ -664,6 +892,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         totalFolhaMes,
         setCompetenciaAtual,
         setDiasUteisMes,
+        setHorasPadraoDia,
+        setDescontarAtestadoNaProducao,
+        setContarSaidaEmAtrasos,
         setTetoBonusFontesPct,
         adicionarSetor,
         atualizarSetor,
@@ -684,6 +915,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         atualizarFaixaProducao,
         fecharMesAtual,
         exportarCSV,
+        exportarRelatorioHorasCSV,
         exportarJSON,
         restaurarDadosIniciais,
         toastMessage,

@@ -116,3 +116,16 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
   background: rgba(6, 182, 212, 0.65);
 }
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .glow-card {
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    border-color: #cbd5e1 !important;
+    background: #ffffff !important;
+  }
+}
