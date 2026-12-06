@@ -156,6 +156,7 @@ interface PPRContextValue {
   ) => void;
   fecharMesAtual: () => FechamentoMensal;
   exportarCSV: () => void;
+  exportarConsolidadoDetalhadoCSV: () => void;
   exportarRelatorioHorasCSV: (opcoes: {
     filtroSetor: string;
     filtroSituacao: FiltroSituacaoHoras;
@@ -838,6 +839,208 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     showToast(`Relatório exportado (${setorNome} · ${filtrados.length} registros).`);
   };
 
+  const exportarConsolidadoDetalhadoCSV = () => {
+    const fmt = (n: number, dec = 2) => n.toFixed(dec).replace(".", ",");
+    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
+
+    const linhasLideres: string[] = [];
+    const linhasFontes: string[] = [];
+
+    const registrarLider = (item: {
+      perfil: string;
+      lider: string;
+      area: string;
+      equipe: string;
+      baseFormula: string;
+      indicePct: number;
+      faixa: string;
+      premioBase: number;
+      somaBrutaPct: number;
+      bonusAplicadoPct: number;
+      valorBonus: number;
+      anulou: boolean;
+      motivoAnulacao: string;
+      premioFinal: number;
+      fontes: typeof resultadoGeral.avaliacoesFontes;
+    }) => {
+      linhasLideres.push(
+        [
+          state.competenciaAtual,
+          clean(item.perfil),
+          clean(item.lider),
+          clean(item.area),
+          clean(item.equipe),
+          clean(item.baseFormula),
+          `${fmt(item.indicePct)}%`,
+          clean(item.faixa),
+          fmt(item.premioBase),
+          `${fmt(item.somaBrutaPct, 1)}%`,
+          `${fmt(item.bonusAplicadoPct, 1)}%`,
+          fmt(item.valorBonus),
+          item.anulou ? "ANULADO" : "APROVADO",
+          clean(item.motivoAnulacao || "-"),
+          fmt(item.premioFinal),
+        ].join(";")
+      );
+
+      item.fontes.forEach((av) => {
+        const op = av.fonte.direcao === "menor" ? "<=" : ">=";
+        linhasFontes.push(
+          [
+            clean(item.lider),
+            clean(item.area),
+            clean(av.fonte.nome),
+            `${fmt(av.valorApurado)}${av.fonte.unidade}`,
+            `${op} ${av.fonte.minimoAceitavel}${av.fonte.unidade}`,
+            `${op} ${av.fonte.metaBonus}${av.fonte.unidade}`,
+            av.status === "anulou"
+              ? "ZERA PPR (Abaixo Minimo)"
+              : av.status === "meta"
+                ? "Bateu Meta"
+                : "Dentro do Minimo",
+            `+${fmt(av.bonusGanhoPct, 1)}%`,
+          ].join(";")
+        );
+      });
+    };
+
+    registrarLider({
+      perfil: "Líder Geral",
+      lider: resultadoGeral.config.liderNome,
+      area: "Coordenação Geral (Planta)",
+      equipe: `${resultadoGeral.totalFuncionariosPlanta} pessoas`,
+      baseFormula: `(${fmt(resultadoGeral.totalHorasNormaisPlanta, 1)}h + ${fmt(resultadoGeral.totalHorasFormularioPlanta, 1)}h - ${fmt(resultadoGeral.totalHorasDescontosPlanta, 1)}h) / ${resultadoGeral.totalFuncionariosPlanta} / 220h`,
+      indicePct: resultadoGeral.eficienciaPlantaPct,
+      faixa: resultadoGeral.faixaAtingidaLabel,
+      premioBase: resultadoGeral.premioProducao,
+      somaBrutaPct: resultadoGeral.somaBrutaBonusPct,
+      bonusAplicadoPct: resultadoGeral.bonusAplicadoPct,
+      valorBonus: resultadoGeral.valorBonusFontes,
+      anulou: resultadoGeral.anulouPorMinimo,
+      motivoAnulacao: resultadoGeral.fontesQueAnularam
+        .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
+        .join(", "),
+      premioFinal: resultadoGeral.premioFinal,
+      fontes: resultadoGeral.avaliacoesFontes,
+    });
+
+    registrarLider({
+      perfil: "Líder Qualidade",
+      lider: resultadoQualidade.config.liderNome,
+      area: resultadoQualidade.config.setorNome,
+      equipe: `${state.setores.length} setores auditados`,
+      baseFormula: `Retrabalho ${fmt(resultadoQualidade.mediaRetrabalhoSetores)}% (${resultadoQualidade.config.pesoRetrabalho}%) + 5S ${fmt(resultadoQualidade.media5SSetores, 1)} (${resultadoQualidade.config.peso5S}%) + Quadros ${fmt(resultadoQualidade.mediaQuadrosSetores, 1)} (${resultadoQualidade.config.pesoQuadros}%)`,
+      indicePct: resultadoQualidade.indiceQualidadePct,
+      faixa: resultadoQualidade.faixaAtingidaLabel,
+      premioBase: resultadoQualidade.premioBaseQualidade,
+      somaBrutaPct: resultadoQualidade.somaBrutaBonusPct,
+      bonusAplicadoPct: resultadoQualidade.bonusAplicadoPct,
+      valorBonus: resultadoQualidade.valorBonusFontes,
+      anulou: resultadoQualidade.anulouPorMinimo,
+      motivoAnulacao: resultadoQualidade.fontesQueAnularam
+        .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
+        .join(", "),
+      premioFinal: resultadoQualidade.premioFinal,
+      fontes: resultadoQualidade.avaliacoesFontes,
+    });
+
+    resultadosSetores.forEach((r) => {
+      registrarLider({
+        perfil: "Líder de Setor",
+        lider: r.setor.liderNome,
+        area: r.setor.nome,
+        equipe: `${r.qtdFuncionarios} pessoas`,
+        baseFormula: `(${fmt(r.totalHorasNormais, 1)}h + ${fmt(r.totalHorasFormulario, 1)}h - ${fmt(r.totalHorasDescontos, 1)}h) / ${r.qtdFuncionarios} / ${r.setor.horasBaseCLT}h`,
+        indicePct: r.eficienciaPct,
+        faixa: r.faixaAtingidaLabel,
+        premioBase: r.premioProducao,
+        somaBrutaPct: r.somaBrutaBonusPct,
+        bonusAplicadoPct: r.bonusAplicadoPct,
+        valorBonus: r.valorBonusFontes,
+        anulou: r.anulouPorMinimo,
+        motivoAnulacao: r.fontesQueAnularam
+          .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
+          .join(", "),
+        premioFinal: r.premioFinal,
+        fontes: r.avaliacoesFontes,
+      });
+    });
+
+    const linhasColaboradores: string[] = [];
+    resultadosSetores.forEach((r) => {
+      r.detalhesFuncionarios.forEach((det) => {
+        const baseClt = Math.max(1, r.setor.horasBaseCLT || 220);
+        const efIndiv = (det.horasEfetivas / baseClt) * 100;
+        const teveFalta =
+          det.funcionario.teveFaltaInjustificada ||
+          det.qtdFaltasInjustificadasForm > 0;
+        linhasColaboradores.push(
+          [
+            clean(r.setor.nome),
+            clean(r.setor.liderNome),
+            clean(det.funcionario.nome),
+            fmt(det.horasNormais, 1),
+            fmt(det.horasFormulario, 1),
+            fmt(det.horasDescontoFormulario, 1),
+            fmt(det.funcionario.horasDescontoManual, 1),
+            fmt(det.horasAtestado, 1),
+            `${det.minutosAtrasoFormulario} min`,
+            teveFalta ? "Sim" : "Não",
+            fmt(det.horasEfetivas, 1),
+            `${fmt(efIndiv, 1)}%`,
+          ].join(";")
+        );
+      });
+      if (r.qtdNaoListados > 0) {
+        const normNaoList = r.qtdNaoListados * r.setor.horasNormaisPadrao;
+        const descNaoList = r.setor.horasDescontoExtrasSemNome || 0;
+        const efNaoList = Math.max(0, normNaoList - descNaoList);
+        const mediaEf = (efNaoList / r.qtdNaoListados / (r.setor.horasBaseCLT || 220)) * 100;
+        linhasColaboradores.push(
+          [
+            clean(r.setor.nome),
+            clean(r.setor.liderNome),
+            `Demais colaboradores (${r.qtdNaoListados} pessoas padrao)`,
+            fmt(normNaoList, 1),
+            "0,0",
+            "0,0",
+            fmt(descNaoList, 1),
+            "0,0",
+            "0 min",
+            r.setor.faltasExtrasSemNome > 0 ? `${r.setor.faltasExtrasSemNome} falta(s)` : "Não",
+            fmt(efNaoList, 1),
+            `${fmt(mediaEf, 1)}%`,
+          ].join(";")
+        );
+      }
+    });
+
+    const csv = [
+      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR — AGF PORTAS`,
+      `Competência;${state.competenciaAtual};Total Folha PPR (R$);${fmt(totalFolhaMes)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
+      ``,
+      `1. COMPOSIÇÃO DO PRÊMIO POR BENEFICIÁRIO (PAGAMENTO)`,
+      `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Memória Índice Principal;Índice (%);Faixa;Prêmio Base (R$);Bônus Bruto (%);Bônus Aplicado (%);Valor Bônus (R$);Status Trava;Motivo Anulação;PPR Final (R$)`,
+      ...linhasLideres,
+      `TOTAL FOLHA PPR;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
+      ``,
+      `2. DETALHAMENTO DAS FONTES DE BÔNUS E TRAVAS MÍNIMAS`,
+      `Beneficiário;Área / Setor;Fonte;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho`,
+      ...linhasFontes,
+      ``,
+      `3. AUDITORIA DE HORAS POR COLABORADOR DAS EQUIPES`,
+      `Setor;Líder;Colaborador;Normais (h);Horas Extras (+);Desc. Passo 1 (-);Ajuste Manual (-);Atestados Justif. (h);Atrasos/Saídas;Falta Injustificada;Horas Efetivas (h);Eficiência Indiv. (% / 220h)`,
+      ...linhasColaboradores,
+    ].join("\n");
+
+    downloadBlob(
+      `consolidado-pagamento-ppr-agf-${state.competenciaAtual}.csv`,
+      "\uFEFF" + csv,
+      "text/csv;charset=utf-8;"
+    );
+    showToast("Demonstrativo consolidado (.csv) exportado para pagamento.");
+  };
+
   const exportarJSON = () => {
     downloadBlob(
       `backup-ppr-agf-${state.competenciaAtual}.json`,
@@ -915,6 +1118,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         atualizarFaixaProducao,
         fecharMesAtual,
         exportarCSV,
+        exportarConsolidadoDetalhadoCSV,
         exportarRelatorioHorasCSV,
         exportarJSON,
         restaurarDadosIniciais,

@@ -41,7 +41,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              1. Formulário de Horas → 2. Qualidade (Gabriel) → 3. Líderes &amp; Geral (Juceli)
+              1. Formulário de Horas → 2. Qualidade (Gabriel) → 3. Líderes &amp; Geral → 4. Resultado Consolidado
             </p>
           </div>
         </div>

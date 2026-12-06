@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ClipboardCheck,
   ClipboardList,
+  FileSpreadsheet,
   Scale,
   SlidersHorizontal,
   Users,
@@ -17,10 +18,16 @@ import { SquircleKpiCard } from "@/components/ui/squircle-kpi-card";
 import { ApuracaoLideresView } from "@/components/ApuracaoLideresView";
 import { AvaliacaoQualidadeView } from "@/components/AvaliacaoQualidadeView";
 import { FormularioHorasView } from "@/components/FormularioHorasView";
+import { ResultadoConsolidadoView } from "@/components/ResultadoConsolidadoView";
 import { RegrasFontesView } from "@/components/RegrasFontesView";
 import { FechamentoPPRModal } from "@/components/FechamentoPPRModal";
 
-type ActiveStep = "formulario" | "qualidade" | "apuracao" | "regras";
+type ActiveStep =
+  | "formulario"
+  | "qualidade"
+  | "apuracao"
+  | "consolidado"
+  | "regras";
 
 function DashboardContent() {
   const {
@@ -83,8 +90,15 @@ function DashboardContent() {
         "bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-[0_10px_22px_-4px_rgba(16,185,129,0.55)] border-emerald-300/60",
     },
     {
+      id: "consolidado",
+      label: "4. Resultado Consolidado",
+      icon: <FileSpreadsheet className="w-4 h-4" />,
+      accent:
+        "bg-gradient-to-b from-[#00b050] via-[#009944] to-emerald-800 text-white shadow-[0_10px_22px_-4px_rgba(0,153,68,0.55)] border-emerald-300/60",
+    },
+    {
       id: "regras",
-      label: "4. Regras e Tabelas",
+      label: "5. Regras e Tabelas",
       icon: <SlidersHorizontal className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
@@ -144,11 +158,12 @@ function DashboardContent() {
             badgeNumber={4}
             title="Folha PPR Total"
             value={formatBRL(totalFolhaMes)}
-            subtitle={`Soma dos ${totalLideres} líderes — clique p/ fechar`}
-            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando bônus de até +20% e travas mínimas."
+            subtitle={`Soma dos ${totalLideres} líderes — ver consolidado`}
+            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando bônus de até +20% e travas mínimas. Clique para abrir a tabela detalhada de pagamento."
             icon={Scale}
             color="emerald"
-            onClick={() => setFechamentoOpen(true)}
+            active={activeStep === "consolidado"}
+            onClick={() => setActiveStep("consolidado")}
           />
         </section>
 
@@ -186,7 +201,7 @@ function DashboardContent() {
             className="text-xs px-4 py-2 rounded-full bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-heading font-bold flex items-center gap-1.5 hover:border-emerald-500 cursor-pointer transition-colors"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Siga 1 → 2 → 3 e finalize em Fechar Mês</span>
+            <span>Siga 1 → 2 → 3 → 4 e finalize em Fechar Mês</span>
           </button>
         </div>
 
@@ -209,6 +224,12 @@ function DashboardContent() {
             onAbrirFormularioSetor={handleAbrirFormularioSetor}
             onAbrirQualidade={() => setActiveStep("qualidade")}
             onAbrirFontes={() => setActiveStep("regras")}
+            onAbrirFechamento={() => setFechamentoOpen(true)}
+          />
+        )}
+        {activeStep === "consolidado" && (
+          <ResultadoConsolidadoView
+            onVoltarLideres={() => setActiveStep("apuracao")}
             onAbrirFechamento={() => setFechamentoOpen(true)}
           />
         )}

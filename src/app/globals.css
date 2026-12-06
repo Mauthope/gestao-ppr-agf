@@ -118,14 +118,42 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 }
 
 @media print {
-  body {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  html,
+  html.dark,
+  body,
+  body.dark {
     background: #ffffff !important;
+    background-image: none !important;
     color: #0f172a !important;
+    color-scheme: light !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .glow-card {
     box-shadow: none !important;
     backdrop-filter: none !important;
     border-color: #cbd5e1 !important;
     background: #ffffff !important;
+  }
+  .ppr-print-sheet h2,
+  .ppr-print-sheet h3,
+  .ppr-print-sheet td,
+  .ppr-print-sheet strong {
+    color: #0f172a !important;
+  }
+  .ppr-print-keep-white,
+  .ppr-print-keep-white * {
+    color: #ffffff !important;
+  }
+  thead {
+    display: table-header-group;
+  }
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 }
