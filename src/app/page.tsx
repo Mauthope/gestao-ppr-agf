@@ -113,10 +113,10 @@ function DashboardContent() {
   };
 
   return (
-    <div className="min-h-screen w-full max-w-full overflow-x-hidden flex flex-col">
+    <div className="ppr-print-root min-h-screen w-full max-w-full overflow-x-hidden print:overflow-visible flex flex-col">
       <Navbar onOpenFechamento={() => setFechamentoOpen(true)} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <main className="ppr-print-main flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* 4 SQUIRCLE KPI CARDS GUIADOS */}
         <section className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SquircleKpiCard

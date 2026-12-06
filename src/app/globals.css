@@ -120,8 +120,9 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 @media print {
   @page {
     size: A4 landscape;
-    margin: 10mm;
+    margin: 8mm 10mm;
   }
+
   html,
   html.dark,
   body,
@@ -130,30 +131,154 @@ h1, h2, h3, h4, h5, h6, .font-heading {
     background-image: none !important;
     color: #0f172a !important;
     color-scheme: light !important;
+    overflow: visible !important;
+    height: auto !important;
+    min-height: 0 !important;
+    font-size: 10px !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
+
+  /* Desativa qualquer overflow ou largura fixa que corte tabelas no PDF */
+  .ppr-print-root,
+  .ppr-print-main,
+  .ppr-print-sheet,
+  .ppr-print-sheet .overflow-x-auto,
+  .ppr-print-sheet .overflow-hidden,
+  .ppr-print-sheet .glow-card {
+    overflow: visible !important;
+    max-width: 100% !important;
+  }
+
+  .ppr-print-main {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+
   .glow-card {
     box-shadow: none !important;
     backdrop-filter: none !important;
-    border-color: #cbd5e1 !important;
+    -webkit-backdrop-filter: none !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
     background: #ffffff !important;
   }
-  .ppr-print-sheet h2,
-  .ppr-print-sheet h3,
-  .ppr-print-sheet td,
-  .ppr-print-sheet strong {
+
+  /* Reset de fundos e textos do modo escuro para impressao sempre limpa em papel branco */
+  .ppr-print-sheet section,
+  .ppr-print-sheet tbody tr,
+  .ppr-print-sheet tbody td {
+    background-color: #ffffff !important;
+    color: #0f172a !important;
+    border-color: #e2e8f0 !important;
+  }
+
+  .ppr-print-sheet tr.ppr-notes-row,
+  .ppr-print-sheet tr.ppr-notes-row td {
+    background-color: #f8fafc !important;
+    border-top: none !important;
+  }
+
+  .ppr-print-sheet tr.ppr-row-anulado,
+  .ppr-print-sheet tr.ppr-row-anulado td {
+    background-color: #fff1f2 !important;
+  }
+
+  .ppr-print-sheet tfoot,
+  .ppr-print-sheet tfoot tr,
+  .ppr-print-sheet tfoot td {
+    background-color: #f1f5f9 !important;
+    color: #0f172a !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .ppr-print-sheet .ppr-print-card {
+    background-color: #f8fafc !important;
+    border: 1px solid #cbd5e1 !important;
     color: #0f172a !important;
   }
-  .ppr-print-keep-white,
-  .ppr-print-keep-white * {
-    color: #ffffff !important;
+
+  .ppr-print-sheet .ppr-print-card-emerald {
+    background-color: #ecfdf5 !important;
+    border: 1px solid #6ee7b7 !important;
+    color: #064e3b !important;
   }
+
+  .ppr-print-sheet .ppr-print-chip {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+  }
+
+  .ppr-print-sheet .ppr-print-chip-ok {
+    background-color: #f0fdf4 !important;
+    border-color: #86efac !important;
+    color: #14532d !important;
+  }
+
+  .ppr-print-sheet .ppr-print-chip-err {
+    background-color: #fff1f2 !important;
+    border-color: #fda4af !important;
+    color: #9f1239 !important;
+  }
+
+  .ppr-print-sheet .ppr-print-green {
+    color: #007a36 !important;
+  }
+
+  .ppr-print-sheet .ppr-print-rose {
+    color: #be123c !important;
+  }
+
+  .ppr-print-sheet .ppr-print-cyan {
+    color: #0369a1 !important;
+  }
+
+  .ppr-print-sheet .ppr-print-muted {
+    color: #475569 !important;
+  }
+
+  /* Cabecalho escuro das tabelas com texto branco nitido */
+  .ppr-print-keep-white,
+  .ppr-print-keep-white tr,
+  .ppr-print-keep-white th {
+    background-color: #0f172a !important;
+    color: #ffffff !important;
+    border-color: #1e293b !important;
+  }
+
+  .ppr-print-sheet table {
+    width: 100% !important;
+    min-width: 0 !important;
+    border-collapse: collapse !important;
+    font-size: 9px !important;
+  }
+
+  .ppr-print-sheet table th {
+    padding: 5px 6px !important;
+    font-size: 8px !important;
+  }
+
+  .ppr-print-sheet table td {
+    padding: 4px 6px !important;
+  }
+
   thead {
     display: table-header-group;
   }
+
+  tfoot {
+    display: table-row-group;
+  }
+
   tr {
     break-inside: avoid;
     page-break-inside: avoid;
+  }
+
+  .ppr-print-break-before {
+    break-before: page;
+    page-break-before: always;
   }
 }

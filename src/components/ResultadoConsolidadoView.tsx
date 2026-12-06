@@ -525,51 +525,51 @@ export function ResultadoConsolidadoView({
         </div>
 
         {/* FAIXA DE TOTALIZADORES EXECUTIVOS */}
-        <div className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs tabular">
-          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
-            <span className="block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
+        <div className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular">
+          <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
+            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
               Folha Líderes ({beneficiarios.length})
             </span>
             <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
               {formatBRL(totalFolhaMes)}
             </strong>
-            <span className="block text-[11px] text-slate-500">
+            <span className="ppr-print-muted block text-[11px] text-slate-500">
               Base {formatBRL(totaisPagamento.somaBase)} + Bônus {formatBRL(totaisPagamento.somaBonus)}
             </span>
           </div>
 
-          <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/70 dark:bg-cyan-950/30 p-3.5">
-            <span className="block text-[10px] font-heading font-bold uppercase text-cyan-900 dark:text-cyan-300">
+          <div className="ppr-print-card rounded-2xl border border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/70 dark:bg-cyan-950/30 p-3.5">
+            <span className="ppr-print-cyan block text-[10px] font-heading font-bold uppercase text-cyan-900 dark:text-cyan-300">
               Folha Colaboradores ({resumoOperacionalGlobal.totalPessoas} pessoas)
             </span>
-            <strong className="font-heading font-black text-lg text-cyan-800 dark:text-cyan-300">
+            <strong className="ppr-print-cyan font-heading font-black text-lg text-cyan-800 dark:text-cyan-300">
               {formatBRL(totalFolhaColaboradores)}
             </strong>
-            <span className="block text-[11px] text-slate-600 dark:text-slate-400">
+            <span className="ppr-print-muted block text-[11px] text-slate-600 dark:text-slate-400">
               {resumoOperacionalGlobal.totalPagos} com prêmio · {resumoOperacionalGlobal.totalAnulados} anulado(s)
             </span>
           </div>
 
-          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-3.5">
-            <span className="block text-[10px] font-heading font-bold uppercase text-emerald-900 dark:text-emerald-200">
+          <div className="ppr-print-card-emerald rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-3.5">
+            <span className="ppr-print-green block text-[10px] font-heading font-bold uppercase text-emerald-900 dark:text-emerald-200">
               Folha PPR Total Geral
             </span>
-            <strong className="font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
+            <strong className="ppr-print-green font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
               {formatBRL(totalFolhaGeral)}
             </strong>
-            <span className="block text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="ppr-print-muted block text-[11px] text-slate-600 dark:text-slate-300">
               Líderes + Equipes Operacionais
             </span>
           </div>
 
           <div
-            className={`rounded-2xl border p-3.5 ${
+            className={`ppr-print-card rounded-2xl border p-3.5 ${
               totaisPagamento.anulados > 0 || resumoOperacionalGlobal.totalAnulados > 0
                 ? "border-rose-300 bg-rose-50/80 dark:border-rose-800 dark:bg-rose-950/30"
                 : "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/50"
             }`}
           >
-            <span className="block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
+            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
               Regra Operacional Ativa
             </span>
             <strong className="font-heading font-black text-sm text-slate-900 dark:text-white block mt-0.5">
@@ -577,7 +577,7 @@ export function ResultadoConsolidadoView({
                 ? "Eficiência do Setor"
                 : "Eficiência Individual (/ 220h)"}
             </strong>
-            <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+            <span className="ppr-print-muted block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
               80% = R$ 450 · {aplicarBonusColab ? `Bônus +${state.tetoBonusFontesPct}%` : "Sem bônus"} ·{" "}
               {zerarPorFaltaIndiv ? "Falta zera" : "Falta não zera"}
             </span>
@@ -625,7 +625,7 @@ export function ResultadoConsolidadoView({
                     <tr
                       className={
                         b.anulouPorMinimo
-                          ? "bg-rose-50/70 dark:bg-rose-950/25"
+                          ? "ppr-row-anulado bg-rose-50/70 dark:bg-rose-950/25"
                           : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50"
                       }
                     >
@@ -744,27 +744,27 @@ export function ResultadoConsolidadoView({
 
                     {/* DETALHAMENTO INLINE DAS NOTAS QUE COMPOEM OS +20% (LIDERES) */}
                     {mostrarNotas20 && !aberto && (
-                      <tr className="bg-slate-50/75 dark:bg-slate-950/40">
-                        <td colSpan={10} className="px-4 py-2.5">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="text-[10px] font-heading font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
-                              Composição dos +{state.tetoBonusFontesPct}% em R$:
+                      <tr className="ppr-notes-row bg-slate-50/75 dark:bg-slate-950/40">
+                        <td colSpan={10} className="px-4 py-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="ppr-print-muted text-[10px] font-heading font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
+                              Notas +{state.tetoBonusFontesPct}%:
                             </span>
                             {b.notasBonus.map((nb) => (
                               <div
                                 key={nb.fonteId}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] tabular ${
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${
                                   nb.status === "anulou"
-                                    ? "bg-rose-50 border-rose-300 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
+                                    ? "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
                                     : nb.valorEfetivoReais > 0
-                                      ? "bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
-                                      : "bg-white/70 border-slate-200 text-slate-500 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-400"
+                                      ? "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
+                                      : "ppr-print-chip bg-white/70 border-slate-200 text-slate-500 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-400"
                                 }`}
                               >
                                 <span className="font-semibold">
-                                  {nb.fonteNome}:
+                                  {nomeCurtoFonte(nb.fonteNome)}
                                 </span>
-                                <span className="text-[10px] opacity-80">
+                                <span className="ppr-print-muted text-[10px] opacity-80">
                                   {nb.valorApurado}
                                   {nb.unidade}
                                 </span>
@@ -776,10 +776,10 @@ export function ResultadoConsolidadoView({
                                 <strong
                                   className={
                                     nb.status === "anulou"
-                                      ? "text-rose-700 dark:text-rose-300"
+                                      ? "ppr-print-rose text-rose-700 dark:text-rose-300"
                                       : nb.valorEfetivoReais > 0
-                                        ? "text-[#007a36] dark:text-emerald-300"
-                                        : "text-slate-400"
+                                        ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
+                                        : "ppr-print-muted text-slate-400"
                                   }
                                 >
                                   {nb.status === "anulou"
@@ -790,7 +790,7 @@ export function ResultadoConsolidadoView({
                             ))}
                             {b.tetoAtingido && (
                               <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                                (rateado ao teto de +{state.tetoBonusFontesPct}%)
+                                (rateado ao teto +{state.tetoBonusFontesPct}%)
                               </span>
                             )}
                           </div>
@@ -999,7 +999,7 @@ export function ResultadoConsolidadoView({
       </section>
 
       {/* SECAO 2: PAGAMENTO E AUDITORIA INDIVIDUAL POR COLABORADOR DAS EQUIPES */}
-      <section className="glow-card overflow-hidden">
+      <section className="ppr-print-break-before glow-card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -1008,7 +1008,7 @@ export function ResultadoConsolidadoView({
                 <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
                   2. Pagamento &amp; Auditoria por Colaborador das Equipes (Tabela Operacional AGF)
                 </h3>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                <p className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                   Faixa operacional (72% = R$ 50 até 93%+ = R$ 1.100 · Meta 80% = R$ 450) aplicada sobre a{" "}
                   <strong>
                     {baseEficienciaModo === "setor"
@@ -1035,6 +1035,14 @@ export function ResultadoConsolidadoView({
                 className="h-9 pl-8 pr-3 rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white w-48 focus:outline-none focus:border-cyan-500"
               />
             </div>
+          </div>
+
+          <div className="hidden print:block text-[10px] font-semibold text-slate-600">
+            Recorte impresso:{" "}
+            {filtroSetorColab === "todos"
+              ? "Todos os Setores"
+              : state.setores.find((s) => s.id === filtroSetorColab)?.nome ?? "Todos os Setores"}
+            {buscaColab.trim() ? ` · Busca: "${buscaColab.trim()}"` : ""}
           </div>
 
           <div className="print:hidden flex items-center gap-1.5 flex-wrap">
@@ -1067,48 +1075,27 @@ export function ResultadoConsolidadoView({
         </div>
 
         <div className="w-full overflow-x-auto custom-scrollbar">
-          <table
-            className={`w-full text-xs text-left border-collapse ${
-              mostrarNotas20 ? "min-w-[1440px]" : "min-w-[1080px]"
-            }`}
-          >
+          <table className="w-full min-w-[860px] text-xs text-left border-collapse">
             <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
                 <th className="py-3 px-4">Colaborador · Setor</th>
-                <th className="py-3 px-2 text-right">Normais</th>
-                <th className="py-3 px-2 text-right">Extras (+)</th>
-                <th className="py-3 px-2 text-right">Desc. (-)</th>
-                <th className="py-3 px-2 text-center">Falta / Atr.</th>
-                <th className="py-3 px-2 text-right">Efetivas</th>
-                <th className="py-3 px-2 text-right">Efic.</th>
-                <th className="py-3 px-2 text-center">Faixa</th>
+                <th className="py-3 px-2.5 text-right">Horas (Norm / Ext / Desc)</th>
+                <th className="py-3 px-2.5 text-center">Falta / Atr.</th>
+                <th className="py-3 px-2.5 text-right">Efetivas</th>
+                <th className="py-3 px-2.5 text-right">Efic.</th>
+                <th className="py-3 px-2.5 text-center">Faixa</th>
                 <th className="py-3 px-2.5 text-right">Base (R$)</th>
-                {mostrarNotas20 &&
-                  state.fontes.map((fonte) => (
-                    <th
-                      key={fonte.id}
-                      className="py-3 px-2 text-right bg-slate-800/90 border-l border-slate-700/80 whitespace-nowrap"
-                      title={`${fonte.nome} (até +${fonte.bonusPct}%)`}
-                    >
-                      <div>{nomeCurtoFonte(fonte.nome)}</div>
-                      <div className="text-[9px] font-normal text-emerald-300">
-                        +{fonte.bonusPct}%
-                      </div>
-                    </th>
-                  ))}
-                <th className="py-3 px-2.5 text-right border-l border-slate-700/80">
-                  Bônus Total
-                </th>
-                <th className="py-3 px-2 text-center">Situação</th>
+                <th className="py-3 px-2.5 text-right">Bônus (+{state.tetoBonusFontesPct}%)</th>
+                <th className="py-3 px-2.5 text-center">Situação</th>
                 <th className="py-3 px-4 text-right">Valor a Pagar</th>
                 <th className="print:hidden py-3 px-2.5 text-right">Memorial</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {linhasColaboradores.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={13 + (mostrarNotas20 ? state.fontes.length : 0)}
+                    colSpan={11}
                     className="py-8 text-center text-slate-500 dark:text-slate-400"
                   >
                     Nenhum colaborador encontrado para este filtro.
@@ -1121,15 +1108,13 @@ export function ResultadoConsolidadoView({
                   );
                   const abaixoFaixa = !l.anulou && l.premioBase <= 0;
                   const abertoColab = Boolean(expandidosColab[l.key]);
-                  const colSpanTotal =
-                    13 + (mostrarNotas20 ? state.fontes.length : 0);
 
                   return (
                     <React.Fragment key={l.key}>
                       <tr
                         className={
                           l.anulou
-                            ? "bg-rose-50/60 dark:bg-rose-950/20"
+                            ? "ppr-row-anulado bg-rose-50/60 dark:bg-rose-950/20"
                             : l.isGrupoPadrao
                               ? "bg-slate-50/90 dark:bg-slate-950/50 text-slate-700 dark:text-slate-300"
                               : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50"
@@ -1143,78 +1128,86 @@ export function ResultadoConsolidadoView({
                           >
                             {l.colaboradorNome}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                             {l.setorNome} ({l.liderNome})
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-right tabular">
-                          {formatHorasDecimais(l.horasNormais)}
-                        </td>
-
-                        <td className="py-2.5 px-2 text-right tabular font-bold text-cyan-700 dark:text-cyan-300">
-                          {l.horasExtras > 0
-                            ? `+${formatHorasDecimais(l.horasExtras)}`
-                            : "-"}
-                        </td>
-
-                        <td className="py-2.5 px-2 text-right tabular">
-                          {totalDesc > 0 ? (
-                            <div>
-                              <span className="font-semibold text-rose-600 dark:text-rose-400">
+                        <td className="py-2.5 px-2.5 text-right tabular">
+                          <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
+                            <span className="text-slate-700 dark:text-slate-200 font-medium">
+                              {formatHorasDecimais(l.horasNormais)}
+                            </span>
+                            {l.horasExtras > 0 && (
+                              <span className="ppr-print-cyan font-bold text-cyan-700 dark:text-cyan-300">
+                                +{formatHorasDecimais(l.horasExtras)}
+                              </span>
+                            )}
+                            {totalDesc > 0 && (
+                              <span
+                                className="ppr-print-rose font-semibold text-rose-600 dark:text-rose-400"
+                                title={
+                                  l.horasDescForm > 0 && l.horasDescManual > 0
+                                    ? `Passo 1: -${formatHorasDecimais(l.horasDescForm)} · Ajuste manual: -${formatHorasDecimais(l.horasDescManual)}`
+                                    : l.horasDescManual > 0
+                                      ? "Ajuste manual"
+                                      : "Passo 1"
+                                }
+                              >
                                 -{formatHorasDecimais(totalDesc)}
                               </span>
-                              <span className="block text-[10px] text-slate-500">
-                                {l.horasDescForm > 0 && l.horasDescManual > 0
-                                  ? `P1: ${formatHorasDecimais(l.horasDescForm)} · Man: ${formatHorasDecimais(l.horasDescManual)}`
-                                  : l.horasDescManual > 0
-                                    ? "Manual"
-                                    : "Passo 1"}
-                              </span>
+                            )}
+                          </div>
+                          {(totalDesc > 0 || l.horasAtestado > 0) && (
+                            <div className="ppr-print-muted text-[10px] text-slate-500 flex flex-wrap justify-end gap-1.5">
+                              {l.horasDescForm > 0 && (
+                                <span>P1: -{formatHorasDecimais(l.horasDescForm)}</span>
+                              )}
+                              {l.horasDescManual > 0 && (
+                                <span>Man: -{formatHorasDecimais(l.horasDescManual)}</span>
+                              )}
+                              {l.horasAtestado > 0 && (
+                                <span className="text-indigo-700 dark:text-indigo-300">
+                                  Atest: {formatHorasDecimais(l.horasAtestado)}
+                                </span>
+                              )}
                             </div>
-                          ) : (
-                            <span className="text-slate-400">-</span>
-                          )}
-                          {l.horasAtestado > 0 && (
-                            <span className="block text-[10px] text-indigo-700 dark:text-indigo-300">
-                              Atest: {formatHorasDecimais(l.horasAtestado)}
-                            </span>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2.5 px-2.5 text-center">
                           <div className="flex flex-col items-center gap-0.5">
                             {l.teveFalta ? (
-                              <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
+                              <span className="ppr-print-chip-err px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold">
                                 Falta: {l.faltaLabel}
                               </span>
                             ) : (
-                              <span className="text-slate-400">Não</span>
+                              <span className="ppr-print-muted text-slate-400">Não</span>
                             )}
                             {l.minutosAtraso > 0 && (
                               <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300 tabular">
-                                {l.minutosAtraso}m
+                                {l.minutosAtraso}m atraso
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-right tabular font-heading font-black text-slate-900 dark:text-white">
+                        <td className="py-2.5 px-2.5 text-right tabular font-heading font-black text-slate-900 dark:text-white whitespace-nowrap">
                           {formatHorasDecimais(l.horasEfetivas)}
                         </td>
 
-                        <td className="py-2.5 px-2 text-right tabular font-bold text-slate-700 dark:text-slate-200">
+                        <td className="py-2.5 px-2.5 text-right tabular font-bold text-slate-700 dark:text-slate-200 whitespace-nowrap">
                           {l.eficienciaIndivPct.toFixed(1).replace(".", ",")}%
                           {baseEficienciaModo === "setor" && (
-                            <span className="block text-[10px] font-normal text-slate-500">
+                            <span className="ppr-print-muted block text-[10px] font-normal text-slate-500">
                               setor {l.eficienciaUsadaPct.toFixed(1).replace(".", ",")}%
                             </span>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2.5 px-2.5 text-center">
                           <span
-                            className={`px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
+                            className={`ppr-print-chip px-2 py-0.5 rounded-md font-mono font-bold text-[11px] ${
                               abaixoFaixa
                                 ? "bg-slate-200/80 dark:bg-slate-800 text-slate-500"
                                 : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200"
@@ -1233,106 +1226,49 @@ export function ResultadoConsolidadoView({
                         >
                           {formatBRL(l.premioBase)}
                           {l.isGrupoPadrao && (
-                            <span className="block text-[10px] font-normal text-slate-500">
+                            <span className="ppr-print-muted block text-[10px] font-normal text-slate-500">
                               por pessoa
                             </span>
                           )}
                         </td>
 
-                        {mostrarNotas20 &&
-                          state.fontes.map((fonte) => {
-                            const nb = l.notasBonus.find(
-                              (n) => n.fonteId === fonte.id
-                            );
-                            if (!nb) {
-                              return (
-                                <td
-                                  key={fonte.id}
-                                  className="py-2.5 px-2 text-right tabular text-slate-400 border-l border-slate-100 dark:border-slate-800"
-                                >
-                                  -
-                                </td>
-                              );
-                            }
-                            const valNota = nb.valorEfetivoReais;
-                            return (
-                              <td
-                                key={fonte.id}
-                                className={`py-2.5 px-2 text-right tabular whitespace-nowrap border-l border-slate-100 dark:border-slate-800 ${
-                                  nb.status === "anulou"
-                                    ? "bg-rose-50/70 dark:bg-rose-950/30"
-                                    : "bg-emerald-50/20 dark:bg-emerald-950/10"
-                                }`}
-                              >
-                                {nb.status === "anulou" ? (
-                                  <span className="text-[10px] font-heading font-extrabold text-rose-600 dark:text-rose-400">
-                                    ZERA
-                                  </span>
-                                ) : l.anulou || abaixoFaixa ? (
-                                  <span className="text-slate-400 text-[11px]">
-                                    R$ 0,00
-                                  </span>
-                                ) : valNota > 0 ? (
-                                  <div>
-                                    <span className="font-bold text-emerald-700 dark:text-emerald-300 text-[11px]">
-                                      +{formatBRL(valNota)}
-                                    </span>
-                                    <span className="block text-[9px] text-slate-500">
-                                      +{nb.bonusEfetivoPct.toFixed(nb.bonusEfetivoPct % 1 === 0 ? 0 : 1).replace(".", ",")}%
-                                      {l.isGrupoPadrao ? ` (${formatBRL(valNota * l.qtdElegiveisGrupo)})` : ""}
-                                    </span>
-                                  </div>
-                                ) : (
-                                  <div>
-                                    <span className="text-slate-400 text-[11px]">
-                                      R$ 0,00
-                                    </span>
-                                    <span className="block text-[9px] text-slate-400">
-                                      0%
-                                    </span>
-                                  </div>
-                                )}
-                              </td>
-                            );
-                          })}
-
-                        <td className="py-2.5 px-2.5 text-right tabular whitespace-nowrap border-l border-slate-200/80 dark:border-slate-800">
+                        <td className="py-2.5 px-2.5 text-right tabular whitespace-nowrap">
                           {l.anulou || abaixoFaixa ? (
-                            <span className="text-slate-400">-</span>
+                            <span className="ppr-print-muted text-slate-400">-</span>
                           ) : l.bonusPct > 0 ? (
                             <div>
-                              <span className="font-bold text-emerald-700 dark:text-emerald-400">
+                              <span className="ppr-print-green font-bold text-emerald-700 dark:text-emerald-400">
                                 +{formatBRL(l.valorBonus)}
                                 {l.isGrupoPadrao ? "/p" : ""}
                               </span>
-                              <span className="block text-[10px] text-slate-500">
+                              <span className="ppr-print-muted block text-[10px] text-slate-500">
                                 +{l.bonusPct.toFixed(1).replace(".", ",")}%
                               </span>
                             </div>
                           ) : (
-                            <span className="text-slate-500">R$ 0,00</span>
+                            <span className="ppr-print-muted text-slate-500">R$ 0,00</span>
                           )}
                         </td>
 
-                        <td className="py-2.5 px-2 text-center">
+                        <td className="py-2.5 px-2.5 text-center">
                           {l.anulou ? (
                             <div className="flex flex-col items-center">
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-heading font-bold">
+                              <span className="ppr-print-chip-err inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-heading font-bold">
                                 <AlertTriangle className="w-3 h-3" />
                                 Anulado
                               </span>
                               {l.motivoAnulacao && (
-                                <span className="text-[10px] text-rose-700 dark:text-rose-300 mt-0.5 max-w-[140px] leading-tight">
+                                <span className="ppr-print-rose text-[10px] text-rose-700 dark:text-rose-300 mt-0.5 max-w-[140px] leading-tight">
                                   {l.motivoAnulacao}
                                 </span>
                               )}
                             </div>
                           ) : abaixoFaixa ? (
-                            <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-heading font-bold">
+                            <span className="ppr-print-chip px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 text-[10px] font-heading font-bold">
                               Abaixo 72%
                             </span>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-heading font-bold">
+                            <span className="ppr-print-chip-ok inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-heading font-bold">
                               <CheckCircle2 className="w-3 h-3" />
                               Aprovado
                             </span>
@@ -1342,15 +1278,15 @@ export function ResultadoConsolidadoView({
                         <td
                           className={`py-2.5 px-4 text-right tabular font-heading font-black text-sm whitespace-nowrap ${
                             l.anulou
-                              ? "text-rose-600 dark:text-rose-400"
+                              ? "ppr-print-rose text-rose-600 dark:text-rose-400"
                               : l.premioFinal > 0
-                                ? "text-[#007a36] dark:text-emerald-300"
-                                : "text-slate-400 dark:text-slate-500"
+                                ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
+                                : "ppr-print-muted text-slate-400 dark:text-slate-500"
                           }`}
                         >
                           {formatBRL(l.premioFinal)}
                           {l.isGrupoPadrao && l.premioUnitario > 0 && (
-                            <span className="block text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
+                            <span className="ppr-print-muted block text-[10px] font-sans font-semibold text-slate-500 dark:text-slate-400">
                               {l.qtdElegiveisGrupo} eleg. × {formatBRL(l.premioUnitario)}
                             </span>
                           )}
@@ -1365,7 +1301,7 @@ export function ResultadoConsolidadoView({
                                 [l.key]: !prev[l.key],
                               }))
                             }
-                            className="h-7 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-heading font-bold text-slate-800 dark:text-slate-200 hover:border-cyan-500 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="h-7 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-heading font-bold text-slate-800 dark:text-slate-200 hover:border-cyan-500 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                           >
                             <span>{abertoColab ? "Ocultar" : "Ver"}</span>
                             {abertoColab ? (
@@ -1377,10 +1313,70 @@ export function ResultadoConsolidadoView({
                         </td>
                       </tr>
 
+                      {/* FAIXA INLINE DE CADA NOTA DOS +20% EM R$ (ZERO SCROLL HORIZONTAL E 100% NITIDA NO PDF) */}
+                      {mostrarNotas20 && !abertoColab && (
+                        <tr className="ppr-notes-row bg-slate-50/75 dark:bg-slate-950/40">
+                          <td colSpan={11} className="px-4 py-1.5">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="ppr-print-muted text-[10px] font-heading font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
+                                Notas +{state.tetoBonusFontesPct}%{l.isGrupoPadrao ? " (/pess.)" : ""}:
+                              </span>
+                              {l.notasBonus.map((nb) => {
+                                const valUnit = nb.valorEfetivoReais;
+                                const isAnulouFonte = nb.status === "anulou";
+                                const isGanhou =
+                                  !l.anulou && !abaixoFaixa && valUnit > 0;
+                                return (
+                                  <div
+                                    key={nb.fonteId}
+                                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${
+                                      isAnulouFonte
+                                        ? "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
+                                        : isGanhou
+                                          ? "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
+                                          : "ppr-print-chip bg-white/70 border-slate-200 text-slate-500 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-400"
+                                    }`}
+                                  >
+                                    <span className="font-semibold">
+                                      {nomeCurtoFonte(nb.fonteNome)}
+                                    </span>
+                                    <span className="ppr-print-muted text-[10px] opacity-80">
+                                      ({isAnulouFonte
+                                        ? "ZERA"
+                                        : isGanhou
+                                          ? `+${nb.bonusEfetivoPct.toFixed(nb.bonusEfetivoPct % 1 === 0 ? 0 : 1).replace(".", ",")}%`
+                                          : "0%"})
+                                    </span>
+                                    <strong
+                                      className={
+                                        isAnulouFonte
+                                          ? "ppr-print-rose text-rose-700 dark:text-rose-300"
+                                          : isGanhou
+                                            ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
+                                            : "ppr-print-muted text-slate-400"
+                                      }
+                                    >
+                                      {isGanhou
+                                        ? `+${formatBRL(valUnit)}`
+                                        : "R$ 0,00"}
+                                    </strong>
+                                    {l.isGrupoPadrao && isGanhou && (
+                                      <span className="ppr-print-muted text-[10px] text-slate-500">
+                                        · grp {formatBRL(valUnit * l.qtdElegiveisGrupo)}
+                                      </span>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+
                       {/* MEMORIAL DE CALCULO EXPANDIDO DO COLABORADOR */}
                       {abertoColab && (
                         <tr className="bg-slate-50/90 dark:bg-slate-950/60">
-                          <td colSpan={colSpanTotal} className="p-4 sm:p-5">
+                          <td colSpan={11} className="p-4 sm:p-5">
                             <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                                 <div className="flex items-center gap-2 font-heading font-extrabold text-xs text-slate-900 dark:text-white">
@@ -1389,7 +1385,7 @@ export function ResultadoConsolidadoView({
                                     Memorial Individual — {l.colaboradorNome} ({l.setorNome} · Líder {l.liderNome})
                                   </span>
                                 </div>
-                                <span className="font-heading font-black text-sm tabular text-[#007a36] dark:text-emerald-300">
+                                <span className="ppr-print-green font-heading font-black text-sm tabular text-[#007a36] dark:text-emerald-300">
                                   A Pagar: {formatBRL(l.premioFinal)}
                                 </span>
                               </div>
@@ -1483,7 +1479,7 @@ export function ResultadoConsolidadoView({
                                                 l.anulou
                                                   ? "line-through text-slate-400"
                                                   : nb.valorEfetivoReais > 0
-                                                    ? "text-[#007a36] dark:text-emerald-300"
+                                                    ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
                                                     : "text-slate-400"
                                               }`}
                                             >
@@ -1505,7 +1501,7 @@ export function ResultadoConsolidadoView({
                                             ? "0,0%"
                                             : `+${l.bonusPct.toFixed(1).replace(".", ",")}%`}
                                         </td>
-                                        <td className="py-2 px-3 text-right tabular font-black text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
+                                        <td className="ppr-print-green py-2 px-3 text-right tabular font-black text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
                                           {l.anulou || abaixoFaixa
                                             ? "R$ 0,00"
                                             : `+${formatBRL(l.valorBonus)}`}
@@ -1568,76 +1564,93 @@ export function ResultadoConsolidadoView({
             <tfoot className="bg-slate-100 dark:bg-slate-950 border-t-2 border-slate-300 dark:border-slate-700 font-heading font-bold">
               <tr>
                 <td className="py-3 px-4 text-right text-[11px] uppercase text-slate-700 dark:text-slate-200">
-                  Total ({totaisColaboradores.pessoas} pessoas):
+                  Total do Recorte ({totaisColaboradores.pessoas} pessoas):
                 </td>
-                <td className="py-3 px-2 text-right tabular">
-                  {formatHorasDecimais(totaisColaboradores.normais)}
-                </td>
-                <td className="py-3 px-2 text-right tabular text-cyan-700 dark:text-cyan-300">
-                  +{formatHorasDecimais(totaisColaboradores.extras)}
-                </td>
-                <td className="py-3 px-2 text-right tabular text-rose-600 dark:text-rose-400">
-                  -{formatHorasDecimais(totaisColaboradores.descForm + totaisColaboradores.descManual)}
+                <td className="py-3 px-2.5 text-right tabular text-[11px]">
+                  <span>{formatHorasDecimais(totaisColaboradores.normais)}</span>
+                  <span className="ppr-print-cyan ml-1.5 text-cyan-700 dark:text-cyan-300">
+                    +{formatHorasDecimais(totaisColaboradores.extras)}
+                  </span>
+                  {totaisColaboradores.descForm + totaisColaboradores.descManual > 0 && (
+                    <span className="ppr-print-rose ml-1.5 text-rose-600 dark:text-rose-400">
+                      -{formatHorasDecimais(totaisColaboradores.descForm + totaisColaboradores.descManual)}
+                    </span>
+                  )}
                 </td>
                 <td />
-                <td className="py-3 px-2 text-right tabular font-black text-slate-900 dark:text-white">
+                <td className="py-3 px-2.5 text-right tabular font-black text-slate-900 dark:text-white">
                   {formatHorasDecimais(totaisColaboradores.efetivas)}
                 </td>
-                <td colSpan={2} className="py-3 px-2 text-right text-[10px] uppercase text-slate-500">
+                <td colSpan={2} className="py-3 px-2.5 text-right text-[10px] uppercase text-slate-500">
                   Totais R$:
                 </td>
                 <td className="py-3 px-2.5 text-right tabular font-black text-slate-900 dark:text-white whitespace-nowrap">
                   {formatBRL(totaisColaboradores.baseTotal)}
                 </td>
-                {mostrarNotas20 &&
-                  state.fontes.map((fonte) => (
-                    <td
-                      key={fonte.id}
-                      className="py-3 px-2 text-right tabular font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap border-l border-slate-200 dark:border-slate-800"
-                    >
-                      +{formatBRL(totaisColaboradores.notasTotais[fonte.id] ?? 0)}
-                    </td>
-                  ))}
-                <td className="py-3 px-2.5 text-right tabular font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap border-l border-slate-200 dark:border-slate-800">
+                <td className="ppr-print-green py-3 px-2.5 text-right tabular font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
                   +{formatBRL(totaisColaboradores.bonusTotal)}
                 </td>
                 <td />
-                <td className="py-3 px-4 text-right tabular font-black text-base text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
+                <td className="ppr-print-green py-3 px-4 text-right tabular font-black text-base text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
                   {formatBRL(totaisColaboradores.premioFinal)}
                 </td>
                 <td className="print:hidden" />
               </tr>
+              {mostrarNotas20 && (
+                <tr className="ppr-notes-row bg-slate-50 dark:bg-slate-900/70 border-t border-slate-200 dark:border-slate-800">
+                  <td colSpan={11} className="px-4 py-2.5">
+                    <div className="flex flex-wrap items-center gap-2 text-[11px] tabular">
+                      <span className="ppr-print-muted text-[10px] font-heading font-extrabold uppercase text-slate-600 dark:text-slate-300">
+                        Total Pago por Nota (Equipes):
+                      </span>
+                      {state.fontes.map((fonte) => (
+                        <span
+                          key={fonte.id}
+                          className="ppr-print-chip-ok inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-900"
+                        >
+                          <span className="font-semibold text-slate-700 dark:text-slate-200">
+                            {nomeCurtoFonte(fonte.nome)} (+{fonte.bonusPct}%):
+                          </span>
+                          <strong className="ppr-print-green text-[#007a36] dark:text-emerald-300">
+                            +{formatBRL(totaisColaboradores.notasTotais[fonte.id] ?? 0)}
+                          </strong>
+                        </span>
+                      ))}
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tfoot>
           </table>
         </div>
 
         {/* BARRA DE FECHAMENTO GERAL (LIDERES + COLABORADORES) */}
-        <div className="px-5 py-4 bg-emerald-50/70 dark:bg-emerald-950/30 border-t border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center justify-between gap-4 text-xs">
+        <div className="ppr-print-card-emerald px-5 py-4 bg-emerald-50/70 dark:bg-emerald-950/30 border-t border-emerald-200 dark:border-emerald-800/70 flex flex-wrap items-center justify-between gap-4 text-xs">
           <div className="flex flex-wrap items-center gap-4 tabular">
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
+              <span className="ppr-print-muted text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
                 Subtotal Líderes ({beneficiarios.length})
               </span>
               <strong className="font-heading font-black text-sm text-slate-900 dark:text-white">
                 {formatBRL(totalFolhaMes)}
               </strong>
             </div>
-            <span className="text-slate-400 font-bold">+</span>
+            <span className="ppr-print-muted text-slate-400 font-bold">+</span>
             <div>
-              <span className="text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
+              <span className="ppr-print-muted text-slate-500 dark:text-slate-400 block text-[10px] uppercase font-heading font-bold">
                 Subtotal Colaboradores ({resumoOperacionalGlobal.totalPessoas} pessoas)
               </span>
-              <strong className="font-heading font-black text-sm text-cyan-800 dark:text-cyan-300">
+              <strong className="ppr-print-cyan font-heading font-black text-sm text-cyan-800 dark:text-cyan-300">
                 {formatBRL(totalFolhaColaboradores)}
               </strong>
             </div>
           </div>
 
           <div className="text-right tabular">
-            <span className="block text-[10px] uppercase font-heading font-extrabold text-emerald-900 dark:text-emerald-200">
+            <span className="ppr-print-green block text-[10px] uppercase font-heading font-extrabold text-emerald-900 dark:text-emerald-200">
               Total Geral da Folha PPR ({state.competenciaAtual})
             </span>
-            <strong className="font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
+            <strong className="ppr-print-green font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
               {formatBRL(totalFolhaGeral)}
             </strong>
           </div>

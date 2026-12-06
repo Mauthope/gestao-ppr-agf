@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import {
   ArrowRight,
   CalendarOff,
@@ -444,30 +445,40 @@ export function FormularioHorasView({
     "Todas";
 
   return (
-    <div className="space-y-6">
+    <div className="ppr-print-sheet space-y-6">
       {/* CABEÇALHO EXCLUSIVO DE IMPRESSÃO / PDF PARA LÍDERES */}
-      <div className="hidden print:block border-b-2 border-slate-900 pb-4 mb-4">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-slate-600">
-              AGF — Prestação de Contas PPR
-            </p>
-            <h2 className="text-xl font-black text-slate-900">
-              Relatório de Horas Extras, Faltas e Ocorrências
-            </h2>
-            <p className="text-xs text-slate-700 mt-1">
-              Competência: <strong>{state.competenciaAtual}</strong> • Setor:{" "}
-              <strong>{setorFiltroObj?.nome ?? "Todos os Setores"}</strong>
-              {setorFiltroObj && (
-                <>
-                  {" "}
-                  • Líder: <strong>{setorFiltroObj.liderNome}</strong>
-                </>
-              )}{" "}
-              • Filtro: <strong>{situacaoFiltroLabel}</strong>
-            </p>
+      <div className="hidden print:block border-b-2 border-[#009944] pb-3 mb-4">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Image
+              src="/agf-logo.png"
+              alt="AGF Portas e Rodapés"
+              width={213}
+              height={122}
+              unoptimized
+              className="h-9 w-auto object-contain block"
+            />
+            <div>
+              <p className="ppr-print-green text-[10px] font-bold uppercase tracking-wider text-[#007a36]">
+                AGF Portas e Rodapés — Prestação de Contas PPR
+              </p>
+              <h2 className="text-lg font-black text-slate-900">
+                Relatório de Horas Extras, Faltas e Ocorrências
+              </h2>
+              <p className="ppr-print-muted text-xs text-slate-700 mt-0.5">
+                Competência: <strong>{state.competenciaAtual}</strong> • Setor:{" "}
+                <strong>{setorFiltroObj?.nome ?? "Todos os Setores"}</strong>
+                {setorFiltroObj && (
+                  <>
+                    {" "}
+                    • Líder: <strong>{setorFiltroObj.liderNome}</strong>
+                  </>
+                )}{" "}
+                • Filtro: <strong>{situacaoFiltroLabel}</strong>
+              </p>
+            </div>
           </div>
-          <div className="text-right text-xs text-slate-600">
+          <div className="ppr-print-muted text-right text-xs text-slate-600">
             <div>Emitido em {new Date().toLocaleDateString("pt-BR")}</div>
             <div>{totais.registros} registro(s) no recorte</div>
           </div>
@@ -1072,41 +1083,41 @@ export function FormularioHorasView({
           </div>
 
           {/* TOTALIZADORES TRANSPARENTES DO RECORTE ATUAL */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs tabular">
-            <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/70 dark:bg-cyan-950/30 px-3.5 py-2.5 flex items-center justify-between">
+          <div className="grid grid-cols-2 sm:grid-cols-4 print:grid-cols-4 gap-2.5 text-xs tabular">
+            <div className="ppr-print-card rounded-2xl border border-cyan-200 dark:border-cyan-800/70 bg-cyan-50/70 dark:bg-cyan-950/30 px-3.5 py-2.5 flex items-center justify-between">
               <div>
-                <div className="text-[10px] font-heading font-bold uppercase text-cyan-800 dark:text-cyan-300">
+                <div className="ppr-print-cyan text-[10px] font-heading font-bold uppercase text-cyan-800 dark:text-cyan-300">
                   Horas Extras (+)
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                   {totais.qtdExtras} lançamento(s)
                 </div>
               </div>
-              <strong className="font-heading font-black text-base text-cyan-700 dark:text-cyan-300">
+              <strong className="ppr-print-cyan font-heading font-black text-base text-cyan-700 dark:text-cyan-300">
                 +{formatHorasDecimais(totais.horasExtras)}
               </strong>
             </div>
 
-            <div className="rounded-2xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2.5 flex items-center justify-between">
+            <div className="ppr-print-card rounded-2xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/70 dark:bg-rose-950/30 px-3.5 py-2.5 flex items-center justify-between">
               <div>
-                <div className="text-[10px] font-heading font-bold uppercase text-rose-800 dark:text-rose-300">
+                <div className="ppr-print-rose text-[10px] font-heading font-bold uppercase text-rose-800 dark:text-rose-300">
                   Horas Faltas (-)
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                   {totais.qtdFaltas} ocorr. (Falta/Atraso/Saída)
                 </div>
               </div>
-              <strong className="font-heading font-black text-base text-rose-700 dark:text-rose-300">
+              <strong className="ppr-print-rose font-heading font-black text-base text-rose-700 dark:text-rose-300">
                 -{formatHorasDecimais(totais.horasFaltas)}
               </strong>
             </div>
 
-            <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/30 px-3.5 py-2.5 flex items-center justify-between">
+            <div className="ppr-print-card rounded-2xl border border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/70 dark:bg-indigo-950/30 px-3.5 py-2.5 flex items-center justify-between">
               <div>
                 <div className="text-[10px] font-heading font-bold uppercase text-indigo-800 dark:text-indigo-300">
                   Atestados (Justif.)
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                   {totais.qtdAtestados} atestado(s) no recorte
                 </div>
               </div>
@@ -1115,20 +1126,20 @@ export function FormularioHorasView({
               </strong>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 px-3.5 py-2.5 flex items-center justify-between">
+            <div className="ppr-print-card-emerald rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 px-3.5 py-2.5 flex items-center justify-between">
               <div>
-                <div className="text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
+                <div className="ppr-print-muted text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
                   Saldo (Extras - Faltas)
                 </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
                   {totais.registros} registro(s) no filtro
                 </div>
               </div>
               <strong
                 className={`font-heading font-black text-base ${
                   totais.saldo >= 0
-                    ? "text-emerald-700 dark:text-emerald-300"
-                    : "text-rose-700 dark:text-rose-300"
+                    ? "ppr-print-green text-emerald-700 dark:text-emerald-300"
+                    : "ppr-print-rose text-rose-700 dark:text-rose-300"
                 }`}
               >
                 {totais.saldo > 0 ? "+" : ""}
@@ -1142,7 +1153,7 @@ export function FormularioHorasView({
         {modoTabela === "detalhado" ? (
           <div className="w-full overflow-x-auto custom-scrollbar">
             <table className="w-full min-w-[820px] text-xs text-left">
-              <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+              <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
                 <tr>
                   <th className="py-3 px-4">Data</th>
                   <th className="py-3 px-3">Setor</th>
@@ -1222,7 +1233,7 @@ export function FormularioHorasView({
                                     : ap.quantidadeDias,
                               });
                             }}
-                            className={`h-7 px-2 rounded-full border text-[11px] font-heading font-bold cursor-pointer focus:outline-none ${opt.badgeClass}`}
+                            className={`print:hidden h-7 px-2 rounded-full border text-[11px] font-heading font-bold cursor-pointer focus:outline-none ${opt.badgeClass}`}
                           >
                             {SITUACAO_OPTIONS.map((s) => (
                               <option key={s.id} value={s.id}>
@@ -1230,72 +1241,95 @@ export function FormularioHorasView({
                               </option>
                             ))}
                           </select>
+                          <span className="hidden print:inline font-semibold text-slate-900">
+                            {LABELS_TIPO_APONTAMENTO[det.tipo]}
+                          </span>
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-3 tabular">
                           {emDias ? (
-                            <div className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 tabular">
-                              <span>Dias:</span>
+                            <>
+                              <div className="print:hidden flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 tabular">
+                                <span>Dias:</span>
+                                <input
+                                  type="number"
+                                  min={0.5}
+                                  step="0.5"
+                                  value={ap.quantidadeDias ?? 1}
+                                  onChange={(e) =>
+                                    atualizarApontamento(ap.id, {
+                                      quantidadeDias: Math.max(
+                                        0.5,
+                                        Number(e.target.value) || 1
+                                      ),
+                                    })
+                                  }
+                                  className="w-14 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right tabular text-xs text-slate-900 dark:text-white"
+                                />
+                              </div>
+                              <span className="hidden print:inline">
+                                {ap.quantidadeDias ?? 1} dia(s)
+                              </span>
+                            </>
+                          ) : (
+                            <>
                               <input
-                                type="number"
-                                min={0.5}
-                                step="0.5"
-                                value={ap.quantidadeDias ?? 1}
+                                type="time"
+                                value={ap.horaInicio}
                                 onChange={(e) =>
                                   atualizarApontamento(ap.id, {
-                                    quantidadeDias: Math.max(
-                                      0.5,
-                                      Number(e.target.value) || 1
-                                    ),
+                                    horaInicio: e.target.value,
                                   })
                                 }
-                                className="w-14 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right tabular text-xs text-slate-900 dark:text-white"
+                                className="print:hidden h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
                               />
-                            </div>
-                          ) : (
-                            <input
-                              type="time"
-                              value={ap.horaInicio}
-                              onChange={(e) =>
-                                atualizarApontamento(ap.id, {
-                                  horaInicio: e.target.value,
-                                })
-                              }
-                              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
-                            />
+                              <span className="hidden print:inline">
+                                {ap.horaInicio || "-"}
+                              </span>
+                            </>
                           )}
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-3 tabular">
                           {emDias ? (
-                            <div className="flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 tabular">
+                            <>
+                              <div className="print:hidden flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300 tabular">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  max={24}
+                                  step="0.1"
+                                  value={ap.horasPorDia ?? horasPadraoDia}
+                                  onChange={(e) =>
+                                    atualizarApontamento(ap.id, {
+                                      horasPorDia: Math.max(
+                                        0.5,
+                                        Number(e.target.value) || horasPadraoDia
+                                      ),
+                                    })
+                                  }
+                                  className="w-14 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right tabular text-xs text-slate-900 dark:text-white"
+                                />
+                                <span>h/dia</span>
+                              </div>
+                              <span className="hidden print:inline">
+                                {ap.horasPorDia ?? horasPadraoDia}h/dia
+                              </span>
+                            </>
+                          ) : (
+                            <>
                               <input
-                                type="number"
-                                min={1}
-                                max={24}
-                                step="0.1"
-                                value={ap.horasPorDia ?? horasPadraoDia}
+                                type="time"
+                                value={ap.horaTermino}
                                 onChange={(e) =>
                                   atualizarApontamento(ap.id, {
-                                    horasPorDia: Math.max(
-                                      0.5,
-                                      Number(e.target.value) || horasPadraoDia
-                                    ),
+                                    horaTermino: e.target.value,
                                   })
                                 }
-                                className="w-14 h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-right tabular text-xs text-slate-900 dark:text-white"
+                                className="print:hidden h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
                               />
-                              <span>h/dia</span>
-                            </div>
-                          ) : (
-                            <input
-                              type="time"
-                              value={ap.horaTermino}
-                              onChange={(e) =>
-                                atualizarApontamento(ap.id, {
-                                  horaTermino: e.target.value,
-                                })
-                              }
-                              className="h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 tabular text-xs text-slate-900 dark:text-white"
-                            />
+                              <span className="hidden print:inline">
+                                {ap.horaTermino || "-"}
+                              </span>
+                            </>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
@@ -1303,28 +1337,33 @@ export function FormularioHorasView({
                         </td>
                         <td className="py-2.5 px-3 text-center">
                           {isTipoHoraExtra(det.tipo) ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                atualizarApontamento(ap.id, {
-                                  lanche: !ap.lanche,
-                                })
-                              }
-                              className={`px-2.5 py-1 rounded-full text-[11px] font-heading font-bold border cursor-pointer transition-colors ${
-                                ap.lanche
-                                  ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
-                                  : "border-slate-200 dark:border-slate-700 text-slate-500"
-                              }`}
-                            >
-                              {ap.lanche ? "Sim" : "Não"}
-                            </button>
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  atualizarApontamento(ap.id, {
+                                    lanche: !ap.lanche,
+                                  })
+                                }
+                                className={`print:hidden px-2.5 py-1 rounded-full text-[11px] font-heading font-bold border cursor-pointer transition-colors ${
+                                  ap.lanche
+                                    ? "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                    : "border-slate-200 dark:border-slate-700 text-slate-500"
+                                }`}
+                              >
+                                {ap.lanche ? "Sim" : "Não"}
+                              </button>
+                              <span className="hidden print:inline font-semibold">
+                                {ap.lanche ? "Sim" : "Não"}
+                              </span>
+                            </>
                           ) : (
                             <span className="text-slate-400">-</span>
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right tabular font-heading font-black whitespace-nowrap">
                           {isTipoHoraExtra(det.tipo) ? (
-                            <span className="text-cyan-700 dark:text-cyan-300">
+                            <span className="ppr-print-cyan text-cyan-700 dark:text-cyan-300">
                               +{formatHorasDecimais(det.horasExtras)}
                             </span>
                           ) : det.isAtestado ? (
@@ -1332,7 +1371,7 @@ export function FormularioHorasView({
                               {formatHorasDecimais(det.horasAusencia)} (Just.)
                             </span>
                           ) : (
-                            <span className="text-rose-600 dark:text-rose-400">
+                            <span className="ppr-print-rose text-rose-600 dark:text-rose-400">
                               -{formatHorasDecimais(det.horasAusencia)}
                             </span>
                           )}
@@ -1365,7 +1404,7 @@ export function FormularioHorasView({
         ) : (
           <div className="w-full overflow-x-auto custom-scrollbar">
             <table className="w-full min-w-[780px] text-xs text-left">
-              <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+              <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
                 <tr>
                   <th className="py-3 px-4">Colaborador</th>
                   <th className="py-3 px-3">Setor</th>
