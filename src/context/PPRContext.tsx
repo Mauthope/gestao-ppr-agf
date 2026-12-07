@@ -1039,150 +1039,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       });
     });
 
-    const aplicarBonusColab = state.aplicarBonusSetorColaborador ?? true;
-    const linhasColaboradores: string[] = [];
-    resultadosSetores.forEach((r) => {
-      r.detalhesFuncionarios.forEach((det) => {
-        const statusColab = det.anulouColaborador
-          ? `ANULADO (${det.motivoAnulacaoColaborador ?? "Trava"})`
-          : det.premioBaseColaborador <= 0
-            ? "ABAIXO DE 72%"
-            : "APROVADO";
-        const notasColab = calcularDetalheBonusPorFonte({
-          avaliacoesFontes: r.avaliacoesFontes,
-          premioBase: det.premioBaseColaborador,
-          somaBrutaBonusPct: r.somaBrutaBonusPct,
-          bonusAplicadoPct: det.bonusColaboradorPct,
-          valorBonusTotal: det.valorBonusColaborador,
-          anulou: det.anulouColaborador,
-          aplicarBonus: aplicarBonusColab,
-        });
-        const valoresNotasCols = state.fontes.map((f) => {
-          const nb = notasColab.find((n) => n.fonteId === f.id);
-          return fmt(nb ? nb.valorEfetivoReais : 0);
-        });
-        linhasColaboradores.push(
-          [
-            clean(r.setor.nome),
-            clean(r.setor.liderNome),
-            clean(det.funcionario.nome),
-            fmt(det.horasNormais, 1),
-            fmt(det.horasFormulario, 1),
-            fmt(det.horasDescontoFormulario, 1),
-            fmt(det.funcionario.horasDescontoManual, 1),
-            fmt(det.horasAtestado, 1),
-            `${det.minutosAtrasoFormulario} min`,
-            det.teveFaltaIndividual ? "Sim" : "Não",
-            fmt(det.horasEfetivas, 1),
-            `${fmt(det.eficienciaIndividualPct, 1)}%`,
-            clean(det.faixaColaboradorLabel),
-            fmt(det.premioBaseColaborador),
-            ...valoresNotasCols,
-            `${fmt(det.bonusColaboradorPct, 1)}%`,
-            fmt(det.valorBonusColaborador),
-            clean(statusColab),
-            fmt(det.premioFinalColaborador),
-          ].join(";")
-        );
-      });
-      if (r.resumoNaoListados) {
-        const grp = r.resumoNaoListados;
-        const statusGrp = grp.anulouPorSetor
-          ? `ANULADO (${grp.motivoAnulacao ?? "Trava setor"})`
-          : grp.premioBaseUnitario <= 0
-            ? "ABAIXO DE 72%"
-            : `${grp.qtdElegiveis}/${grp.qtdPessoas} ELEGIVEIS (${fmt(grp.premioFinalUnitario)}/pess.)`;
-        const notasGrp = calcularDetalheBonusPorFonte({
-          avaliacoesFontes: r.avaliacoesFontes,
-          premioBase: grp.premioBaseUnitario,
-          somaBrutaBonusPct: r.somaBrutaBonusPct,
-          bonusAplicadoPct: grp.bonusPct,
-          valorBonusTotal: grp.valorBonusUnitario,
-          anulou: grp.anulouPorSetor,
-          aplicarBonus: aplicarBonusColab,
-        });
-        const valoresNotasGrp = state.fontes.map((f) => {
-          const nb = notasGrp.find((n) => n.fonteId === f.id);
-          const unit = nb ? nb.valorEfetivoReais : 0;
-          return `${fmt(unit * grp.qtdElegiveis)} (${fmt(unit)}/p)`;
-        });
-        linhasColaboradores.push(
-          [
-            clean(r.setor.nome),
-            clean(r.setor.liderNome),
-            `Demais colaboradores (${grp.qtdPessoas} pessoas padrao)`,
-            fmt(grp.horasNormais, 1),
-            fmt(grp.horasExtras, 1),
-            fmt(grp.horasDescForm, 1),
-            fmt(grp.horasDescManual, 1),
-            fmt(grp.horasAtestado, 1),
-            "0 min",
-            grp.qtdComFalta > 0 ? `${grp.qtdComFalta} pessoa(s)` : "Não",
-            fmt(grp.horasEfetivas, 1),
-            `${fmt(grp.eficienciaMediaPct, 1)}%`,
-            clean(grp.faixaLabel),
-            `${fmt(grp.premioBaseUnitario)}/pess.`,
-            ...valoresNotasGrp,
-            `${fmt(grp.bonusPct, 1)}%`,
-            `${fmt(grp.valorBonusUnitario)}/pess.`,
-            clean(statusGrp),
-            fmt(grp.premioFinalTotalGrupo),
-          ].join(";")
-        );
-      }
-    });
-
-    const headersNotasCSV = state.fontes.map(
-      (f) => `Nota: ${clean(f.nome)} (+${f.bonusPct}% R$)`
-    );
-    const padColsTotais = ";".repeat(17 + state.fontes.length);
-
     const csv = [
-      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR — AGF PORTAS`,
-      `Competência;${state.competenciaAtual};Folha Líderes (R$);${fmt(totalFolhaMes)};Folha Colaboradores (R$);${fmt(totalFolhaColaboradores)};TOTAL GERAL PPR (R$);${fmt(totalFolhaGeral)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
+      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR (LÍDERES) — AGF PORTAS`,
+      `Competência;${state.competenciaAtual};Total Folha PPR Líderes (R$);${fmt(totalFolhaMes)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
       ``,
       `1. COMPOSIÇÃO DO PRÊMIO A PAGAR — LÍDERES`,
       `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Memória Índice Principal;Índice (%);Faixa;Prêmio Base (R$);Bônus Bruto (%);Bônus Aplicado (%);Valor Bônus (R$);Status Trava;Motivo Anulação;PPR Final (R$)`,
       ...linhasLideres,
-      `SUBTOTAL LÍDERES;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
+      `TOTAL FOLHA PPR (LÍDERES);;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
       ``,
       `2. DETALHAMENTO EM R$ DE CADA NOTA DOS +${state.tetoBonusFontesPct}% — LÍDERES`,
       `Beneficiário;Área / Setor;Fonte / Nota;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho (%);Valor da Nota (R$)`,
       ...linhasFontes,
-      ``,
-      `3. PAGAMENTO E COMPOSIÇÃO DE CADA NOTA POR COLABORADOR (TABELA OPERACIONAL)`,
-      [
-        "Setor",
-        "Líder",
-        "Colaborador",
-        "Normais (h)",
-        "Horas Extras (+)",
-        "Desc. Passo 1 (-)",
-        "Ajuste Manual (-)",
-        "Atestados Justif. (h)",
-        "Atrasos/Saídas",
-        "Falta Injustificada",
-        "Horas Efetivas (h)",
-        "Eficiência Indiv. (% / 220h)",
-        "Faixa Operacional",
-        "Prêmio Base (R$)",
-        ...headersNotasCSV,
-        "Bônus Setor (%)",
-        "Valor Bônus Total (R$)",
-        "Situação Pagamento",
-        "Valor a Pagar (R$)",
-      ].join(";"),
-      ...linhasColaboradores,
-      `SUBTOTAL EQUIPES OPERACIONAIS${padColsTotais}${fmt(totalFolhaColaboradores)}`,
-      `TOTAL GERAL FOLHA PPR (LÍDERES + EQUIPES)${padColsTotais}${fmt(totalFolhaGeral)}`,
     ].join("\n");
 
     downloadBlob(
-      `consolidado-pagamento-ppr-agf-${state.competenciaAtual}.csv`,
+      `consolidado-pagamento-ppr-lideres-agf-${state.competenciaAtual}.csv`,
       "\uFEFF" + csv,
       "text/csv;charset=utf-8;"
     );
-    showToast("Demonstrativo consolidado (.csv) exportado para pagamento.");
+    showToast("Demonstrativo consolidado dos líderes (.csv) exportado.");
   };
 
   const exportarJSON = () => {
@@ -1202,7 +1078,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       id: `fech_${Date.now()}`,
       competencia: state.competenciaAtual,
       fechadoEm: hoje,
-      totalFolhaPPR: totalFolhaGeral,
+      totalFolhaPPR: totalFolhaMes,
       resumoLideres,
     };
 
@@ -1217,7 +1093,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
 
     showToast(
-      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaGeral)} (Líderes + Equipes).`
+      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaMes)} (Líderes).`
     );
     return registro;
   };
