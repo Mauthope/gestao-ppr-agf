@@ -5,10 +5,12 @@ import {
   AlertTriangle,
   ArrowRight,
   Calculator,
+  Check,
   CheckCircle2,
   Clock,
   DoorOpen,
   Gauge,
+  Pencil,
   Plus,
   Scale,
   Sliders,
@@ -52,7 +54,7 @@ export function RegrasFontesView({
     exportarJSON,
   } = usePPR();
 
-  const [abaTabela, setAbaTabela] = useState<"setor" | "geral">("setor");
+  const [editandoTabela, setEditandoTabela] = useState(false);
   const [novaNome, setNovaNome] = useState("");
   const [novaUnidade, setNovaUnidade] = useState<"%" | "pts" | "un">("pts");
   const [novaDirecao, setNovaDirecao] = useState<DirecaoMeta>("maior");
@@ -109,10 +111,25 @@ export function RegrasFontesView({
     setNovaNome("");
   };
 
-  const faixasAtivas =
-    abaTabela === "geral"
-      ? state.faixasProducaoGeral
-      : state.faixasProducaoSetor;
+  const faixasCombinadas = state.faixasProducaoSetor.map((fs) => {
+    const fg = state.faixasProducaoGeral.find(
+      (g) => g.eficiencia === fs.eficiencia
+    );
+    return {
+      eficiencia: fs.eficiencia,
+      destaque: Boolean(fs.destaque),
+      portas: portasNecessariasParaFaixa(fs.eficiencia, state.metaPortasMes),
+      premioSetor: fs.premio,
+      premioGeral: fg?.premio ?? 0,
+    };
+  });
+  const faixasAbaixoMeta = faixasCombinadas.filter((f) => f.eficiencia < 80);
+  const faixasMetaESuperacao = faixasCombinadas.filter(
+    (f) => f.eficiencia >= 80
+  );
+  const faixaMin = faixasCombinadas[0];
+  const faixaMeta = faixasCombinadas.find((f) => f.eficiencia === 80);
+  const faixaMax = faixasCombinadas[faixasCombinadas.length - 1];
 
   return (
     <div className="space-y-6">
@@ -886,90 +903,312 @@ export function RegrasFontesView({
         </div>
       </section>
 
-      {/* BLOCO 5: TABELAS DE 22 FAIXAS COM RÉGUA AUTOMÁTICA DE PORTAS LÍQUIDAS */}
-      <section className="glow-card p-5 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+      {/* BLOCO 5: TABELA LIMPA E LADO A LADO DE PRÊMIOS POR FAIXA */}
+      <section className="glow-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              5. Tabelas de Prêmio Base (22 Faixas — 72% a 93%+) com Régua em Portas
+            <h3 className="font-heading font-black text-sm sm:text-base text-slate-900 dark:text-white">
+              5. Tabela de Prêmios por Faixa (Setores, Qualidade e Líder Geral)
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Faixa <strong>80% = Meta Padrão ({formatPortasInt(state.metaPortasMes)} portas)</strong> •{" "}
-              Capacidade Máxima <strong>100% = {formatPortasInt(capacidadeMaxima100)} portas</strong>{" "}
-              (margem crescente de ganho de 80% até 100%). Valores editáveis em R$.
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Compare lado a lado quanto cada cargo ganha conforme as{" "}
+              <strong>portas líquidas</strong> entregues (escala de 0% a 100%, onde{" "}
+              <strong>80% = Meta</strong>).
             </p>
           </div>
 
-          <div className="p-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center gap-1 text-xs">
-            <button
-              type="button"
-              onClick={() => setAbaTabela("setor")}
-              className={`px-3.5 py-1.5 rounded-full font-heading font-bold cursor-pointer transition-all ${
-                abaTabela === "setor"
-                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              Setores &amp; Qualidade (80% = R$ 900)
-            </button>
-            <button
-              type="button"
-              onClick={() => setAbaTabela("geral")}
-              className={`px-3.5 py-1.5 rounded-full font-heading font-bold cursor-pointer transition-all ${
-                abaTabela === "geral"
-                  ? "bg-violet-600 text-white"
-                  : "text-slate-600 dark:text-slate-300"
-              }`}
-            >
-              Líder Geral · {state.liderGeral.liderNome} (80% = R$ 1.200)
-            </button>
+          <button
+            type="button"
+            onClick={() => setEditandoTabela((v) => !v)}
+            className={`h-9 px-4 rounded-full text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
+              editandoTabela
+                ? "bg-[#009944] hover:bg-[#007d37] text-white shadow-sm"
+                : "border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-[#009944]"
+            }`}
+          >
+            {editandoTabela ? (
+              <>
+                <Check className="w-3.5 h-3.5" />
+                <span>Concluir Edição</span>
+              </>
+            ) : (
+              <>
+                <Pencil className="w-3.5 h-3.5 text-[#009944]" />
+                <span>Editar Valores</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* 3 MARCOS PRINCIPAIS EM DESTAQUE (LEITURA EM 3 SEGUNDOS) */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs tabular">
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/60 p-3.5 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold uppercase text-[10px] text-slate-500 dark:text-slate-400">
+                Piso Mínimo (72%)
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-slate-800 text-[10px] font-bold text-slate-700 dark:text-slate-300">
+                {faixaMin ? formatPortasInt(faixaMin.portas) : "1.620"} p.
+              </span>
+            </div>
+            <div className="font-heading font-black text-sm text-slate-900 dark:text-white">
+              Setores: {formatBRL(faixaMin?.premioSetor ?? 100)} · Geral:{" "}
+              {formatBRL(faixaMin?.premioGeral ?? 400)}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              Abaixo de 72% (&lt;{" "}
+              {faixaMin ? formatPortasInt(faixaMin.portas) : "1.620"} p.) = sem
+              prêmio (R$ 0)
+            </p>
+          </div>
+
+          <div className="rounded-2xl border-2 border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold uppercase text-[10px] text-amber-900 dark:text-amber-300">
+                Meta Padrão (80%)
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-amber-200/90 dark:bg-amber-900 text-[10px] font-heading font-black text-amber-950 dark:text-amber-200">
+                {formatPortasInt(state.metaPortasMes)} portas
+              </span>
+            </div>
+            <div className="font-heading font-black text-sm text-slate-900 dark:text-white">
+              Setores: {formatBRL(faixaMeta?.premioSetor ?? 900)} · Geral:{" "}
+              {formatBRL(faixaMeta?.premioGeral ?? 1200)}
+            </div>
+            <p className="text-[11px] text-amber-900/80 dark:text-amber-300/90">
+              Entregou a meta sem hora extra = recebe o Prêmio de Meta
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold uppercase text-[10px] text-[#007a36] dark:text-emerald-300">
+                Prêmio Máximo (93% a 100%)
+              </span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-200/80 dark:bg-emerald-900 text-[10px] font-heading font-black text-emerald-950 dark:text-emerald-200">
+                {faixaMax ? formatPortasInt(faixaMax.portas) : "2.093"}+ p.
+              </span>
+            </div>
+            <div className="font-heading font-black text-sm text-[#007a36] dark:text-emerald-300">
+              Setores: {formatBRL(faixaMax?.premioSetor ?? 2600)} · Geral:{" "}
+              {formatBRL(faixaMax?.premioGeral ?? 3200)}
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              Teto máximo da tabela (capacidade 100% ={" "}
+              {formatPortasInt(capacidadeMaxima100)} p.)
+            </p>
           </div>
         </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-2 text-xs">
-          {faixasAtivas.map((f) => {
-            const portasEq = portasNecessariasParaFaixa(
-              f.eficiencia,
-              state.metaPortasMes
-            );
-            return (
-              <div
-                key={`${abaTabela}-${f.eficiencia}`}
-                className={`rounded-2xl border p-2.5 space-y-1.5 ${
-                  f.destaque
-                    ? "border-amber-400 bg-amber-50 dark:border-amber-600 dark:bg-amber-950/50"
-                    : "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-heading font-black tabular text-slate-900 dark:text-white">
-                    {f.eficiencia}%{f.eficiencia === 93 ? "+" : ""}
-                    {f.destaque ? " (META)" : ""}
-                  </span>
-                  <span className="text-[10px] font-semibold text-slate-500 tabular">
-                    {formatPortasInt(portasEq)}
-                    {f.eficiencia === 93 ? "+" : ""} p.
-                  </span>
-                </div>
-                <div className="flex items-center gap-1">
-                  <span className="text-[10px] text-slate-500 font-bold">R$</span>
-                  <input
-                    type="number"
-                    value={f.premio}
-                    onChange={(e) =>
-                      atualizarFaixaProducao(
-                        abaTabela,
-                        f.eficiencia,
-                        Number(e.target.value) || 0
-                      )
-                    }
-                    aria-label={`Prêmio ${abaTabela} para ${f.eficiencia}%`}
-                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-right tabular font-bold text-slate-900 dark:text-white"
-                  />
-                </div>
-              </div>
-            );
-          })}
+        {/* DUAS TABELAS VERTICAIS LADO A LADO: ABAIXO DA META vs META & SUPERAÇÃO */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+          {/* COLUNA ESQUERDA: ABAIXO DA META (< 80%) */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden bg-white dark:bg-slate-900/70">
+            <div className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800/90 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between">
+              <span className="font-heading font-black text-xs text-slate-800 dark:text-slate-100">
+                Abaixo da Meta (menos de 80%)
+              </span>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Prêmio proporcional reduzido
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse tabular">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-600 dark:text-slate-300 font-heading uppercase text-[10px] border-b border-slate-200 dark:border-slate-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Faixa</th>
+                    <th className="py-2.5 px-3 text-right">Portas Líquidas</th>
+                    <th className="py-2.5 px-3 text-right">Setores / Qualid.</th>
+                    <th className="py-2.5 px-3 text-right">
+                      Geral ({state.liderGeral.liderNome})
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  <tr className="bg-slate-50/70 dark:bg-slate-950/40 text-slate-500">
+                    <td className="py-2 px-3 font-heading font-bold">
+                      &lt; 72%
+                    </td>
+                    <td className="py-2 px-3 text-right">
+                      &lt; {faixaMin ? formatPortasInt(faixaMin.portas) : "1.620"} p.
+                    </td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      R$ 0,00
+                    </td>
+                    <td className="py-2 px-3 text-right font-semibold">
+                      R$ 0,00
+                    </td>
+                  </tr>
+                  {faixasAbaixoMeta.map((f) => (
+                    <tr
+                      key={`abaixo-${f.eficiencia}`}
+                      className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                    >
+                      <td className="py-2 px-3 font-heading font-black text-slate-800 dark:text-slate-100">
+                        {f.eficiencia}%
+                      </td>
+                      <td className="py-2 px-3 text-right text-slate-600 dark:text-slate-300">
+                        {formatPortasInt(f.portas)} p.
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-slate-900 dark:text-white">
+                        {editandoTabela ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={f.premioSetor}
+                            onChange={(e) =>
+                              atualizarFaixaProducao(
+                                "setor",
+                                f.eficiencia,
+                                Number(e.target.value) || 0
+                              )
+                            }
+                            aria-label={`Prêmio Setor ${f.eficiencia}%`}
+                            className="w-24 h-7 px-2 rounded-lg border border-cyan-300 dark:border-cyan-700 bg-white dark:bg-slate-800 text-right font-bold tabular"
+                          />
+                        ) : (
+                          formatBRL(f.premioSetor)
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-right font-bold text-violet-700 dark:text-violet-300">
+                        {editandoTabela ? (
+                          <input
+                            type="number"
+                            min={0}
+                            value={f.premioGeral}
+                            onChange={(e) =>
+                              atualizarFaixaProducao(
+                                "geral",
+                                f.eficiencia,
+                                Number(e.target.value) || 0
+                              )
+                            }
+                            aria-label={`Prêmio Geral ${f.eficiencia}%`}
+                            className="w-24 h-7 px-2 rounded-lg border border-violet-300 dark:border-violet-700 bg-white dark:bg-slate-800 text-right font-bold tabular"
+                          />
+                        ) : (
+                          formatBRL(f.premioGeral)
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-4 py-3 bg-slate-50/80 dark:bg-slate-950/50 border-t border-slate-200 dark:border-slate-800 text-[11px] text-slate-600 dark:text-slate-400 leading-relaxed">
+              <strong>Como ler:</strong> se o setor entregou a meta de{" "}
+              {formatPortasInt(state.metaPortasMes)} portas, mas fez horas extras,
+              o desconto em portas pode fazê-lo cair para uma destas faixas abaixo
+              de 80%.
+            </div>
+          </div>
+
+          {/* COLUNA DIREITA: META (80%) E SUPERAÇÃO (ATÉ 100%) */}
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/80 overflow-hidden bg-white dark:bg-slate-900/70">
+            <div className="px-4 py-2.5 bg-[#009944] text-white flex items-center justify-between">
+              <span className="font-heading font-black text-xs">
+                Meta (80%) &amp; Superação (até 100%)
+              </span>
+              <span className="text-[10px] font-semibold text-emerald-50">
+                Quanto mais portas sem HE, maior o prêmio
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-left border-collapse tabular">
+                <thead className="bg-emerald-50/70 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200 font-heading uppercase text-[10px] border-b border-emerald-200 dark:border-emerald-800">
+                  <tr>
+                    <th className="py-2.5 px-3">Faixa</th>
+                    <th className="py-2.5 px-3 text-right">Portas Líquidas</th>
+                    <th className="py-2.5 px-3 text-right">Setores / Qualid.</th>
+                    <th className="py-2.5 px-3 text-right">
+                      Geral ({state.liderGeral.liderNome})
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80">
+                  {faixasMetaESuperacao.map((f) => {
+                    const isMeta = f.eficiencia === 80;
+                    const isTeto = f.eficiencia === 93;
+                    return (
+                      <tr
+                        key={`meta-${f.eficiencia}`}
+                        className={
+                          isMeta
+                            ? "bg-amber-50/90 dark:bg-amber-950/35"
+                            : isTeto
+                              ? "bg-emerald-50/80 dark:bg-emerald-950/35"
+                              : "hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                        }
+                      >
+                        <td className="py-2 px-3 font-heading font-black text-slate-900 dark:text-white whitespace-nowrap">
+                          <span>
+                            {f.eficiencia}%{isTeto ? "+" : ""}
+                          </span>
+                          {isMeta && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-amber-300/90 text-amber-950 text-[9px] font-black uppercase">
+                              META
+                            </span>
+                          )}
+                          {isTeto && (
+                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-200 text-emerald-950 text-[9px] font-black uppercase">
+                              TETO
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right text-slate-700 dark:text-slate-300 font-medium">
+                          {formatPortasInt(f.portas)}
+                          {isTeto ? "+" : ""} p.
+                        </td>
+                        <td className="py-2 px-3 text-right font-heading font-black text-[#007a36] dark:text-emerald-300">
+                          {editandoTabela ? (
+                            <input
+                              type="number"
+                              min={0}
+                              value={f.premioSetor}
+                              onChange={(e) =>
+                                atualizarFaixaProducao(
+                                  "setor",
+                                  f.eficiencia,
+                                  Number(e.target.value) || 0
+                                )
+                              }
+                              aria-label={`Prêmio Setor ${f.eficiencia}%`}
+                              className="w-24 h-7 px-2 rounded-lg border border-emerald-400 dark:border-emerald-700 bg-white dark:bg-slate-800 text-right font-bold tabular text-slate-900 dark:text-white"
+                            />
+                          ) : (
+                            formatBRL(f.premioSetor)
+                          )}
+                        </td>
+                        <td className="py-2 px-3 text-right font-heading font-black text-violet-700 dark:text-violet-300">
+                          {editandoTabela ? (
+                            <input
+                              type="number"
+                              min={0}
+                              value={f.premioGeral}
+                              onChange={(e) =>
+                                atualizarFaixaProducao(
+                                  "geral",
+                                  f.eficiencia,
+                                  Number(e.target.value) || 0
+                                )
+                              }
+                              aria-label={`Prêmio Geral ${f.eficiencia}%`}
+                              className="w-24 h-7 px-2 rounded-lg border border-violet-400 dark:border-violet-700 bg-white dark:bg-slate-800 text-right font-bold tabular text-slate-900 dark:text-white"
+                            />
+                          ) : (
+                            formatBRL(f.premioGeral)
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </section>
 
