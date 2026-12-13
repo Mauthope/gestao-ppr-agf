@@ -2,51 +2,73 @@
 
 import React from "react";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   Award,
   ClipboardCheck,
   ShieldCheck,
+  SlidersHorizontal,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import { formatBRL } from "@/lib/utils";
+import type { FonteMeta } from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 import { InfoTooltip } from "./ui/info-tooltip";
 
 interface AvaliacaoQualidadeViewProps {
-  onVoltarFormulario: () => void;
-  onAvancarParaLideres: () => void;
+  onVoltarProducao: () => void;
+  onAvancarParaConsolidado: () => void;
+  onAbrirRegrasIndicadores: () => void;
 }
 
 export function AvaliacaoQualidadeView({
-  onVoltarFormulario,
-  onAvancarParaLideres,
+  onVoltarProducao,
+  onAvancarParaConsolidado,
+  onAbrirRegrasIndicadores,
 }: AvaliacaoQualidadeViewProps) {
   const {
     state,
     resultadosSetores,
     resultadoQualidade,
+    somaPesosIndicadoresPct,
     atualizarAvaliacaoQualidadeSetor,
+    atualizarValorFonteSetor,
     atualizarLiderQualidade,
   } = usePPR();
-
-  const fqRetrabalho = state.fontes.find(
-    (f) => f.origemDados === "qualidade_retrabalho"
-  );
-  const fqQuadros = state.fontes.find(
-    (f) => f.origemDados === "qualidade_quadros"
-  );
-  const fq5S = state.fontes.find((f) => f.origemDados === "qualidade_5s");
 
   const kq = resultadoQualidade;
   const cfg = kq.config;
 
-  const tooltipIndiceGabriel = `Foco Invertido da Qualidade: Calculamos a média dos 4 setores em Retrabalho (${kq.mediaRetrabalhoSetores}% → equiv. ${kq.notaRetrabalhoEquiv}%), 5S (${kq.media5SSetores} pts → equiv. ${kq.nota5SEquiv}%) e Gestão de Quadros (${kq.mediaQuadrosSetores} pts → equiv. ${kq.notaQuadrosEquiv}%). Ponderando ${cfg.pesoRetrabalho}% Retrabalho + ${cfg.peso5S}% 5S + ${cfg.pesoQuadros}% Quadros = ${kq.indiceQualidadePct.toFixed(1).replace(".", ",")}% (Faixa ${kq.faixaAtingidaLabel} = ${formatBRL(kq.premioBaseQualidade)}).`;
-
-  const tooltipBonusGabriel = kq.anulouPorMinimo
-    ? `Prêmio Anulado: Falhou o mínimo aceitável em ${kq.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")}, zerando inclusive o valor principal.`
-    : `Bônus de +${kq.bonusAplicadoPct.toFixed(1).replace(".", ",")}% sobre ${formatBRL(kq.premioBaseQualidade)} = +${formatBRL(kq.valorBonusFontes)}.`;
+  const atualizarNotaIndicadorSetor = (
+    setorId: string,
+    fonte: FonteMeta,
+    novoValor: number
+  ) => {
+    const val = Math.max(0, novoValor);
+    if (fonte.origemDados === "qualidade_retrabalho") {
+      atualizarAvaliacaoQualidadeSetor(setorId, { retrabalhoPct: val });
+      atualizarValorFonteSetor(setorId, fonte.id, {
+        valorManual: val,
+      });
+    } else if (fonte.origemDados === "qualidade_quadros") {
+      const lim = Math.min(100, val);
+      atualizarAvaliacaoQualidadeSetor(setorId, { gestaoQuadrosPts: lim });
+      atualizarValorFonteSetor(setorId, fonte.id, {
+        valorManual: lim,
+      });
+    } else if (fonte.origemDados === "qualidade_5s") {
+      const lim = Math.min(100, val);
+      atualizarAvaliacaoQualidadeSetor(setorId, { organizacao5sPts: lim });
+      atualizarValorFonteSetor(setorId, fonte.id, {
+        valorManual: lim,
+      });
+    } else {
+      atualizarValorFonteSetor(setorId, fonte.id, {
+        valorManual: val,
+        usarAutomatico: false,
+      });
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -60,31 +82,44 @@ export function AvaliacaoQualidadeView({
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 2: Avaliação da Qualidade ({cfg.liderNome}) nos 4 Setores
+                  Passo 2: Indicadores de Penalização ({somaPesosIndicadoresPct}%) &amp; Qualidade ({cfg.liderNome})
                 </h2>
                 <InfoTooltip
-                  title="Como funciona a etapa do Gabriel?"
-                  text="Como a Qualidade avalia os demais setores, preencha abaixo o Retrabalho, a Gestão de Quadros e o 5S de cada setor. Esses números já alimentam automaticamente os 4 líderes de setor, a Líder Geral e o próprio PPR do Gabriel."
+                  title="Como funcionam os 20% dos Indicadores?"
+                  text="Se o setor BATER a meta do indicador, não acrescenta nem tira valor (0% de perda — mantém 100% do prêmio conquistado nas portas). Se NÃO bater a meta, desconta o percentual daquele indicador sobre o valor do PPR."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Digite as notas dos 4 setores na tabela abaixo e confira logo em seguida o cálculo específico do líder da Qualidade.
+                Preencha ou confira as notas de cada setor abaixo. Verde ={" "}
+                <strong>Meta Batida (0% perda)</strong> • Vermelho ={" "}
+                <strong>Desconta -X% do PPR</strong>.
               </p>
             </div>
           </div>
 
-          <GlassCapsuleButton
-            variant="primary"
-            size="sm"
-            icon={<ArrowRight className="w-4 h-4" />}
-            onClick={onAvancarParaLideres}
-          >
-            Ir para o Passo 3
-          </GlassCapsuleButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onAbrirRegrasIndicadores}
+              className="h-9 px-3.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-violet-500 flex items-center gap-1.5 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-violet-600" />
+              <span>Editar Pesos / Criar Indicador</span>
+            </button>
+
+            <GlassCapsuleButton
+              variant="primary"
+              size="sm"
+              icon={<ArrowRight className="w-4 h-4" />}
+              onClick={onAvancarParaConsolidado}
+            >
+              Ver Resultado dos 6 Líderes
+            </GlassCapsuleButton>
+          </div>
         </div>
       </div>
 
-      {/* BLOCO 1: AVALIAÇÃO DOS 4 SETORES PELO GABRIEL */}
+      {/* BLOCO 1: MATRIZ COMPLETA DOS INDICADORES DOS SETORES (20%) */}
       <section className="glow-card overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -93,79 +128,43 @@ export function AvaliacaoQualidadeView({
             </div>
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                Notas Aplicadas pela Qualidade em Cada Setor
+                Notas dos Indicadores por Setor (Peso Total: {somaPesosIndicadoresPct}% da Composição)
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Verde = bateu a meta de bônus • Cinza = dentro do mínimo • Vermelho = abaixo do mínimo (zera o setor)
+                Qualquer indicador criado na aba 4 aparece automaticamente nesta matriz para preenchimento.
               </p>
             </div>
           </div>
         </div>
 
         <div className="w-full overflow-x-auto custom-scrollbar">
-          <table className="w-full min-w-[720px] text-xs text-left">
+          <table className="w-full min-w-[820px] text-xs text-left border-collapse">
             <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
                 <th className="py-3 px-4">Setor · Líder</th>
-                <th className="py-3 px-3">
-                  <span className="inline-flex items-center gap-1">
-                    1. Retrabalho Interno (%)
-                    <InfoTooltip
-                      title="Qualidade / Retrabalho do Setor"
-                      text={`Percentual de retrabalho/perdas do setor no mês. Meta bônus: ≤ ${fqRetrabalho?.metaBonus ?? 2.2}%. Mínimo aceitável: ≤ ${fqRetrabalho?.minimoAceitavel ?? 3.5}%.`}
-                    />
-                  </span>
-                </th>
-                <th className="py-3 px-3">
-                  <span className="inline-flex items-center gap-1">
-                    2. Gestão de Quadros (0–100)
-                    <InfoTooltip
-                      title="Gestão à Vista / Quadro de Metas"
-                      text={`Nota de atualização do quadro de metas, acompanhamento diário e planos de ação. Meta bônus: ≥ ${fqQuadros?.metaBonus ?? 90} pts. Mínimo: ≥ ${fqQuadros?.minimoAceitavel ?? 75} pts.`}
-                    />
-                  </span>
-                </th>
-                <th className="py-3 px-3">
-                  <span className="inline-flex items-center gap-1">
-                    3. Auditoria 5S (0–100)
-                    <InfoTooltip
-                      title="Organização & 5S do Setor"
-                      text={`Nota da auditoria 5S aplicada pela Qualidade. Meta bônus: ≥ ${fq5S?.metaBonus ?? 90} pts. Mínimo: ≥ ${fq5S?.minimoAceitavel ?? 75} pts.`}
-                      align="right"
-                    />
-                  </span>
-                </th>
+                {state.fontes.map((fonte) => {
+                  const op = fonte.direcao === "menor" ? "≤" : "≥";
+                  return (
+                    <th key={fonte.id} className="py-3 px-3">
+                      <div className="font-extrabold text-white">
+                        {fonte.nome}
+                      </div>
+                      <div className="text-[9.5px] font-normal text-slate-300 mt-0.5 tabular">
+                        Meta {op} {fonte.metaAlvo}
+                        {fonte.unidade} • Perda:{" "}
+                        <span className="text-rose-300 font-bold">
+                          -{fonte.penalidadePct}%
+                        </span>
+                      </div>
+                    </th>
+                  );
+                })}
+                <th className="py-3 px-4 text-right">Impacto no PPR</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-              {resultadosSetores.map(({ setor, qtdFuncionarios }) => {
-                const av = setor.avaliacaoQualidade;
-                const retStatus =
-                  av.retrabalhoPct > (fqRetrabalho?.minimoAceitavel ?? 3.5)
-                    ? "anulou"
-                    : av.retrabalhoPct <= (fqRetrabalho?.metaBonus ?? 2.2)
-                      ? "meta"
-                      : "ok";
-                const quaStatus =
-                  av.gestaoQuadrosPts < (fqQuadros?.minimoAceitavel ?? 75)
-                    ? "anulou"
-                    : av.gestaoQuadrosPts >= (fqQuadros?.metaBonus ?? 90)
-                      ? "meta"
-                      : "ok";
-                const s5Status =
-                  av.organizacao5sPts < (fq5S?.minimoAceitavel ?? 75)
-                    ? "anulou"
-                    : av.organizacao5sPts >= (fq5S?.metaBonus ?? 90)
-                      ? "meta"
-                      : "ok";
-
-                const inputClass = (st: "anulou" | "meta" | "ok") =>
-                  st === "anulou"
-                    ? "border-rose-400 bg-rose-50 dark:border-rose-700 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200"
-                    : st === "meta"
-                      ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30 text-slate-900 dark:text-white"
-                      : "border-amber-300 bg-amber-50/70 dark:border-amber-700 dark:bg-slate-800 text-slate-900 dark:text-white";
-
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+              {resultadosSetores.map((r) => {
+                const { setor } = r;
                 return (
                   <tr
                     key={setor.id}
@@ -176,107 +175,128 @@ export function AvaliacaoQualidadeView({
                         {setor.nome}
                       </div>
                       <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Líder: <strong>{setor.liderNome}</strong> •{" "}
-                        {qtdFuncionarios} pessoas
+                        Líder: <strong>{setor.liderNome}</strong> • Base:{" "}
+                        <strong>{formatBRL(r.premioBaseProducao)}</strong>
                       </div>
                     </td>
 
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          step="0.05"
-                          min={0}
-                          value={av.retrabalhoPct}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value);
-                            if (!Number.isNaN(v)) {
-                              atualizarAvaliacaoQualidadeSetor(setor.id, {
-                                retrabalhoPct: Math.max(0, v),
-                              });
-                            }
-                          }}
-                          className={`w-24 h-9 px-2.5 rounded-xl border font-heading font-black tabular text-right focus:outline-none focus:border-cyan-500 ${inputClass(retStatus)}`}
-                        />
-                        <span className="text-slate-500 font-bold">%</span>
-                      </div>
-                    </td>
+                    {r.avaliacoesFontes.map((av) => {
+                      const { fonte } = av;
+                      const isQualidadeDireta =
+                        fonte.origemDados === "qualidade_retrabalho" ||
+                        fonte.origemDados === "qualidade_quadros" ||
+                        fonte.origemDados === "qualidade_5s";
+                      const editavelDireto =
+                        isQualidadeDireta ||
+                        fonte.origemDados === "manual" ||
+                        !av.usandoAutomatico;
 
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          step="1"
-                          min={0}
-                          max={100}
-                          value={av.gestaoQuadrosPts}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value);
-                            if (!Number.isNaN(v)) {
-                              atualizarAvaliacaoQualidadeSetor(setor.id, {
-                                gestaoQuadrosPts: Math.max(0, Math.min(100, v)),
-                              });
-                            }
-                          }}
-                          className={`w-24 h-9 px-2.5 rounded-xl border font-heading font-black tabular text-right focus:outline-none focus:border-cyan-500 ${inputClass(quaStatus)}`}
-                        />
-                        <span className="text-slate-500 font-bold">pts</span>
-                      </div>
-                    </td>
+                      return (
+                        <td key={fonte.id} className="py-3 px-3 align-top">
+                          <div className="space-y-1.5">
+                            <div className="flex items-center gap-1">
+                              <input
+                                type="number"
+                                step={fonte.unidade === "pts" ? "1" : "0.1"}
+                                min={0}
+                                disabled={!editavelDireto}
+                                value={av.valorApurado}
+                                onChange={(e) => {
+                                  const v = parseFloat(e.target.value);
+                                  if (!Number.isNaN(v)) {
+                                    atualizarNotaIndicadorSetor(
+                                      setor.id,
+                                      fonte,
+                                      v
+                                    );
+                                  }
+                                }}
+                                aria-label={`${fonte.nome} em ${setor.nome}`}
+                                className={`w-20 h-9 px-2 rounded-xl border font-heading font-black tabular text-right focus:outline-none ${
+                                  av.atingiuMeta
+                                    ? "border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30 text-slate-900 dark:text-white"
+                                    : "border-rose-400 bg-rose-50 dark:border-rose-700 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200"
+                                } ${!editavelDireto ? "opacity-85 cursor-not-allowed" : ""}`}
+                              />
+                              <span className="text-[11px] font-bold text-slate-500">
+                                {fonte.unidade}
+                              </span>
+                            </div>
 
-                    <td className="py-3 px-3">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="number"
-                          step="1"
-                          min={0}
-                          max={100}
-                          value={av.organizacao5sPts}
-                          onChange={(e) => {
-                            const v = parseFloat(e.target.value);
-                            if (!Number.isNaN(v)) {
-                              atualizarAvaliacaoQualidadeSetor(setor.id, {
-                                organizacao5sPts: Math.max(0, Math.min(100, v)),
-                              });
-                            }
-                          }}
-                          className={`w-24 h-9 px-2.5 rounded-xl border font-heading font-black tabular text-right focus:outline-none focus:border-cyan-500 ${inputClass(s5Status)}`}
-                        />
-                        <span className="text-slate-500 font-bold">pts</span>
-                      </div>
+                            <div className="flex items-center justify-between gap-1">
+                              {av.atingiuMeta ? (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px] font-heading font-bold">
+                                  OK (0%)
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 text-[10px] font-heading font-bold tabular">
+                                  -{av.penalidadeAplicadaPct}% (-
+                                  {formatBRL(av.valorPenalidadeReais)})
+                                </span>
+                              )}
+
+                              {!isQualidadeDireta &&
+                                fonte.origemDados !== "manual" && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      atualizarValorFonteSetor(
+                                        setor.id,
+                                        fonte.id,
+                                        {
+                                          usarAutomatico: !av.usandoAutomatico,
+                                          valorManual: av.valorApurado,
+                                        }
+                                      )
+                                    }
+                                    className="text-[10px] font-semibold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                                  >
+                                    {av.usandoAutomatico ? "Editar" : "Auto"}
+                                  </button>
+                                )}
+                            </div>
+                          </div>
+                        </td>
+                      );
+                    })}
+
+                    <td className="py-3 px-4 text-right tabular whitespace-nowrap">
+                      {r.penalidadeAplicadaPct > 0 ? (
+                        <div>
+                          <span className="font-heading font-black text-rose-600 dark:text-rose-400">
+                            -{r.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}% (-
+                            {formatBRL(r.valorPenalidadeIndicadores)})
+                          </span>
+                          <span className="block text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-0.5">
+                            Final: {formatBRL(r.premioFinal)}
+                          </span>
+                        </div>
+                      ) : (
+                        <div>
+                          <span className="font-heading font-black text-emerald-700 dark:text-emerald-300">
+                            0% de perda
+                          </span>
+                          <span className="block text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-0.5">
+                            Final: {formatBRL(r.premioFinal)}
+                          </span>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
               })}
             </tbody>
-            <tfoot className="bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 font-heading font-bold">
-              <tr>
-                <td className="py-3 px-4 text-slate-700 dark:text-slate-300">
-                  MÉDIA CONSOLIDADA DA FÁBRICA (alimenta {cfg.liderNome} e{" "}
-                  {state.liderGeral.liderNome}):
-                </td>
-                <td className="py-3 px-3 tabular text-cyan-700 dark:text-cyan-300 font-black">
-                  {kq.mediaRetrabalhoSetores.toFixed(2).replace(".", ",")}%
-                </td>
-                <td className="py-3 px-3 tabular text-cyan-700 dark:text-cyan-300 font-black">
-                  {kq.mediaQuadrosSetores.toFixed(1).replace(".", ",")} pts
-                </td>
-                <td className="py-3 px-3 tabular text-cyan-700 dark:text-cyan-300 font-black">
-                  {kq.media5SSetores.toFixed(1).replace(".", ",")} pts
-                </td>
-              </tr>
-            </tfoot>
           </table>
         </div>
       </section>
 
-      {/* BLOCO 2: PPR DO PRÓPRIO LÍDER DA QUALIDADE (GABRIEL — FOCO INVERTIDO 80/20) */}
+      {/* BLOCO 2: PPR DO LÍDER DA QUALIDADE (GABRIEL — 80% QUALIDADE + 20% INDICADORES) */}
       <section className="glow-card p-5 sm:p-6 space-y-5 border-cyan-300/70 dark:border-cyan-800/70">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center pb-4 border-b border-slate-200 dark:border-slate-800">
           <div className="lg:col-span-4 space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
               <ShieldCheck className="w-3.5 h-3.5" />
-              PPR DA QUALIDADE • FOCO INVERTIDO (80% QUALIDADE / +20% METAS)
+              LÍDER DA QUALIDADE • 80% QUALIDADE + 20% INDICADORES = 100%
             </div>
             <div className="flex items-center gap-2">
               <h3 className="font-heading font-black text-lg text-slate-900 dark:text-white">
@@ -293,256 +313,227 @@ export function AvaliacaoQualidadeView({
               />
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              80% vem de Retrabalho ({cfg.pesoRetrabalho}%), 5S ({cfg.peso5S}%) e Quadros ({cfg.pesoQuadros}%)
+              Principal (80%): Retrabalho ({cfg.pesoRetrabalho}%), 5S ({cfg.peso5S}%) e Quadros ({cfg.pesoQuadros}%)
             </p>
           </div>
 
-          {/* Índice Principal de Qualidade */}
           <div className="lg:col-span-3 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 flex items-center justify-between gap-2">
             <div>
-              <div className="flex items-center gap-1 text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
-                <span>Índice Qualidade (80%)</span>
-                <InfoTooltip
-                  title="Como é calculado o principal do Gabriel?"
-                  text={tooltipIndiceGabriel}
-                />
+              <div className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400">
+                Índice Qualidade (80%)
               </div>
               <div className="text-xs text-slate-700 dark:text-slate-200 tabular mt-1">
-                Nota: <strong>{kq.indiceQualidadePct.toFixed(1).replace(".", ",")}%</strong>{" "}
+                <strong>{kq.indiceQualidadePct.toFixed(1).replace(".", ",")}%</strong>{" "}
                 (Faixa {kq.faixaAtingidaLabel})
               </div>
             </div>
-            <div
-              className={`font-heading font-black text-base tabular ${
-                kq.anulouPorMinimo
-                  ? "line-through text-slate-400"
-                  : "text-slate-900 dark:text-white"
-              }`}
-            >
+            <div className="font-heading font-black text-base tabular text-slate-900 dark:text-white">
               {formatBRL(kq.premioBaseQualidade)}
             </div>
           </div>
 
-          {/* Bônus +20% e Travas */}
           <div
             className={`lg:col-span-3 rounded-2xl border p-3.5 flex items-center justify-between gap-2 ${
-              kq.anulouPorMinimo
+              kq.penalidadeAplicadaPct > 0
                 ? "bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
                 : "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70"
             }`}
           >
-            <div className="min-w-0">
-              <div className="flex items-center gap-1 text-[11px] font-heading font-bold text-slate-600 dark:text-slate-300">
-                <span>Bônus &amp; Travas (+{state.tetoBonusFontesPct}%)</span>
-                <InfoTooltip title="Metas de Bônus do Gabriel" text={tooltipBonusGabriel} />
+            <div>
+              <div className="text-[11px] font-heading font-bold text-slate-600 dark:text-slate-300">
+                Penalidade Indicadores (20%)
               </div>
-              {kq.anulouPorMinimo ? (
-                <div className="text-xs font-heading font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1 mt-1">
-                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">
-                    Anulou: {kq.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")}
+              <div className="text-xs tabular mt-1 font-bold">
+                {kq.penalidadeAplicadaPct > 0 ? (
+                  <span className="text-rose-700 dark:text-rose-300">
+                    -{kq.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}%
                   </span>
-                </div>
-              ) : (
-                <div className="text-xs text-slate-700 dark:text-slate-200 tabular mt-1">
-                  Bônus:{" "}
-                  <strong className="text-emerald-700 dark:text-emerald-400">
-                    +{kq.bonusAplicadoPct.toFixed(1).replace(".", ",")}%
-                  </strong>
-                </div>
-              )}
-            </div>
-            {!kq.anulouPorMinimo && (
-              <div className="font-heading font-black text-base tabular text-emerald-700 dark:text-emerald-300 shrink-0">
-                +{formatBRL(kq.valorBonusFontes)}
+                ) : (
+                  <span className="text-emerald-700 dark:text-emerald-400">
+                    0% (Todos em dia)
+                  </span>
+                )}
               </div>
-            )}
+            </div>
+            <div className="font-heading font-black text-base tabular text-slate-900 dark:text-white">
+              {kq.valorPenalidadeIndicadores > 0
+                ? `-${formatBRL(kq.valorPenalidadeIndicadores)}`
+                : "R$ 0,00"}
+            </div>
           </div>
 
-          {/* PPR Final do Gabriel */}
           <div className="lg:col-span-2 text-left lg:text-right">
             <div className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400 flex items-center lg:justify-end gap-1">
               <Award className="w-3.5 h-3.5 text-emerald-600" />
               <span>PPR {cfg.liderNome}</span>
             </div>
-            <div
-              className={`font-heading font-black text-2xl tabular ${
-                kq.anulouPorMinimo
-                  ? "text-rose-600 dark:text-rose-400"
-                  : "text-emerald-700 dark:text-emerald-300"
-              }`}
-            >
+            <div className="font-heading font-black text-2xl tabular text-[#007a36] dark:text-emerald-300">
               {formatBRL(kq.premioFinal)}
             </div>
           </div>
         </div>
 
-        {/* OS 4 INDICADORES COMPLEMENTARES (+20%) DO GABRIEL */}
-        <div className="space-y-2.5">
-          <div className="text-xs font-heading font-bold text-slate-700 dark:text-slate-200">
-            Indicadores de Bônus (+20%) e Auditoria Externa do {cfg.liderNome}:
+        {/* OS 4 INDICADORES DE PENALIZAÇÃO (20%) DO GABRIEL */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          {/* 1. Eficiência Líquida da Fábrica (Auto) */}
+          <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/30 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold text-slate-900 dark:text-white">
+                Eficiência da Fábrica
+              </span>
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                Perda -{cfg.penalidadeProducaoPct}%
+              </span>
+            </div>
+            <div className="h-9 px-3 rounded-xl border border-cyan-200 dark:border-cyan-800 bg-white/80 dark:bg-slate-900 flex items-center justify-between font-heading font-black tabular">
+              <span>{kq.eficienciaLiquidaPlantaPct.toFixed(1).replace(".", ",")}%</span>
+              <span
+                className={
+                  kq.avaliacoesFontes[0]?.atingiuMeta
+                    ? "text-emerald-600 text-[10px]"
+                    : "text-rose-600 text-[10px]"
+                }
+              >
+                {kq.avaliacoesFontes[0]?.atingiuMeta
+                  ? "OK (0%)"
+                  : `-${kq.avaliacoesFontes[0]?.penalidadeAplicadaPct}%`}
+              </span>
+            </div>
+            <div className="text-[10px] text-slate-500 tabular">
+              Meta ≥ {cfg.metaProducaoFabricaPct}% (automático do Passo 1)
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-            {/* 1. Produção Média da Fábrica (Auto) */}
-            <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/30 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-heading font-extrabold text-slate-900 dark:text-white flex items-center gap-1">
-                  Produção Fábrica
-                  <InfoTooltip
-                    title="Vínculo com a Produção"
-                    text="Vem automaticamente da média das 62 pessoas dos 4 setores. Garante que a Qualidade caminhe junto com o ritmo da fábrica."
-                  />
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black bg-cyan-100 text-cyan-900 dark:bg-cyan-900 dark:text-cyan-200">
-                  Auto
-                </span>
-              </div>
-              <div className="h-9 px-3 rounded-xl border border-cyan-200 dark:border-cyan-800 bg-white/80 dark:bg-slate-900 flex items-center justify-between font-heading font-black tabular text-cyan-900 dark:text-cyan-200">
-                <span>{kq.producaoMediaFabricaPct.toFixed(1).replace(".", ",")}%</span>
-                <span className="text-[10px] text-emerald-600 dark:text-emerald-400">
-                  {kq.avaliacoesFontes[0]?.status === "anulou"
-                    ? "ZEROU"
-                    : `+${kq.avaliacoesFontes[0]?.bonusGanhoPct ?? 0}%`}
-                </span>
-              </div>
-              <div className="text-[10px] text-slate-500 tabular">
-                Meta ≥ {cfg.metaProducaoFabricaPct}% · Mín ≥ {cfg.minProducaoFabricaPct}%
-              </div>
+          {/* 2. Reclamação Cliente */}
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold text-slate-900 dark:text-white">
+                Reclamação Cliente
+              </span>
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                Perda -{cfg.penalidadeReclamacaoPct}%
+              </span>
             </div>
-
-            {/* 2. Reclamação / Devolução de Cliente Externo */}
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-heading font-extrabold text-slate-900 dark:text-white flex items-center gap-1">
-                  Reclamação Cliente
-                  <InfoTooltip
-                    title="Trava Anti-Conflito (Cliente Final)"
-                    text="Percentual de pedidos/lotes com devolução ou reclamação externa no mês. Impede notas internas artificiais: se passar defeito para o cliente acima do mínimo, zera o prêmio."
-                  />
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                  Preencha
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  step="0.05"
-                  min={0}
-                  value={cfg.reclamacaoClientePct}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (!Number.isNaN(v)) {
-                      atualizarLiderQualidade({
-                        reclamacaoClientePct: Math.max(0, v),
-                      });
-                    }
-                  }}
-                  className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular text-slate-900 dark:text-white"
-                />
-                <span className="font-bold text-slate-500">%</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-500 tabular">
-                <span>
-                  Meta ≤ {cfg.metaReclamacaoPct}% · Mín ≤ {cfg.minReclamacaoPct}%
-                </span>
-                <strong className="text-emerald-700 dark:text-emerald-400">
-                  {kq.avaliacoesFontes[1]?.status === "anulou"
-                    ? "ZEROU"
-                    : `+${kq.avaliacoesFontes[1]?.bonusGanhoPct ?? 0}%`}
-                </strong>
-              </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                step="0.05"
+                min={0}
+                value={cfg.reclamacaoClientePct}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) {
+                    atualizarLiderQualidade({
+                      reclamacaoClientePct: Math.max(0, v),
+                    });
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular"
+              />
+              <span className="font-bold text-slate-500">%</span>
             </div>
-
-            {/* 3. Auditorias & RNCs em Dia */}
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-heading font-extrabold text-slate-900 dark:text-white flex items-center gap-1">
-                  Auditorias em Dia
-                  <InfoTooltip
-                    title="Rotina de Auditoria 5S, Quadros e RNC"
-                    text="Percentual das auditorias semanais dos 4 setores e tratativas de RNC realizadas dentro do prazo no mês."
-                  />
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                  Preencha
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  step="5"
-                  min={0}
-                  max={100}
-                  value={cfg.auditoriasRncPct}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (!Number.isNaN(v)) {
-                      atualizarLiderQualidade({
-                        auditoriasRncPct: Math.max(0, Math.min(100, v)),
-                      });
-                    }
-                  }}
-                  className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular text-slate-900 dark:text-white"
-                />
-                <span className="font-bold text-slate-500">%</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-500 tabular">
-                <span>
-                  Meta {cfg.metaAuditoriasPct}% · Mín ≥ {cfg.minAuditoriasPct}%
-                </span>
-                <strong className="text-emerald-700 dark:text-emerald-400">
-                  {kq.avaliacoesFontes[2]?.status === "anulou"
-                    ? "ZEROU"
-                    : `+${kq.avaliacoesFontes[2]?.bonusGanhoPct ?? 0}%`}
-                </strong>
-              </div>
+            <div className="flex justify-between text-[10px] text-slate-500 tabular">
+              <span>Meta ≤ {cfg.metaReclamacaoPct}%</span>
+              <strong
+                className={
+                  kq.avaliacoesFontes[1]?.atingiuMeta
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }
+              >
+                {kq.avaliacoesFontes[1]?.atingiuMeta
+                  ? "OK (0%)"
+                  : `-${kq.avaliacoesFontes[1]?.penalidadeAplicadaPct}%`}
+              </strong>
             </div>
+          </div>
 
-            {/* 4. Assiduidade Pessoal */}
-            <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
-              <div className="flex items-center justify-between gap-1">
-                <span className="font-heading font-extrabold text-slate-900 dark:text-white flex items-center gap-1">
-                  Faltas / Atrasos Dele
-                  <InfoTooltip
-                    title="Assiduidade do Líder de Qualidade"
-                    text="Percentual de faltas ou atrasos injustificados do próprio líder de Qualidade no mês (0% garante o bônus)."
-                    align="right"
-                  />
-                </span>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-heading font-black bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300">
-                  Preencha
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <input
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  value={cfg.faltasAtrasosPessoalPct}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (!Number.isNaN(v)) {
-                      atualizarLiderQualidade({
-                        faltasAtrasosPessoalPct: Math.max(0, v),
-                      });
-                    }
-                  }}
-                  className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular text-slate-900 dark:text-white"
-                />
-                <span className="font-bold text-slate-500">%</span>
-              </div>
-              <div className="flex justify-between text-[10px] text-slate-500 tabular">
-                <span>
-                  Meta {cfg.metaAssiduidadePct}% · Mín ≤ {cfg.minAssiduidadePct}%
-                </span>
-                <strong className="text-emerald-700 dark:text-emerald-400">
-                  {kq.avaliacoesFontes[3]?.status === "anulou"
-                    ? "ZEROU"
-                    : `+${kq.avaliacoesFontes[3]?.bonusGanhoPct ?? 0}%`}
-                </strong>
-              </div>
+          {/* 3. Auditorias em Dia */}
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold text-slate-900 dark:text-white">
+                Auditorias em Dia
+              </span>
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                Perda -{cfg.penalidadeAuditoriasPct}%
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                step="5"
+                min={0}
+                max={100}
+                value={cfg.auditoriasRncPct}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) {
+                    atualizarLiderQualidade({
+                      auditoriasRncPct: Math.max(0, Math.min(100, v)),
+                    });
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular"
+              />
+              <span className="font-bold text-slate-500">%</span>
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-500 tabular">
+              <span>Meta ≥ {cfg.metaAuditoriasPct}%</span>
+              <strong
+                className={
+                  kq.avaliacoesFontes[2]?.atingiuMeta
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }
+              >
+                {kq.avaliacoesFontes[2]?.atingiuMeta
+                  ? "OK (0%)"
+                  : `-${kq.avaliacoesFontes[2]?.penalidadeAplicadaPct}%`}
+              </strong>
+            </div>
+          </div>
+
+          {/* 4. Assiduidade Pessoal */}
+          <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="font-heading font-extrabold text-slate-900 dark:text-white">
+                Faltas / Atrasos Dele
+              </span>
+              <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
+                Perda -{cfg.penalidadeAssiduidadePct}%
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                step="0.5"
+                min={0}
+                value={cfg.faltasAtrasosPessoalPct}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  if (!Number.isNaN(v)) {
+                    atualizarLiderQualidade({
+                      faltasAtrasosPessoalPct: Math.max(0, v),
+                    });
+                  }
+                }}
+                className="w-full h-9 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black tabular"
+              />
+              <span className="font-bold text-slate-500">%</span>
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-500 tabular">
+              <span>Meta ≤ {cfg.metaAssiduidadePct}%</span>
+              <strong
+                className={
+                  kq.avaliacoesFontes[3]?.atingiuMeta
+                    ? "text-emerald-700 dark:text-emerald-400"
+                    : "text-rose-600 dark:text-rose-400"
+                }
+              >
+                {kq.avaliacoesFontes[3]?.atingiuMeta
+                  ? "OK (0%)"
+                  : `-${kq.avaliacoesFontes[3]?.penalidadeAplicadaPct}%`}
+              </strong>
             </div>
           </div>
         </div>
@@ -554,17 +545,17 @@ export function AvaliacaoQualidadeView({
           variant="porcelain"
           size="sm"
           icon={<ArrowLeft className="w-4 h-4" />}
-          onClick={onVoltarFormulario}
+          onClick={onVoltarProducao}
         >
-          Voltar ao Passo 1 (Formulário)
+          Voltar ao Passo 1 (Produção &amp; Horas)
         </GlassCapsuleButton>
 
         <GlassCapsuleButton
-          variant="cyan"
+          variant="emerald"
           icon={<ArrowRight className="w-4 h-4" />}
-          onClick={onAvancarParaLideres}
+          onClick={onAvancarParaConsolidado}
         >
-          Próximo Passo: Ver Resultado dos 6 Líderes
+          Próximo Passo: Resultado Consolidado dos 6 Líderes
         </GlassCapsuleButton>
       </div>
     </div>

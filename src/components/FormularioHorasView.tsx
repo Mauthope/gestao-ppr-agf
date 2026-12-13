@@ -40,6 +40,7 @@ import { InfoTooltip } from "./ui/info-tooltip";
 interface FormularioHorasViewProps {
   initialSetorId?: string;
   onAvancarParaLideres: () => void;
+  embedded?: boolean;
 }
 
 interface SituacaoOption {
@@ -139,6 +140,7 @@ const FILTRO_SITUACAO_PILLS: Array<{ id: FiltroSituacaoHoras; label: string }> =
 export function FormularioHorasView({
   initialSetorId,
   onAvancarParaLideres,
+  embedded = false,
 }: FormularioHorasViewProps) {
   const {
     state,
@@ -486,39 +488,41 @@ export function FormularioHorasView({
       </div>
 
       {/* GUIA VISUAL DO PASSO 1 */}
-      <div className="print:hidden glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-blue-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 border-cyan-200 dark:border-cyan-800/60">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              1
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 1: Central de Horas Extras, Faltas e Ocorrências
-                </h2>
-                <InfoTooltip
-                  title="Tudo centralizado nesta aba"
-                  text="Lance em um único lugar Horas Extras, Atrasos, Saídas durante o expediente, Faltas e Atestados (horas ou dias). Informe os horários reais direto em Início e Término — o Passo 3 e os indicadores dos líderes atualizam automaticamente."
-                />
+      {!embedded && (
+        <div className="print:hidden glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-blue-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 border-cyan-200 dark:border-cyan-800/60">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+                1
               </div>
-              <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Passe os horários reais direto em <strong>Início</strong> e{" "}
-                <strong>Término</strong>. Use os filtros abaixo para gerar relatórios transparentes por setor e situação para os líderes.
-              </p>
+              <div>
+                <div className="flex items-center gap-1.5">
+                  <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                    Diário Detalhado de Horas Extras, Faltas e Ocorrências
+                  </h2>
+                  <InfoTooltip
+                    title="Lançamento Diário Opcional"
+                    text="Lance Horas Extras, Atrasos, Saídas, Faltas e Atestados dia a dia. As Horas Extras reduzem proporcionalmente as portas líquidas do setor no PPR."
+                  />
+                </div>
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                  Passe os horários reais direto em <strong>Início</strong> e{" "}
+                  <strong>Término</strong>.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <GlassCapsuleButton
-            variant="primary"
-            size="sm"
-            icon={<ArrowRight className="w-4 h-4" />}
-            onClick={onAvancarParaLideres}
-          >
-            Ir para o Passo 2
-          </GlassCapsuleButton>
+            <GlassCapsuleButton
+              variant="primary"
+              size="sm"
+              icon={<ArrowRight className="w-4 h-4" />}
+              onClick={onAvancarParaLideres}
+            >
+              Ir para o Passo 2
+            </GlassCapsuleButton>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* BLOCO DE LANÇAMENTO UNIFICADO */}
       <section className="print:hidden glow-card p-5 sm:p-6 space-y-5">
@@ -1491,18 +1495,20 @@ export function FormularioHorasView({
       </section>
 
       {/* RODAPÉ DE CONDUÇÃO */}
-      <div className="print:hidden flex flex-wrap items-center justify-between gap-3 pt-1">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          Tudo salvo automaticamente no navegador. Quando terminar os lançamentos, avance para o Passo 2.
-        </span>
-        <GlassCapsuleButton
-          variant="cyan"
-          icon={<ArrowRight className="w-4 h-4" />}
-          onClick={onAvancarParaLideres}
-        >
-          Próximo Passo: Avaliação da Qualidade ({state.liderQualidade.liderNome})
-        </GlassCapsuleButton>
-      </div>
+      {!embedded && (
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-3 pt-1">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            Tudo salvo automaticamente no navegador. Quando terminar os lançamentos, avance para o Passo 2.
+          </span>
+          <GlassCapsuleButton
+            variant="cyan"
+            icon={<ArrowRight className="w-4 h-4" />}
+            onClick={onAvancarParaLideres}
+          >
+            Próximo Passo: Indicadores &amp; Qualidade
+          </GlassCapsuleButton>
+        </div>
+      )}
     </div>
   );
 }

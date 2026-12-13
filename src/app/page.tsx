@@ -4,30 +4,27 @@ import React, { useState } from "react";
 import {
   CheckCircle2,
   ClipboardCheck,
-  ClipboardList,
+  Clock,
+  DoorOpen,
   FileSpreadsheet,
   Scale,
   SlidersHorizontal,
-  Users,
 } from "lucide-react";
 import { PPRProvider, usePPR } from "@/context/PPRContext";
-import { formatHorasDecimais } from "@/services/pprCalculator";
+import {
+  formatHorasDecimais,
+  formatPortasDecimais,
+} from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
 import { SquircleKpiCard } from "@/components/ui/squircle-kpi-card";
-import { ApuracaoLideresView } from "@/components/ApuracaoLideresView";
+import { ProducaoEHorasView } from "@/components/ProducaoEHorasView";
 import { AvaliacaoQualidadeView } from "@/components/AvaliacaoQualidadeView";
-import { FormularioHorasView } from "@/components/FormularioHorasView";
 import { ResultadoConsolidadoView } from "@/components/ResultadoConsolidadoView";
 import { RegrasFontesView } from "@/components/RegrasFontesView";
 import { FechamentoPPRModal } from "@/components/FechamentoPPRModal";
 
-type ActiveStep =
-  | "formulario"
-  | "qualidade"
-  | "apuracao"
-  | "consolidado"
-  | "regras";
+type ActiveStep = "producao" | "indicadores" | "consolidado" | "regras";
 
 function DashboardContent() {
   const {
@@ -36,31 +33,21 @@ function DashboardContent() {
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
+    somaPesosIndicadoresPct,
+    fechamento100Ok,
     toastMessage,
   } = usePPR();
-  const [activeStep, setActiveStep] = useState<ActiveStep>("formulario");
-  const [formularioSetorId, setFormularioSetorId] = useState<string | undefined>(
-    undefined
-  );
+  const [activeStep, setActiveStep] = useState<ActiveStep>("producao");
   const [fechamentoOpen, setFechamentoOpen] = useState(false);
 
-  const totalHorasFormulario = resultadosSetores.reduce(
-    (acc, r) => acc + r.totalHorasFormulario,
-    0
-  );
-  const totalHorasDescontosForm = resultadosSetores.reduce(
-    (acc, r) => acc + r.totalHorasDescontosFormulario,
-    0
-  );
-  const totalHorasAtestadoForm = resultadosSetores.reduce(
-    (acc, r) => acc + r.totalHorasAtestado,
-    0
-  );
-  const totalRegistros = resultadosSetores.reduce(
-    (acc, r) => acc + r.totalRegistrosFormulario,
-    0
-  );
-  const totalLideres = state.setores.length + 2; // Setores + Qualidade + Geral
+  const fp = resultadoGeral.funilPlanta;
+  const totalLideres = state.setores.length + 2;
+
+  const lideresSemPerda = [
+    resultadoGeral.penalidadeAplicadaPct <= 0,
+    resultadoQualidade.penalidadeAplicadaPct <= 0,
+    ...resultadosSetores.map((r) => r.penalidadeAplicadaPct <= 0),
+  ].filter(Boolean).length;
 
   const steps: Array<{
     id: ActiveStep;
@@ -69,46 +56,36 @@ function DashboardContent() {
     accent: string;
   }> = [
     {
-      id: "formulario",
-      label: "1. Formulário de Horas",
-      icon: <ClipboardList className="w-4 h-4" />,
+      id: "producao",
+      label: "1. Produção & Horas (80%)",
+      icon: <DoorOpen className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-cyan-400 via-sky-500 to-blue-600 text-white shadow-[0_10px_22px_-4px_rgba(14,165,233,0.6)] border-cyan-300/60",
     },
     {
-      id: "qualidade",
-      label: `2. Qualidade (${state.liderQualidade.liderNome})`,
+      id: "indicadores",
+      label: `2. Indicadores & Qualidade (${somaPesosIndicadoresPct}%)`,
       icon: <ClipboardCheck className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-[0_10px_22px_-4px_rgba(245,158,11,0.55)] border-amber-200/80",
     },
     {
-      id: "apuracao",
-      label: `3. Líderes & Geral (${state.liderGeral.liderNome})`,
-      icon: <Users className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-emerald-400 via-emerald-500 to-teal-600 text-white shadow-[0_10px_22px_-4px_rgba(16,185,129,0.55)] border-emerald-300/60",
-    },
-    {
       id: "consolidado",
-      label: "4. Resultado Consolidado",
+      label: "3. Resultado Consolidado (6 Líderes)",
       icon: <FileSpreadsheet className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-[#00b050] via-[#009944] to-emerald-800 text-white shadow-[0_10px_22px_-4px_rgba(0,153,68,0.55)] border-emerald-300/60",
     },
     {
       id: "regras",
-      label: "5. Regras e Tabelas",
+      label: fechamento100Ok
+        ? "4. Indicadores (100%) & Tabelas"
+        : `4. Indicadores (${80 + somaPesosIndicadoresPct}%) & Tabelas`,
       icon: <SlidersHorizontal className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
     },
   ];
-
-  const handleAbrirFormularioSetor = (setorId: string) => {
-    setFormularioSetorId(setorId);
-    setActiveStep("formulario");
-  };
 
   return (
     <div className="ppr-print-root min-h-screen w-full max-w-full overflow-x-hidden print:overflow-visible flex flex-col">
@@ -119,47 +96,47 @@ function DashboardContent() {
         <section className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SquircleKpiCard
             badgeNumber={1}
-            title="Passo 1 · Formulário"
-            value={`+${formatHorasDecimais(totalHorasFormulario)}`}
-            subtitle={
-              totalHorasDescontosForm > 0 || totalHorasAtestadoForm > 0
-                ? `${totalRegistros} lanç. • -${formatHorasDecimais(totalHorasDescontosForm)} ocorr. / ${formatHorasDecimais(totalHorasAtestadoForm)} atest.`
-                : `${totalRegistros} lançamentos • ${resultadoGeral.totalFuncionariosPlanta} pessoas`
-            }
-            tooltip="Resumo da Central de Horas no mês: Horas Extras somadas (+), ocorrências de falta/atraso/saída (-) e atestados justificados."
-            icon={ClipboardList}
+            title="Produção vs. Meta"
+            value={`${formatPortasDecimais(state.portasProduzidasMes)} / ${formatPortasDecimais(state.metaPortasMes)}`}
+            subtitle={`Bruto: ${((state.portasProduzidasMes / Math.max(1, state.metaPortasMes)) * 100).toFixed(1).replace(".", ",")}% da meta padrão`}
+            tooltip="Volume de portas entregues no mês frente à Meta Padrão ajustável (peso 80% do modelo PPR)."
+            icon={DoorOpen}
             color="blue"
-            active={activeStep === "formulario"}
-            onClick={() => setActiveStep("formulario")}
+            active={activeStep === "producao"}
+            onClick={() => setActiveStep("producao")}
           />
           <SquircleKpiCard
             badgeNumber={2}
-            title={`Passo 2 · ${state.liderQualidade.liderNome}`}
-            value={formatBRL(resultadoQualidade.premioFinal)}
-            subtitle={`Índice Qualidade: ${resultadoQualidade.indiceQualidadePct.toFixed(1).replace(".", ",")}%`}
-            tooltip={`Etapa onde ${state.liderQualidade.liderNome} avalia Retrabalho, Gestão de Quadros e 5S dos setores e calcula o próprio PPR da Qualidade.`}
-            icon={ClipboardCheck}
+            title="Penalidade Horas Extras"
+            value={
+              fp.portasPenalidadeHE > 0
+                ? `-${formatPortasDecimais(fp.portasPenalidadeHE)} portas`
+                : "0 portas"
+            }
+            subtitle={`Líquido planta: ${formatPortasDecimais(fp.portasLiquidasPPR)} p. (${formatHorasDecimais(fp.horasExtrasConsideradas)} HE)`}
+            tooltip="Quantidade equivalente de portas descontada da produção por uso de Horas Extras na fábrica."
+            icon={Clock}
             color="amber"
-            active={activeStep === "qualidade"}
-            onClick={() => setActiveStep("qualidade")}
+            active={activeStep === "producao"}
+            onClick={() => setActiveStep("producao")}
           />
           <SquircleKpiCard
             badgeNumber={3}
-            title={`Passo 3 · ${state.liderGeral.liderNome} & Setores`}
-            value={formatBRL(resultadoGeral.premioFinal)}
-            subtitle={`PPR ${state.liderGeral.liderNome} • ${totalLideres} líderes ativos`}
-            tooltip={`Mostra o resultado automático da Líder Geral (${state.liderGeral.liderNome}), da Qualidade e dos ${state.setores.length} líderes de setor.`}
-            icon={Users}
+            title={`Indicadores (${somaPesosIndicadoresPct}%)`}
+            value={`${lideresSemPerda} / ${totalLideres} sem perda`}
+            subtitle={`80% Produção + ${somaPesosIndicadoresPct}% Indicadores = ${80 + somaPesosIndicadoresPct}%`}
+            tooltip="Indicadores de penalização: bater a meta mantém 100% do prêmio (0% perda); não bater desconta o percentual configurado."
+            icon={ClipboardCheck}
             color="violet"
-            active={activeStep === "apuracao"}
-            onClick={() => setActiveStep("apuracao")}
+            active={activeStep === "indicadores"}
+            onClick={() => setActiveStep("indicadores")}
           />
           <SquircleKpiCard
             badgeNumber={4}
-            title="Folha PPR Total"
+            title="Folha PPR Liderança"
             value={formatBRL(totalFolhaMes)}
-            subtitle={`Soma dos ${totalLideres} líderes — ver consolidado`}
-            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando o valor de cada nota de bônus (até +20%) e travas mínimas. Clique para abrir a tabela detalhada de pagamento."
+            subtitle={`Soma dos ${totalLideres} líderes — ver demonstrativo`}
+            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando as portas líquidas e eventuais descontos de indicadores."
             icon={Scale}
             color="emerald"
             active={activeStep === "consolidado"}
@@ -167,7 +144,7 @@ function DashboardContent() {
           />
         </section>
 
-        {/* STEPPER GUIADO (TACTILE PILL TABS) */}
+        {/* STEPPER GUIADO (4 ETAPAS PRÁTICAS) */}
         <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
@@ -201,41 +178,32 @@ function DashboardContent() {
             className="text-xs px-4 py-2 rounded-full bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-heading font-bold flex items-center gap-1.5 hover:border-emerald-500 cursor-pointer transition-colors"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Siga 1 → 2 → 3 → 4 e finalize em Fechar Mês</span>
+            <span>Siga 1 → 2 → 3 e finalize em Fechar Mês</span>
           </button>
         </div>
 
         {/* CONTEÚDO DO PASSO ATIVO */}
-        {activeStep === "formulario" && (
-          <FormularioHorasView
-            key={`${state.competenciaAtual}-${formularioSetorId ?? "default"}`}
-            initialSetorId={formularioSetorId}
-            onAvancarParaLideres={() => setActiveStep("qualidade")}
+        {activeStep === "producao" && (
+          <ProducaoEHorasView
+            onAvancarParaIndicadores={() => setActiveStep("indicadores")}
           />
         )}
-        {activeStep === "qualidade" && (
+        {activeStep === "indicadores" && (
           <AvaliacaoQualidadeView
-            onVoltarFormulario={() => setActiveStep("formulario")}
-            onAvancarParaLideres={() => setActiveStep("apuracao")}
-          />
-        )}
-        {activeStep === "apuracao" && (
-          <ApuracaoLideresView
-            onAbrirFormularioSetor={handleAbrirFormularioSetor}
-            onAbrirQualidade={() => setActiveStep("qualidade")}
-            onAbrirFontes={() => setActiveStep("regras")}
-            onAbrirFechamento={() => setFechamentoOpen(true)}
+            onVoltarProducao={() => setActiveStep("producao")}
+            onAvancarParaConsolidado={() => setActiveStep("consolidado")}
+            onAbrirRegrasIndicadores={() => setActiveStep("regras")}
           />
         )}
         {activeStep === "consolidado" && (
           <ResultadoConsolidadoView
-            onVoltarLideres={() => setActiveStep("apuracao")}
+            onVoltarIndicadores={() => setActiveStep("indicadores")}
             onAbrirFechamento={() => setFechamentoOpen(true)}
           />
         )}
         {activeStep === "regras" && (
           <RegrasFontesView
-            onVoltarParaLideres={() => setActiveStep("apuracao")}
+            onVoltarParaConsolidado={() => setActiveStep("consolidado")}
             onAbrirFechamento={() => setFechamentoOpen(true)}
           />
         )}

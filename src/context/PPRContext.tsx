@@ -9,12 +9,8 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
+import { AGF_SEED_STATE, FONTES_PADRAO_AGF } from "@/data/agfSeedData";
 import {
-  AGF_SEED_STATE,
-  FAIXAS_PRODUCAO_OPERACIONAL,
-} from "@/data/agfSeedData";
-import {
-  calcularDetalheBonusPorFonte,
   calcularHorasApontamento,
   calcularLiderGeral,
   calcularLiderQualidade,
@@ -27,7 +23,6 @@ import { formatBRL } from "@/lib/utils";
 import type {
   ApontamentoFormularioHoras,
   AvaliacaoQualidadeSetor,
-  BaseEficienciaColaborador,
   ConfigLiderGeral,
   ConfigLiderQualidade,
   FechamentoMensal,
@@ -44,16 +39,92 @@ import type {
   ValorFonteSetor,
 } from "@/types/ppr";
 
-const STORAGE_KEY = "gestao_ppr_agf_state_v3";
+const STORAGE_KEY = "gestao_ppr_agf_state_v4";
 const emptySubscribe = () => () => {};
 
-function normalizarEstadoRestaurado(raw: PPRDatabaseState): PPRDatabaseState {
+function rebalancearPesosFontes(
+  fontes: FonteMeta[],
+  alvoTotalPct = 20
+): FonteMeta[] {
+  if (fontes.length === 0) return fontes;
+  const somaAtual = fontes.reduce(
+    (acc, f) => acc + Math.max(0, Number(f.penalidadePct) || 0),
+    0
+  );
+
+  let pesos: number[];
+  if (somaAtual <= 0) {
+    const igual = Number((alvoTotalPct / fontes.length).toFixed(1));
+    pesos = fontes.map(() => igual);
+  } else {
+    pesos = fontes.map((f) =>
+      Number(
+        (
+          ((Math.max(0, Number(f.penalidadePct) || 0) / somaAtual) *
+            alvoTotalPct)
+        ).toFixed(1)
+      )
+    );
+  }
+
+  // Ajusta décimo residual no maior indicador para fechar exatamente em alvoTotalPct
+  const somaArred = Number(pesos.reduce((a, b) => a + b, 0).toFixed(1));
+  const diff = Number((alvoTotalPct - somaArred).toFixed(1));
+  if (diff !== 0) {
+    let idxMaior = 0;
+    pesos.forEach((p, i) => {
+      if (p > pesos[idxMaior]) idxMaior = i;
+    });
+    pesos[idxMaior] = Number(Math.max(0, pesos[idxMaior] + diff).toFixed(1));
+  }
+
+  return fontes.map((f, idx) => ({
+    ...f,
+    penalidadePct: pesos[idx],
+  }));
+}
+
+function normalizarEstadoRestaurado(
+  raw: Partial<PPRDatabaseState>
+): PPRDatabaseState {
+  const diasUteis = Math.max(1, Math.min(31, Number(raw.diasUteisMes) || 22));
+  const horasDia = Math.max(1, Math.min(24, Number(raw.horasPadraoDia) || 8));
+  const horasNormaisFunc = Math.max(
+    1,
+    Number(raw.horasNormaisPorFuncionarioMes) || diasUteis * horasDia
+  );
+
+  // Normaliza fontes (incluindo eventual JSON legado)
+  const fontesBrutas =
+    raw.fontes && raw.fontes.length > 0 ? raw.fontes : FONTES_PADRAO_AGF;
+  const fontesNormalizadas: FonteMeta[] = fontesBrutas
+    .filter((f) => f.origemDados !== "formulario_he" || !f.fixa)
+    .map((f) => ({
+      id: f.id,
+      nome: f.nome,
+      unidade: f.unidade ?? "%",
+      direcao: f.direcao ?? "menor",
+      metaAlvo:
+        typeof f.metaAlvo === "number"
+          ? f.metaAlvo
+          : typeof f.metaBonus === "number"
+            ? f.metaBonus
+            : 0,
+      penalidadePct:
+        typeof f.penalidadePct === "number"
+          ? f.penalidadePct
+          : typeof f.bonusPct === "number"
+            ? f.bonusPct
+            : 4,
+      origemDados: f.origemDados ?? "manual",
+      fixa: f.fixa,
+    }));
+
   const apontamentos = (raw.apontamentos ?? []).map((ap) => {
     const tipo = resolverTipoApontamento(ap);
     let horaInicio = ap.horaInicio;
     let chegadaReal = ap.chegadaReal;
 
-    // Migração suave de registros legados com 'chegadaReal' -> horário real direto no Início
     if (tipo === "hora_extra" && chegadaReal) {
       const mIni = parseHoraParaMinutos(horaInicio);
       const mCheg = parseHoraParaMinutos(chegadaReal);
@@ -65,24 +136,47 @@ function normalizarEstadoRestaurado(raw: PPRDatabaseState): PPRDatabaseState {
 
     return {
       ...ap,
+      horaInicio,
       tipo,
       chegadaReal,
     };
   });
 
+  const setores = (raw.setores ?? AGF_SEED_STATE.setores).map((s) => ({
+    ...s,
+    usarProducaoFabrica: s.usarProducaoFabrica ?? true,
+    usarHorasExtrasManuais: s.usarHorasExtrasManuais ?? false,
+    horasExtrasManuaisMes: s.horasExtrasManuaisMes ?? 0,
+    faltasExtrasSemNome: s.faltasExtrasSemNome ?? 0,
+    valoresFontes: s.valoresFontes ?? [],
+  }));
+
+  const lqRaw = (raw.liderQualidade ??
+    AGF_SEED_STATE.liderQualidade) as Partial<ConfigLiderQualidade>;
+  const liderQualidade: ConfigLiderQualidade = {
+    ...AGF_SEED_STATE.liderQualidade,
+    ...lqRaw,
+    penalidadeProducaoPct: lqRaw.penalidadeProducaoPct ?? 5,
+    penalidadeReclamacaoPct: lqRaw.penalidadeReclamacaoPct ?? 5,
+    penalidadeAuditoriasPct: lqRaw.penalidadeAuditoriasPct ?? 5,
+    penalidadeAssiduidadePct: lqRaw.penalidadeAssiduidadePct ?? 5,
+  };
+
   return {
+    ...AGF_SEED_STATE,
     ...raw,
-    horasPadraoDia: raw.horasPadraoDia ?? 8,
-    descontarAtestadoNaProducao: raw.descontarAtestadoNaProducao ?? true,
+    metaPortasMes: Math.max(1, Number(raw.metaPortasMes) || 1800),
+    portasProduzidasMes: Math.max(0, Number(raw.portasProduzidasMes ?? 1850)),
+    diasUteisMes: diasUteis,
+    horasPadraoDia: horasDia,
+    horasNormaisPorFuncionarioMes: horasNormaisFunc,
     contarSaidaEmAtrasos: raw.contarSaidaEmAtrasos ?? true,
-    baseEficienciaColaborador: raw.baseEficienciaColaborador ?? "individual",
-    aplicarBonusSetorColaborador: raw.aplicarBonusSetorColaborador ?? true,
-    zerarColaboradorPorFaltaIndividual:
-      raw.zerarColaboradorPorFaltaIndividual ?? true,
-    faixasProducaoOperacional:
-      raw.faixasProducaoOperacional && raw.faixasProducaoOperacional.length > 0
-        ? raw.faixasProducaoOperacional
-        : FAIXAS_PRODUCAO_OPERACIONAL,
+    pesoEficienciaPrincipalPct: 80,
+    orcamentoIndicadoresPct: 20,
+    fontes:
+      fontesNormalizadas.length > 0 ? fontesNormalizadas : FONTES_PADRAO_AGF,
+    setores,
+    liderQualidade,
     apontamentos,
   };
 }
@@ -119,17 +213,17 @@ interface PPRContextValue {
   resultadoQualidade: ResultadoLiderQualidade;
   resultadoGeral: ResultadoLiderGeral;
   totalFolhaMes: number;
-  totalFolhaColaboradores: number;
-  totalFolhaGeral: number;
+  somaPesosIndicadoresPct: number;
+  fechamento100Ok: boolean;
   setCompetenciaAtual: (competencia: string) => void;
+  setMetaPortasMes: (meta: number) => void;
+  setPortasProduzidasMes: (portas: number) => void;
   setDiasUteisMes: (dias: number) => void;
   setHorasPadraoDia: (horas: number) => void;
-  setDescontarAtestadoNaProducao: (descontar: boolean) => void;
+  setHorasNormaisPorFuncionarioMes: (horas: number) => void;
   setContarSaidaEmAtrasos: (contar: boolean) => void;
-  setBaseEficienciaColaborador: (modo: BaseEficienciaColaborador) => void;
-  setAplicarBonusSetorColaborador: (aplicar: boolean) => void;
-  setZerarColaboradorPorFaltaIndividual: (zerar: boolean) => void;
-  setTetoBonusFontesPct: (teto: number) => void;
+  balancearIndicadoresPara20Pct: () => void;
+  balancearIndicadoresQualidadePara20Pct: () => void;
   adicionarSetor: (
     nome: string,
     liderNome: string,
@@ -164,11 +258,14 @@ interface PPRContextValue {
     fonteId: string,
     patch: Partial<ValorFonteSetor>
   ) => void;
-  adicionarFonte: (fonte: Omit<FonteMeta, "id">) => void;
+  adicionarFonte: (
+    fonte: Omit<FonteMeta, "id">,
+    rebalancearAuto?: boolean
+  ) => void;
   atualizarFonte: (fonteId: string, patch: Partial<FonteMeta>) => void;
-  removerFonte: (fonteId: string) => void;
+  removerFonte: (fonteId: string, rebalancearAuto?: boolean) => void;
   atualizarFaixaProducao: (
-    tabela: "operacional" | "setor" | "geral",
+    tabela: "setor" | "geral",
     eficiencia: number,
     premio: number
   ) => void;
@@ -205,7 +302,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
-          const parsed = JSON.parse(raw) as PPRDatabaseState;
+          const parsed = JSON.parse(raw) as Partial<PPRDatabaseState>;
           if (
             parsed?.setores?.length &&
             parsed?.liderQualidade &&
@@ -271,67 +368,123 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     );
   }, [resultadosSetores, resultadoQualidade, resultadoGeral]);
 
-  const totalFolhaColaboradores = useMemo(() => {
+  const somaPesosIndicadoresPct = useMemo(() => {
     return Number(
-      resultadosSetores
-        .reduce((acc, r) => acc + r.totalPremioColaboradoresSetor, 0)
-        .toFixed(2)
+      state.fontes
+        .reduce((acc, f) => acc + Math.max(0, Number(f.penalidadePct) || 0), 0)
+        .toFixed(1)
     );
-  }, [resultadosSetores]);
+  }, [state.fontes]);
 
-  const totalFolhaGeral = useMemo(() => {
-    return Number((totalFolhaMes + totalFolhaColaboradores).toFixed(2));
-  }, [totalFolhaMes, totalFolhaColaboradores]);
+  const fechamento100Ok =
+    Math.abs(
+      state.pesoEficienciaPrincipalPct + somaPesosIndicadoresPct - 100
+    ) < 0.05;
 
   const setCompetenciaAtual = (competenciaAtual: string) => {
     setState((prev) => ({ ...prev, competenciaAtual }));
   };
 
-  const setDiasUteisMes = (dias: number) => {
+  const setMetaPortasMes = (meta: number) => {
     setState((prev) => ({
       ...prev,
-      diasUteisMes: Math.max(1, Math.min(31, Math.round(dias) || 22)),
+      metaPortasMes: Math.max(1, Math.round(Number(meta) || 1)),
     }));
+  };
+
+  const setPortasProduzidasMes = (portas: number) => {
+    setState((prev) => ({
+      ...prev,
+      portasProduzidasMes: Math.max(0, Number(portas) || 0),
+    }));
+  };
+
+  const setDiasUteisMes = (dias: number) => {
+    setState((prev) => {
+      const novoDias = Math.max(1, Math.min(31, Math.round(dias) || 22));
+      const eraPadrao =
+        Math.abs(
+          prev.horasNormaisPorFuncionarioMes -
+            prev.diasUteisMes * prev.horasPadraoDia
+        ) < 0.1;
+      return {
+        ...prev,
+        diasUteisMes: novoDias,
+        horasNormaisPorFuncionarioMes: eraPadrao
+          ? Number((novoDias * prev.horasPadraoDia).toFixed(1))
+          : prev.horasNormaisPorFuncionarioMes,
+      };
+    });
   };
 
   const setHorasPadraoDia = (horas: number) => {
-    setState((prev) => ({
-      ...prev,
-      horasPadraoDia: Math.max(1, Math.min(24, Number(horas) || 8)),
-    }));
+    setState((prev) => {
+      const novoHoras = Math.max(1, Math.min(24, Number(horas) || 8));
+      const eraPadrao =
+        Math.abs(
+          prev.horasNormaisPorFuncionarioMes -
+            prev.diasUteisMes * prev.horasPadraoDia
+        ) < 0.1;
+      return {
+        ...prev,
+        horasPadraoDia: novoHoras,
+        horasNormaisPorFuncionarioMes: eraPadrao
+          ? Number((prev.diasUteisMes * novoHoras).toFixed(1))
+          : prev.horasNormaisPorFuncionarioMes,
+      };
+    });
   };
 
-  const setDescontarAtestadoNaProducao = (descontarAtestadoNaProducao: boolean) => {
-    setState((prev) => ({ ...prev, descontarAtestadoNaProducao }));
+  const setHorasNormaisPorFuncionarioMes = (horas: number) => {
+    setState((prev) => ({
+      ...prev,
+      horasNormaisPorFuncionarioMes: Math.max(1, Number(horas) || 176),
+    }));
   };
 
   const setContarSaidaEmAtrasos = (contarSaidaEmAtrasos: boolean) => {
     setState((prev) => ({ ...prev, contarSaidaEmAtrasos }));
   };
 
-  const setBaseEficienciaColaborador = (
-    baseEficienciaColaborador: BaseEficienciaColaborador
-  ) => {
-    setState((prev) => ({ ...prev, baseEficienciaColaborador }));
-  };
-
-  const setAplicarBonusSetorColaborador = (
-    aplicarBonusSetorColaborador: boolean
-  ) => {
-    setState((prev) => ({ ...prev, aplicarBonusSetorColaborador }));
-  };
-
-  const setZerarColaboradorPorFaltaIndividual = (
-    zerarColaboradorPorFaltaIndividual: boolean
-  ) => {
-    setState((prev) => ({ ...prev, zerarColaboradorPorFaltaIndividual }));
-  };
-
-  const setTetoBonusFontesPct = (teto: number) => {
+  const balancearIndicadoresPara20Pct = () => {
     setState((prev) => ({
       ...prev,
-      tetoBonusFontesPct: Math.max(0, Math.min(100, teto)),
+      fontes: rebalancearPesosFontes(prev.fontes, prev.orcamentoIndicadoresPct),
     }));
+    showToast("Pesos ajustados para fechar exatamente 80% + 20% = 100%.");
+  };
+
+  const balancearIndicadoresQualidadePara20Pct = () => {
+    setState((prev) => {
+      const lq = prev.liderQualidade;
+      const atuais = [
+        Math.max(0, lq.penalidadeProducaoPct),
+        Math.max(0, lq.penalidadeReclamacaoPct),
+        Math.max(0, lq.penalidadeAuditoriasPct),
+        Math.max(0, lq.penalidadeAssiduidadePct),
+      ];
+      const soma = atuais.reduce((a, b) => a + b, 0);
+      const alvo = prev.orcamentoIndicadoresPct || 20;
+      const novos =
+        soma <= 0
+          ? [5, 5, 5, 5]
+          : atuais.map((v) => Number(((v / soma) * alvo).toFixed(1)));
+      const diff = Number(
+        (alvo - novos.reduce((a, b) => a + b, 0)).toFixed(1)
+      );
+      if (diff !== 0) novos[0] = Number((novos[0] + diff).toFixed(1));
+      return {
+        ...prev,
+        liderQualidade: {
+          ...lq,
+          penalidadeProducaoPct: novos[0],
+          penalidadeReclamacaoPct: novos[1],
+          penalidadeAuditoriasPct: novos[2],
+          penalidadeAssiduidadePct: novos[3],
+        },
+      };
+    });
+    showToast("Indicadores da Qualidade ajustados para fechar em 20% (100%).");
   };
 
   const adicionarSetor = (
@@ -345,18 +498,18 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       nome: nome.trim(),
       liderNome: liderNome.trim() || "Líder",
       qtdEquipe: Math.max(1, qtdEquipe),
-      horasBaseCLT: 220,
-      horasNormaisPadrao: 176,
+      usarProducaoFabrica: true,
+      usarHorasExtrasManuais: false,
+      horasExtrasManuaisMes: 0,
       faltasExtrasSemNome: 0,
-      horasDescontoExtrasSemNome: 0,
       avaliacaoQualidade: {
         retrabalhoPct: 2.0,
-        gestaoQuadrosPts: 90,
-        organizacao5sPts: 90,
+        gestaoQuadrosPts: 92,
+        organizacao5sPts: 92,
       },
       valoresFontes: state.fontes.map((f) => ({
         fonteId: f.id,
-        valorManual: f.metaBonus,
+        valorManual: f.metaAlvo,
         usarAutomatico: f.origemDados !== "manual",
       })),
     };
@@ -420,13 +573,12 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     nome: string,
     horasNormaisMes?: number
   ): string => {
-    const setor = state.setores.find((s) => s.id === setorId);
     const id = `func_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const novo: FuncionarioSetor = {
       id,
       setorId,
       nome: nome.trim(),
-      horasNormaisMes: horasNormaisMes ?? setor?.horasNormaisPadrao ?? 176,
+      horasNormaisMes: horasNormaisMes ?? state.horasNormaisPorFuncionarioMes,
       horasDescontoManual: 0,
       teveFaltaInjustificada: false,
     };
@@ -475,14 +627,13 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         );
 
         if (!funcMatch) {
-          const setor = prev.setores.find((s) => s.id === item.setorId);
           funcMatch = {
             id: `func_${Date.now()}_${idx}_${Math.random()
               .toString(36)
               .slice(2, 5)}`,
             setorId: item.setorId,
             nome: nomeLimpo,
-            horasNormaisMes: setor?.horasNormaisPadrao ?? 176,
+            horasNormaisMes: prev.horasNormaisPorFuncionarioMes,
             horasDescontoManual: 0,
             teveFaltaInjustificada: false,
           };
@@ -520,8 +671,8 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
     showToast(
       items.length === 1
-        ? "Registro salvo no formulário."
-        : `${items.length} registros salvos no formulário.`
+        ? "Registro salvo no diário."
+        : `${items.length} registros salvos no diário.`
     );
   };
 
@@ -572,25 +723,38 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const adicionarFonte = (fonteInput: Omit<FonteMeta, "id">) => {
+  const adicionarFonte = (
+    fonteInput: Omit<FonteMeta, "id">,
+    rebalancearAuto = true
+  ) => {
     const id = `fonte_${Date.now()}`;
     const novaFonte: FonteMeta = { ...fonteInput, id };
-    setState((prev) => ({
-      ...prev,
-      fontes: [...prev.fontes, novaFonte],
-      setores: prev.setores.map((s) => ({
-        ...s,
-        valoresFontes: [
-          ...s.valoresFontes,
-          {
-            fonteId: id,
-            valorManual: novaFonte.metaBonus,
-            usarAutomatico: novaFonte.origemDados !== "manual",
-          },
-        ],
-      })),
-    }));
-    showToast(`Fonte "${novaFonte.nome}" adicionada.`);
+    setState((prev) => {
+      const bruto = [...prev.fontes, novaFonte];
+      const novasFontes = rebalancearAuto
+        ? rebalancearPesosFontes(bruto, prev.orcamentoIndicadoresPct)
+        : bruto;
+      return {
+        ...prev,
+        fontes: novasFontes,
+        setores: prev.setores.map((s) => ({
+          ...s,
+          valoresFontes: [
+            ...s.valoresFontes,
+            {
+              fonteId: id,
+              valorManual: novaFonte.metaAlvo,
+              usarAutomatico: novaFonte.origemDados !== "manual",
+            },
+          ],
+        })),
+      };
+    });
+    showToast(
+      rebalancearAuto
+        ? `Indicador "${novaFonte.nome}" criado e pesos rebalanceados em 100%.`
+        : `Indicador "${novaFonte.nome}" criado.`
+    );
   };
 
   const atualizarFonte = (fonteId: string, patch: Partial<FonteMeta>) => {
@@ -602,39 +766,30 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
   };
 
-  const removerFonte = (fonteId: string) => {
-    setState((prev) => ({
-      ...prev,
-      fontes: prev.fontes.filter((f) => f.id !== fonteId),
-      setores: prev.setores.map((s) => ({
-        ...s,
-        valoresFontes: s.valoresFontes.filter((vf) => vf.fonteId !== fonteId),
-      })),
-    }));
-    showToast("Fonte removida.");
+  const removerFonte = (fonteId: string, rebalancearAuto = true) => {
+    setState((prev) => {
+      const filtradas = prev.fontes.filter((f) => f.id !== fonteId);
+      const novasFontes = rebalancearAuto
+        ? rebalancearPesosFontes(filtradas, prev.orcamentoIndicadoresPct)
+        : filtradas;
+      return {
+        ...prev,
+        fontes: novasFontes,
+        setores: prev.setores.map((s) => ({
+          ...s,
+          valoresFontes: s.valoresFontes.filter((vf) => vf.fonteId !== fonteId),
+        })),
+      };
+    });
+    showToast("Indicador removido.");
   };
 
   const atualizarFaixaProducao = (
-    tabela: "operacional" | "setor" | "geral",
+    tabela: "setor" | "geral",
     eficiencia: number,
     premio: number
   ) => {
     setState((prev) => {
-      if (tabela === "operacional") {
-        const atual =
-          prev.faixasProducaoOperacional &&
-          prev.faixasProducaoOperacional.length > 0
-            ? prev.faixasProducaoOperacional
-            : FAIXAS_PRODUCAO_OPERACIONAL;
-        return {
-          ...prev,
-          faixasProducaoOperacional: atual.map((f) =>
-            f.eficiencia === eficiencia
-              ? { ...f, premio: Math.max(0, premio) }
-              : f
-          ),
-        };
-      }
       const key =
         tabela === "geral" ? "faixasProducaoGeral" : "faixasProducaoSetor";
       return {
@@ -647,19 +802,16 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const montarResumoTodosLideres = (): ResumoLiderFechamento[] => {
-    const lista: ResumoLiderFechamento[] = [
+    return [
       {
         id: "lider_geral",
         perfil: "lider_geral",
-        areaNome: `Coordenação Geral (${resultadoGeral.totalFuncionariosPlanta} func.)`,
+        areaNome: `Coordenação Geral (${resultadoGeral.funilPlanta.qtdFuncionarios} func.)`,
         liderNome: resultadoGeral.config.liderNome,
         indicePrincipalPct: resultadoGeral.eficienciaPlantaPct,
-        premioBase: resultadoGeral.premioProducao,
-        bonusFontesPct: resultadoGeral.bonusAplicadoPct,
-        anulouPorMinimo: resultadoGeral.anulouPorMinimo,
-        motivoAnulacao: resultadoGeral.anulouPorMinimo
-          ? resultadoGeral.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
-          : undefined,
+        premioBase: resultadoGeral.premioBaseProducao,
+        penalidadeIndicadoresPct: resultadoGeral.penalidadeAplicadaPct,
+        valorPenalidadeIndicadores: resultadoGeral.valorPenalidadeIndicadores,
         premioFinal: resultadoGeral.premioFinal,
       },
       {
@@ -669,13 +821,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         liderNome: resultadoQualidade.config.liderNome,
         indicePrincipalPct: resultadoQualidade.indiceQualidadePct,
         premioBase: resultadoQualidade.premioBaseQualidade,
-        bonusFontesPct: resultadoQualidade.bonusAplicadoPct,
-        anulouPorMinimo: resultadoQualidade.anulouPorMinimo,
-        motivoAnulacao: resultadoQualidade.anulouPorMinimo
-          ? resultadoQualidade.fontesQueAnularam
-              .map((f) => f.fonte.nome)
-              .join(", ")
-          : undefined,
+        penalidadeIndicadoresPct: resultadoQualidade.penalidadeAplicadaPct,
+        valorPenalidadeIndicadores:
+          resultadoQualidade.valorPenalidadeIndicadores,
         premioFinal: resultadoQualidade.premioFinal,
       },
       ...resultadosSetores.map((r) => ({
@@ -684,16 +832,12 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         areaNome: `${r.setor.nome} (${r.qtdFuncionarios} func.)`,
         liderNome: r.setor.liderNome,
         indicePrincipalPct: r.eficienciaPct,
-        premioBase: r.premioProducao,
-        bonusFontesPct: r.bonusAplicadoPct,
-        anulouPorMinimo: r.anulouPorMinimo,
-        motivoAnulacao: r.anulouPorMinimo
-          ? r.fontesQueAnularam.map((f) => f.fonte.nome).join(", ")
-          : undefined,
+        premioBase: r.premioBaseProducao,
+        penalidadeIndicadoresPct: r.penalidadeAplicadaPct,
+        valorPenalidadeIndicadores: r.valorPenalidadeIndicadores,
         premioFinal: r.premioFinal,
       })),
     ];
-    return lista;
   };
 
   const downloadBlob = (filename: string, content: string, mime: string) => {
@@ -708,47 +852,158 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     URL.revokeObjectURL(url);
   };
 
-  const exportarCSV = () => {
-    const resumo = montarResumoTodosLideres();
-    const header = [
-      "Competência",
-      "Perfil",
-      "Setor / Área",
-      "Líder",
-      "Índice Principal (%)",
-      "Base 80% (R$)",
-      "Bônus Fontes (%)",
-      "Status Mínimo",
-      "PPR Final (R$)",
-    ].join(";");
+  const exportarConsolidadoDetalhadoCSV = () => {
+    const fmt = (n: number, dec = 2) => n.toFixed(dec).replace(".", ",");
+    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
 
-    const rows = resumo.map((r) =>
-      [
-        state.competenciaAtual,
-        r.perfil === "lider_geral"
-          ? "Líder Geral"
-          : r.perfil === "lider_qualidade"
-            ? "Líder Qualidade"
-            : "Líder de Setor",
-        r.areaNome,
-        r.liderNome,
-        r.indicePrincipalPct.toFixed(2).replace(".", ","),
-        r.premioBase.toFixed(2).replace(".", ","),
-        `${r.bonusFontesPct.toFixed(1).replace(".", ",")}%`,
-        r.anulouPorMinimo ? `ANULADO (${r.motivoAnulacao})` : "OK",
-        r.premioFinal.toFixed(2).replace(".", ","),
-      ].join(";")
-    );
+    const linhasLideres: string[] = [];
+    const linhasIndicadores: string[] = [];
 
-    rows.push(`TOTAL;;;;;;;;${totalFolhaMes.toFixed(2).replace(".", ",")}`);
+    const registrarLider = (item: {
+      perfil: string;
+      lider: string;
+      area: string;
+      equipe: string;
+      metaPortas: string;
+      portasBrutas: string;
+      horasExtras: string;
+      portasPerdidasHE: string;
+      portasLiquidas: string;
+      atingimentoMeta: string;
+      indicePct: number;
+      faixa: string;
+      premioBase: number;
+      penalidadePct: number;
+      valorPenalidade: number;
+      premioFinal: number;
+      avaliacoes: typeof resultadoGeral.avaliacoesFontes;
+    }) => {
+      linhasLideres.push(
+        [
+          state.competenciaAtual,
+          clean(item.perfil),
+          clean(item.lider),
+          clean(item.area),
+          clean(item.equipe),
+          item.metaPortas,
+          item.portasBrutas,
+          item.horasExtras,
+          item.portasPerdidasHE,
+          item.portasLiquidas,
+          item.atingimentoMeta,
+          `${fmt(item.indicePct)}%`,
+          clean(item.faixa),
+          fmt(item.premioBase),
+          `-${fmt(item.penalidadePct, 1)}%`,
+          `-${fmt(item.valorPenalidade)}`,
+          fmt(item.premioFinal),
+        ].join(";")
+      );
+
+      item.avaliacoes.forEach((av) => {
+        const op = av.fonte.direcao === "menor" ? "<=" : ">=";
+        linhasIndicadores.push(
+          [
+            clean(item.lider),
+            clean(item.area),
+            clean(av.fonte.nome),
+            `${fmt(av.valorApurado)}${av.fonte.unidade}`,
+            `${op} ${av.fonte.metaAlvo}${av.fonte.unidade}`,
+            av.atingiuMeta ? "Meta Batida (0% perda)" : "Abaixo da Meta (Perde)",
+            av.atingiuMeta ? "0,0%" : `-${fmt(av.penalidadeAplicadaPct, 1)}%`,
+            av.atingiuMeta ? "0,00" : `-${fmt(av.valorPenalidadeReais)}`,
+          ].join(";")
+        );
+      });
+    };
+
+    const fp = resultadoGeral.funilPlanta;
+    registrarLider({
+      perfil: "Líder Geral",
+      lider: resultadoGeral.config.liderNome,
+      area: "Coordenação Geral (Planta)",
+      equipe: `${fp.qtdFuncionarios} pessoas`,
+      metaPortas: `${fp.metaPortas}`,
+      portasBrutas: fmt(fp.portasProduzidas, 0),
+      horasExtras: `${fmt(fp.horasExtrasConsideradas, 1)}h`,
+      portasPerdidasHE: `-${fmt(fp.portasPenalidadeHE, 1)}`,
+      portasLiquidas: fmt(fp.portasLiquidasPPR, 1),
+      atingimentoMeta: `${fmt(fp.atingimentoMetaPct, 1)}%`,
+      indicePct: resultadoGeral.eficienciaPlantaPct,
+      faixa: resultadoGeral.faixaAtingidaLabel,
+      premioBase: resultadoGeral.premioBaseProducao,
+      penalidadePct: resultadoGeral.penalidadeAplicadaPct,
+      valorPenalidade: resultadoGeral.valorPenalidadeIndicadores,
+      premioFinal: resultadoGeral.premioFinal,
+      avaliacoes: resultadoGeral.avaliacoesFontes,
+    });
+
+    registrarLider({
+      perfil: "Líder Qualidade",
+      lider: resultadoQualidade.config.liderNome,
+      area: resultadoQualidade.config.setorNome,
+      equipe: `${state.setores.length} setores auditados`,
+      metaPortas: `${state.metaPortasMes}`,
+      portasBrutas: "Auditoria",
+      horasExtras: "-",
+      portasPerdidasHE: "-",
+      portasLiquidas: "-",
+      atingimentoMeta: "Índice Qualidade",
+      indicePct: resultadoQualidade.indiceQualidadePct,
+      faixa: resultadoQualidade.faixaAtingidaLabel,
+      premioBase: resultadoQualidade.premioBaseQualidade,
+      penalidadePct: resultadoQualidade.penalidadeAplicadaPct,
+      valorPenalidade: resultadoQualidade.valorPenalidadeIndicadores,
+      premioFinal: resultadoQualidade.premioFinal,
+      avaliacoes: resultadoQualidade.avaliacoesFontes,
+    });
+
+    resultadosSetores.forEach((r) => {
+      registrarLider({
+        perfil: "Líder de Setor",
+        lider: r.setor.liderNome,
+        area: r.setor.nome,
+        equipe: `${r.qtdFuncionarios} pessoas`,
+        metaPortas: `${r.funil.metaPortas}`,
+        portasBrutas: fmt(r.funil.portasProduzidas, 0),
+        horasExtras: `${fmt(r.funil.horasExtrasConsideradas, 1)}h`,
+        portasPerdidasHE: `-${fmt(r.funil.portasPenalidadeHE, 1)}`,
+        portasLiquidas: fmt(r.funil.portasLiquidasPPR, 1),
+        atingimentoMeta: `${fmt(r.funil.atingimentoMetaPct, 1)}%`,
+        indicePct: r.eficienciaPct,
+        faixa: r.faixaAtingidaLabel,
+        premioBase: r.premioBaseProducao,
+        penalidadePct: r.penalidadeAplicadaPct,
+        valorPenalidade: r.valorPenalidadeIndicadores,
+        premioFinal: r.premioFinal,
+        avaliacoes: r.avaliacoesFontes,
+      });
+    });
+
+    const csv = [
+      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR (LÍDERES) — AGF PORTAS`,
+      `Competência;${state.competenciaAtual};Meta Padrão (Portas);${state.metaPortasMes};Produção Real (Portas);${state.portasProduzidasMes};Total Folha PPR Líderes (R$);${fmt(totalFolhaMes)}`,
+      `Composição do Modelo;80% Eficiência Principal (Portas - Penalidade Hora Extra) + 20% Indicadores de Penalização = 100%`,
+      ``,
+      `1. COMPOSIÇÃO DO PRÊMIO A PAGAR — LÍDERES`,
+      `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Meta Portas;Portas Produzidas;Horas Extras;Penalidade HE (Portas);Portas Líquidas PPR;% da Meta;Índice Tabela AGF;Faixa;Prêmio Base (R$);Perda Indicadores (%);Desconto Indicadores (R$);PPR Final a Pagar (R$)`,
+      ...linhasLideres,
+      `TOTAL FOLHA PPR (LÍDERES);;;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
+      ``,
+      `2. DETALHAMENTO DOS INDICADORES DE PENALIZAÇÃO (20%) — VALOR EM R$ POR INDICADOR`,
+      `Beneficiário;Área / Setor;Indicador;Apurado;Meta Esperada;Situação;% Penalidade;Desconto (R$)`,
+      ...linhasIndicadores,
+    ].join("\n");
 
     downloadBlob(
-      `ppr-lideres-agf-${state.competenciaAtual}.csv`,
-      "\uFEFF" + [header, ...rows].join("\n"),
+      `consolidado-ppr-lideres-agf-${state.competenciaAtual}.csv`,
+      "\uFEFF" + csv,
       "text/csv;charset=utf-8;"
     );
-    showToast("Planilha CSV exportada com todos os 6 líderes.");
+    showToast("Demonstrativo consolidado dos líderes (.csv) exportado.");
   };
+
+  const exportarCSV = exportarConsolidadoDetalhadoCSV;
 
   const exportarRelatorioHorasCSV = ({
     filtroSetor,
@@ -796,17 +1051,6 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     let totalFaltasSemAtestado = 0;
     let totalAtestados = 0;
 
-    interface ResumoPessoaCSV {
-      nome: string;
-      setor: string;
-      extras: number;
-      atrasos: number;
-      saidas: number;
-      faltas: number;
-      atestados: number;
-    }
-    const porPessoa = new Map<string, ResumoPessoaCSV>();
-
     const detailRows = filtrados.map((ap) => {
       const s = state.setores.find((item) => item.id === ap.setorId);
       const det = calcularHorasApontamento(ap, horasDia);
@@ -816,23 +1060,6 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       else if (det.isAtestado) totalAtestados += det.horasAusencia;
       else totalFaltasSemAtestado += det.horasAusencia;
 
-      const key = `${ap.setorId}::${ap.funcionarioNome.trim().toLowerCase()}`;
-      const atual = porPessoa.get(key) ?? {
-        nome: ap.funcionarioNome,
-        setor: s?.nome ?? "-",
-        extras: 0,
-        atrasos: 0,
-        saidas: 0,
-        faltas: 0,
-        atestados: 0,
-      };
-      if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
-      else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
-      else if (det.tipo === "saida_expediente") atual.saidas += det.horasAusencia;
-      else if (det.tipo === "falta") atual.faltas += det.horasAusencia;
-      else if (det.isAtestado) atual.atestados += det.horasAusencia;
-      porPessoa.set(key, atual);
-
       const periodoTexto =
         det.tipo === "atestado_dias" || ap.modoLancamento === "dias"
           ? `${ap.quantidadeDias ?? 1} dia(s) x ${ap.horasPorDia ?? horasDia}h`
@@ -840,53 +1067,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             ? `${fmtNum(det.horasEfetivas)}h diretas`
             : `${ap.horaInicio} - ${ap.horaTermino}`;
 
-      const impactoTexto =
-        det.tipo === "hora_extra"
-          ? `+${fmtNum(det.horasExtras)}`
-          : `-${fmtNum(det.horasAusencia)}`;
-
       return [
         ap.data.split("-").reverse().join("/"),
         clean(s?.nome ?? "-"),
         clean(ap.funcionarioNome),
         tipoLabel,
         periodoTexto,
-        impactoTexto,
+        fmtNum(det.horasEfetivas),
         clean(ap.autorizacaoLider),
         det.tipo === "hora_extra" ? (ap.lanche ? "Sim" : "Não") : "-",
         clean(ap.observacao),
       ].join(";");
     });
 
-    const resumoRows = Array.from(porPessoa.values())
-      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
-      .map((p) => {
-        const faltasTot = p.atrasos + p.saidas + p.faltas;
-        const saldo = p.extras - faltasTot;
-        return [
-          clean(p.setor),
-          clean(p.nome),
-          fmtNum(p.extras),
-          fmtNum(p.atrasos),
-          fmtNum(p.saidas),
-          fmtNum(p.faltas),
-          fmtNum(p.atestados),
-          fmtNum(saldo),
-        ].join(";");
-      });
-
     const linhas = [
-      `RELATÓRIO TRANSPARENTE DE HORAS E OCORRÊNCIAS — AGF`,
+      `RELATÓRIO DE HORAS EXTRAS E OCORRÊNCIAS — AGF PORTAS`,
       `Competência;${state.competenciaAtual};Setor;${clean(setorNome)};Líder;${clean(liderNome)}`,
-      `Total Horas Extras (+);${fmtNum(totalExtras)}h;Total Faltas/Atrasos/Saídas (-);${fmtNum(totalFaltasSemAtestado)}h;Total Atestados Justificados;${fmtNum(totalAtestados)}h;Saldo (Extras - Faltas);${fmtNum(totalExtras - totalFaltasSemAtestado)}h`,
+      `Total Horas Extras;${fmtNum(totalExtras)}h;Total Faltas/Atrasos/Saídas;${fmtNum(totalFaltasSemAtestado)}h;Total Atestados;${fmtNum(totalAtestados)}h`,
       ``,
-      `1. LANÇAMENTOS DETALHADOS (${filtrados.length} registros)`,
-      `Data;Setor;Colaborador;Situação;Período / Duração;Impacto (h);Autorização / Resp.;Lanche;Observação`,
+      `Data;Setor;Colaborador;Situação;Período / Duração;Duração (h);Autorização / Resp.;Lanche;Observação`,
       ...detailRows,
-      ``,
-      `2. RESUMO CONSOLIDADO POR COLABORADOR`,
-      `Setor;Colaborador;Horas Extras (h);Atrasos (h);Saídas Expediente (h);Faltas (h);Atestados Justif. (h);Saldo Extras - Faltas (h)`,
-      ...resumoRows,
     ];
 
     const slugSetor = (setorObj?.nome ?? "todos")
@@ -900,165 +1100,6 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       "text/csv;charset=utf-8;"
     );
     showToast(`Relatório exportado (${setorNome} · ${filtrados.length} registros).`);
-  };
-
-  const exportarConsolidadoDetalhadoCSV = () => {
-    const fmt = (n: number, dec = 2) => n.toFixed(dec).replace(".", ",");
-    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
-
-    const linhasLideres: string[] = [];
-    const linhasFontes: string[] = [];
-
-    const registrarLider = (item: {
-      perfil: string;
-      lider: string;
-      area: string;
-      equipe: string;
-      baseFormula: string;
-      indicePct: number;
-      faixa: string;
-      premioBase: number;
-      somaBrutaPct: number;
-      bonusAplicadoPct: number;
-      valorBonus: number;
-      anulou: boolean;
-      motivoAnulacao: string;
-      premioFinal: number;
-      fontes: typeof resultadoGeral.avaliacoesFontes;
-    }) => {
-      linhasLideres.push(
-        [
-          state.competenciaAtual,
-          clean(item.perfil),
-          clean(item.lider),
-          clean(item.area),
-          clean(item.equipe),
-          clean(item.baseFormula),
-          `${fmt(item.indicePct)}%`,
-          clean(item.faixa),
-          fmt(item.premioBase),
-          `${fmt(item.somaBrutaPct, 1)}%`,
-          `${fmt(item.bonusAplicadoPct, 1)}%`,
-          fmt(item.valorBonus),
-          item.anulou ? "ANULADO" : "APROVADO",
-          clean(item.motivoAnulacao || "-"),
-          fmt(item.premioFinal),
-        ].join(";")
-      );
-
-      const notas = calcularDetalheBonusPorFonte({
-        avaliacoesFontes: item.fontes,
-        premioBase: item.premioBase,
-        somaBrutaBonusPct: item.somaBrutaPct,
-        bonusAplicadoPct: item.bonusAplicadoPct,
-        valorBonusTotal: item.valorBonus,
-        anulou: item.anulou,
-      });
-
-      notas.forEach((nb) => {
-        const op = nb.direcao === "menor" ? "<=" : ">=";
-        linhasFontes.push(
-          [
-            clean(item.lider),
-            clean(item.area),
-            clean(nb.fonteNome),
-            `${fmt(nb.valorApurado)}${nb.unidade}`,
-            `${op} ${nb.minimoAceitavel}${nb.unidade}`,
-            `${op} ${nb.metaBonus}${nb.unidade}`,
-            nb.status === "anulou"
-              ? "ZERA PPR (Abaixo Minimo)"
-              : nb.status === "meta"
-                ? "Bateu Meta"
-                : "Dentro do Minimo",
-            `+${fmt(nb.bonusEfetivoPct, 1)}%`,
-            fmt(nb.valorEfetivoReais),
-          ].join(";")
-        );
-      });
-    };
-
-    registrarLider({
-      perfil: "Líder Geral",
-      lider: resultadoGeral.config.liderNome,
-      area: "Coordenação Geral (Planta)",
-      equipe: `${resultadoGeral.totalFuncionariosPlanta} pessoas`,
-      baseFormula: `(${fmt(resultadoGeral.totalHorasNormaisPlanta, 1)}h + ${fmt(resultadoGeral.totalHorasFormularioPlanta, 1)}h - ${fmt(resultadoGeral.totalHorasDescontosPlanta, 1)}h) / ${resultadoGeral.totalFuncionariosPlanta} / 220h`,
-      indicePct: resultadoGeral.eficienciaPlantaPct,
-      faixa: resultadoGeral.faixaAtingidaLabel,
-      premioBase: resultadoGeral.premioProducao,
-      somaBrutaPct: resultadoGeral.somaBrutaBonusPct,
-      bonusAplicadoPct: resultadoGeral.bonusAplicadoPct,
-      valorBonus: resultadoGeral.valorBonusFontes,
-      anulou: resultadoGeral.anulouPorMinimo,
-      motivoAnulacao: resultadoGeral.fontesQueAnularam
-        .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-        .join(", "),
-      premioFinal: resultadoGeral.premioFinal,
-      fontes: resultadoGeral.avaliacoesFontes,
-    });
-
-    registrarLider({
-      perfil: "Líder Qualidade",
-      lider: resultadoQualidade.config.liderNome,
-      area: resultadoQualidade.config.setorNome,
-      equipe: `${state.setores.length} setores auditados`,
-      baseFormula: `Retrabalho ${fmt(resultadoQualidade.mediaRetrabalhoSetores)}% (${resultadoQualidade.config.pesoRetrabalho}%) + 5S ${fmt(resultadoQualidade.media5SSetores, 1)} (${resultadoQualidade.config.peso5S}%) + Quadros ${fmt(resultadoQualidade.mediaQuadrosSetores, 1)} (${resultadoQualidade.config.pesoQuadros}%)`,
-      indicePct: resultadoQualidade.indiceQualidadePct,
-      faixa: resultadoQualidade.faixaAtingidaLabel,
-      premioBase: resultadoQualidade.premioBaseQualidade,
-      somaBrutaPct: resultadoQualidade.somaBrutaBonusPct,
-      bonusAplicadoPct: resultadoQualidade.bonusAplicadoPct,
-      valorBonus: resultadoQualidade.valorBonusFontes,
-      anulou: resultadoQualidade.anulouPorMinimo,
-      motivoAnulacao: resultadoQualidade.fontesQueAnularam
-        .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-        .join(", "),
-      premioFinal: resultadoQualidade.premioFinal,
-      fontes: resultadoQualidade.avaliacoesFontes,
-    });
-
-    resultadosSetores.forEach((r) => {
-      registrarLider({
-        perfil: "Líder de Setor",
-        lider: r.setor.liderNome,
-        area: r.setor.nome,
-        equipe: `${r.qtdFuncionarios} pessoas`,
-        baseFormula: `(${fmt(r.totalHorasNormais, 1)}h + ${fmt(r.totalHorasFormulario, 1)}h - ${fmt(r.totalHorasDescontos, 1)}h) / ${r.qtdFuncionarios} / ${r.setor.horasBaseCLT}h`,
-        indicePct: r.eficienciaPct,
-        faixa: r.faixaAtingidaLabel,
-        premioBase: r.premioProducao,
-        somaBrutaPct: r.somaBrutaBonusPct,
-        bonusAplicadoPct: r.bonusAplicadoPct,
-        valorBonus: r.valorBonusFontes,
-        anulou: r.anulouPorMinimo,
-        motivoAnulacao: r.fontesQueAnularam
-          .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-          .join(", "),
-        premioFinal: r.premioFinal,
-        fontes: r.avaliacoesFontes,
-      });
-    });
-
-    const csv = [
-      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR (LÍDERES) — AGF PORTAS`,
-      `Competência;${state.competenciaAtual};Total Folha PPR Líderes (R$);${fmt(totalFolhaMes)};Teto Bônus;+${state.tetoBonusFontesPct}%`,
-      ``,
-      `1. COMPOSIÇÃO DO PRÊMIO A PAGAR — LÍDERES`,
-      `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Memória Índice Principal;Índice (%);Faixa;Prêmio Base (R$);Bônus Bruto (%);Bônus Aplicado (%);Valor Bônus (R$);Status Trava;Motivo Anulação;PPR Final (R$)`,
-      ...linhasLideres,
-      `TOTAL FOLHA PPR (LÍDERES);;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
-      ``,
-      `2. DETALHAMENTO EM R$ DE CADA NOTA DOS +${state.tetoBonusFontesPct}% — LÍDERES`,
-      `Beneficiário;Área / Setor;Fonte / Nota;Apurado;Mínimo Aceitável;Meta Bônus;Situação;Bônus Ganho (%);Valor da Nota (R$)`,
-      ...linhasFontes,
-    ].join("\n");
-
-    downloadBlob(
-      `consolidado-pagamento-ppr-lideres-agf-${state.competenciaAtual}.csv`,
-      "\uFEFF" + csv,
-      "text/csv;charset=utf-8;"
-    );
-    showToast("Demonstrativo consolidado dos líderes (.csv) exportado.");
   };
 
   const exportarJSON = () => {
@@ -1078,6 +1119,8 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       id: `fech_${Date.now()}`,
       competencia: state.competenciaAtual,
       fechadoEm: hoje,
+      metaPortasMes: state.metaPortasMes,
+      portasProduzidasMes: state.portasProduzidasMes,
       totalFolhaPPR: totalFolhaMes,
       resumoLideres,
     };
@@ -1113,17 +1156,17 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         resultadoQualidade,
         resultadoGeral,
         totalFolhaMes,
-        totalFolhaColaboradores,
-        totalFolhaGeral,
+        somaPesosIndicadoresPct,
+        fechamento100Ok,
         setCompetenciaAtual,
+        setMetaPortasMes,
+        setPortasProduzidasMes,
         setDiasUteisMes,
         setHorasPadraoDia,
-        setDescontarAtestadoNaProducao,
+        setHorasNormaisPorFuncionarioMes,
         setContarSaidaEmAtrasos,
-        setBaseEficienciaColaborador,
-        setAplicarBonusSetorColaborador,
-        setZerarColaboradorPorFaltaIndividual,
-        setTetoBonusFontesPct,
+        balancearIndicadoresPara20Pct,
+        balancearIndicadoresQualidadePara20Pct,
         adicionarSetor,
         atualizarSetor,
         atualizarAvaliacaoQualidadeSetor,

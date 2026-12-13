@@ -3,9 +3,9 @@
 import React from "react";
 import { CheckCircle2, Download, Lock, X } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
+import { formatPortasDecimais } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
-import { InfoTooltip } from "./ui/info-tooltip";
 
 interface FechamentoPPRModalProps {
   open: boolean;
@@ -32,15 +32,12 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       badge: "Líder Geral",
       badgeClass:
         "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
-      area: `Geral (${resultadoGeral.totalFuncionariosPlanta} func.)`,
+      area: `Geral (${resultadoGeral.funilPlanta.qtdFuncionarios} func.)`,
       lider: resultadoGeral.config.liderNome,
       indice: resultadoGeral.eficienciaPlantaPct,
-      base: resultadoGeral.premioProducao,
-      bonusPct: resultadoGeral.bonusAplicadoPct,
-      anulou: resultadoGeral.anulouPorMinimo,
-      motivos: resultadoGeral.fontesQueAnularam
-        .map((f) => f.fonte.nome)
-        .join(", "),
+      base: resultadoGeral.premioBaseProducao,
+      penalidadePct: resultadoGeral.penalidadeAplicadaPct,
+      penalidadeReais: resultadoGeral.valorPenalidadeIndicadores,
       final: resultadoGeral.premioFinal,
     },
     {
@@ -52,11 +49,8 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       lider: resultadoQualidade.config.liderNome,
       indice: resultadoQualidade.indiceQualidadePct,
       base: resultadoQualidade.premioBaseQualidade,
-      bonusPct: resultadoQualidade.bonusAplicadoPct,
-      anulou: resultadoQualidade.anulouPorMinimo,
-      motivos: resultadoQualidade.fontesQueAnularam
-        .map((f) => f.fonte.nome)
-        .join(", "),
+      penalidadePct: resultadoQualidade.penalidadeAplicadaPct,
+      penalidadeReais: resultadoQualidade.valorPenalidadeIndicadores,
       final: resultadoQualidade.premioFinal,
     },
     ...resultadosSetores.map((r) => ({
@@ -67,10 +61,9 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       area: `${r.setor.nome} (${r.qtdFuncionarios})`,
       lider: r.setor.liderNome,
       indice: r.eficienciaPct,
-      base: r.premioProducao,
-      bonusPct: r.bonusAplicadoPct,
-      anulou: r.anulouPorMinimo,
-      motivos: r.fontesQueAnularam.map((f) => f.fonte.nome).join(", "),
+      base: r.premioBaseProducao,
+      penalidadePct: r.penalidadeAplicadaPct,
+      penalidadeReais: r.valorPenalidadeIndicadores,
       final: r.premioFinal,
     })),
   ];
@@ -88,7 +81,19 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 Fechamento do Mês · {state.competenciaAtual}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Resumo consolidado da Líder Geral, Qualidade e Líderes de Setor.
+                Meta:{" "}
+                <strong>{formatPortasDecimais(state.metaPortasMes)} portas</strong>{" "}
+                • Produzido:{" "}
+                <strong>
+                  {formatPortasDecimais(state.portasProduzidasMes)} portas
+                </strong>{" "}
+                • Líquido Planta:{" "}
+                <strong>
+                  {formatPortasDecimais(
+                    resultadoGeral.funilPlanta.portasLiquidasPPR
+                  )}{" "}
+                  portas
+                </strong>
               </p>
             </div>
           </div>
@@ -109,8 +114,8 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 <th className="py-3 px-3">Perfil</th>
                 <th className="py-3 px-3">Área · Líder</th>
                 <th className="py-3 px-3 text-right">Índice (80%)</th>
-                <th className="py-3 px-3 text-right">Base</th>
-                <th className="py-3 px-3 text-right">Bônus</th>
+                <th className="py-3 px-3 text-right">Prêmio Base</th>
+                <th className="py-3 px-3 text-right">Perda Indic. (20%)</th>
                 <th className="py-3 px-3 text-right">PPR Final</th>
               </tr>
             </thead>
@@ -137,28 +142,18 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                     {formatBRL(l.base)}
                   </td>
                   <td className="py-3 px-3 text-right tabular">
-                    {l.anulou ? (
-                      <span className="inline-flex items-center gap-1 text-rose-600 dark:text-rose-400 font-bold">
-                        Anulado
-                        <InfoTooltip
-                          title="Por que zerou?"
-                          text={`Abaixo do mínimo aceitável em: ${l.motivos}.`}
-                          align="right"
-                        />
+                    {l.penalidadeReais > 0 ? (
+                      <span className="text-rose-600 dark:text-rose-400 font-bold">
+                        -{l.penalidadePct.toFixed(1).replace(".", ",")}% (-
+                        {formatBRL(l.penalidadeReais)})
                       </span>
                     ) : (
                       <span className="text-emerald-700 dark:text-emerald-400 font-bold">
-                        +{l.bonusPct.toFixed(1).replace(".", ",")}%
+                        0% (R$ 0,00)
                       </span>
                     )}
                   </td>
-                  <td
-                    className={`py-3 px-3 text-right tabular font-heading font-black text-sm ${
-                      l.anulou
-                        ? "text-rose-600 dark:text-rose-400"
-                        : "text-emerald-700 dark:text-emerald-300"
-                    }`}
-                  >
+                  <td className="py-3 px-3 text-right tabular font-heading font-black text-sm text-emerald-700 dark:text-emerald-300">
                     {formatBRL(l.final)}
                   </td>
                 </tr>

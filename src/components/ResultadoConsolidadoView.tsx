@@ -19,11 +19,11 @@ import {
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import {
-  calcularDetalheBonusPorFonte,
   formatHorasDecimais,
+  formatPortasDecimais,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
-import type { AvaliacaoFonteResultado, DetalheNotaBonus } from "@/types/ppr";
+import type { AvaliacaoFonteResultado } from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 
 function nomeCurtoFonte(nome: string): string {
@@ -31,12 +31,17 @@ function nomeCurtoFonte(nome: string): string {
   if (n.includes("retrabalho")) return "Retrabalho";
   if (n.includes("quadros")) return "Quadros";
   if (n.includes("5s")) return "5S";
-  if (n.includes("horas extras")) return "H. Extras";
+  if (n.includes("faltas") && n.includes("pessoais")) return "Assiduidade";
+  if (n.includes("faltas")) return "Faltas";
+  if (n.includes("atrasos")) return "Atrasos";
+  if (n.includes("eficiência líquida")) return "Efic. Fábrica";
+  if (n.includes("reclamação")) return "Reclamação";
+  if (n.includes("auditorias")) return "Auditorias";
   return nome;
 }
 
 interface ResultadoConsolidadoViewProps {
-  onVoltarLideres: () => void;
+  onVoltarIndicadores: () => void;
   onAbrirFechamento: () => void;
 }
 
@@ -47,24 +52,23 @@ interface BeneficiarioConsolidado {
   beneficiarioNome: string;
   areaNome: string;
   equipeResumo: string;
-  indiceLabel: string;
+  producaoBrutaTexto: string;
+  penalidadeHETexto: string;
+  temPenalidadeHE: boolean;
+  producaoLiquidaTexto: string;
+  atingimentoSubtexto: string;
   indicePct: number;
   faixaLabel: string;
   formulaMemoria: string;
   premioBase: number;
-  somaBrutaBonusPct: number;
-  bonusAplicadoPct: number;
-  tetoAtingido: boolean;
-  valorBonus: number;
-  anulouPorMinimo: boolean;
-  motivoAnulacao: string;
+  penalidadeAplicadaPct: number;
+  valorPenalidade: number;
   premioFinal: number;
   avaliacoesFontes: AvaliacaoFonteResultado[];
-  notasBonus: DetalheNotaBonus[];
 }
 
 export function ResultadoConsolidadoView({
-  onVoltarLideres,
+  onVoltarIndicadores,
   onAbrirFechamento,
 }: ResultadoConsolidadoViewProps) {
   const {
@@ -73,6 +77,7 @@ export function ResultadoConsolidadoView({
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
+    somaPesosIndicadoresPct,
     exportarConsolidadoDetalhadoCSV,
   } = usePPR();
 
@@ -80,6 +85,8 @@ export function ResultadoConsolidadoView({
   const [mostrarNotas20, setMostrarNotas20] = useState(true);
 
   const beneficiarios: BeneficiarioConsolidado[] = useMemo(() => {
+    const fp = resultadoGeral.funilPlanta;
+
     const lista: BeneficiarioConsolidado[] = [
       {
         id: "lider_geral",
@@ -88,30 +95,23 @@ export function ResultadoConsolidadoView({
           "bg-violet-100 text-violet-900 border-violet-300 dark:bg-violet-950/60 dark:text-violet-200 dark:border-violet-700",
         beneficiarioNome: resultadoGeral.config.liderNome,
         areaNome: "Coordenação Geral (Planta)",
-        equipeResumo: `${resultadoGeral.totalFuncionariosPlanta} pessoas`,
-        indiceLabel: `${formatHorasDecimais(resultadoGeral.mediaHorasPorFuncPlanta)} / 220h`,
+        equipeResumo: `${fp.qtdFuncionarios} pessoas · ${formatHorasDecimais(fp.horasNormaisTotais)} normais`,
+        producaoBrutaTexto: `${formatPortasDecimais(fp.portasProduzidas)} / ${formatPortasDecimais(fp.metaPortas)} portas`,
+        penalidadeHETexto:
+          fp.portasPenalidadeHE > 0
+            ? `-${formatPortasDecimais(fp.portasPenalidadeHE)} portas (${formatHorasDecimais(fp.horasExtrasConsideradas)} HE)`
+            : "0 portas (0h HE)",
+        temPenalidadeHE: fp.portasPenalidadeHE > 0,
+        producaoLiquidaTexto: `${formatPortasDecimais(fp.portasLiquidasPPR)} portas`,
+        atingimentoSubtexto: `${fp.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da meta`,
         indicePct: resultadoGeral.eficienciaPlantaPct,
         faixaLabel: resultadoGeral.faixaAtingidaLabel,
-        formulaMemoria: `(${formatHorasDecimais(resultadoGeral.totalHorasNormaisPlanta)} normais + ${formatHorasDecimais(resultadoGeral.totalHorasFormularioPlanta)} extras − ${formatHorasDecimais(resultadoGeral.totalHorasDescontosPlanta)} descontos) ÷ ${resultadoGeral.totalFuncionariosPlanta} pessoas = ${formatHorasDecimais(resultadoGeral.mediaHorasPorFuncPlanta)} ÷ 220h = ${resultadoGeral.eficienciaPlantaPct.toFixed(2).replace(".", ",")}% (Tabela Líder Geral: Faixa ${resultadoGeral.faixaAtingidaLabel}).`,
-        premioBase: resultadoGeral.premioProducao,
-        somaBrutaBonusPct: resultadoGeral.somaBrutaBonusPct,
-        bonusAplicadoPct: resultadoGeral.bonusAplicadoPct,
-        tetoAtingido: resultadoGeral.tetoAtingido,
-        valorBonus: resultadoGeral.valorBonusFontes,
-        anulouPorMinimo: resultadoGeral.anulouPorMinimo,
-        motivoAnulacao: resultadoGeral.fontesQueAnularam
-          .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-          .join(", "),
+        formulaMemoria: `Meta ${fp.metaPortas} portas ÷ ${formatHorasDecimais(fp.horasNormaisTotais)} normais = ${fp.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(fp.horasExtrasConsideradas)} extras na planta → desconto de ${formatPortasDecimais(fp.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(fp.portasProduzidas)} − ${formatPortasDecimais(fp.portasPenalidadeHE)} = ${formatPortasDecimais(fp.portasLiquidasPPR)} portas (${fp.atingimentoMetaPct.toFixed(2).replace(".", ",")}% da meta × 0,80 = ${resultadoGeral.eficienciaPlantaPct.toFixed(2).replace(".", ",")}% → Faixa ${resultadoGeral.faixaAtingidaLabel} da Tabela Líder Geral).`,
+        premioBase: resultadoGeral.premioBaseProducao,
+        penalidadeAplicadaPct: resultadoGeral.penalidadeAplicadaPct,
+        valorPenalidade: resultadoGeral.valorPenalidadeIndicadores,
         premioFinal: resultadoGeral.premioFinal,
         avaliacoesFontes: resultadoGeral.avaliacoesFontes,
-        notasBonus: calcularDetalheBonusPorFonte({
-          avaliacoesFontes: resultadoGeral.avaliacoesFontes,
-          premioBase: resultadoGeral.premioProducao,
-          somaBrutaBonusPct: resultadoGeral.somaBrutaBonusPct,
-          bonusAplicadoPct: resultadoGeral.bonusAplicadoPct,
-          valorBonusTotal: resultadoGeral.valorBonusFontes,
-          anulou: resultadoGeral.anulouPorMinimo,
-        }),
       },
       {
         id: "lider_qualidade",
@@ -120,63 +120,49 @@ export function ResultadoConsolidadoView({
           "bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-200 dark:border-cyan-700",
         beneficiarioNome: resultadoQualidade.config.liderNome,
         areaNome: `${resultadoQualidade.config.setorNome} (Auditoria Fabril)`,
-        equipeResumo: `${state.setores.length} setores`,
-        indiceLabel: "Índice Qualidade",
+        equipeResumo: `${state.setores.length} setores auditados`,
+        producaoBrutaTexto: "Média Qualidade",
+        penalidadeHETexto: "Não se aplica",
+        temPenalidadeHE: false,
+        producaoLiquidaTexto: `Nota ${resultadoQualidade.indiceQualidadePct.toFixed(1).replace(".", ",")}%`,
+        atingimentoSubtexto: `Retrab. ${resultadoQualidade.mediaRetrabalhoSetores}% · 5S ${resultadoQualidade.media5SSetores}`,
         indicePct: resultadoQualidade.indiceQualidadePct,
         faixaLabel: resultadoQualidade.faixaAtingidaLabel,
-        formulaMemoria: `Retrabalho ${resultadoQualidade.mediaRetrabalhoSetores}% (equiv. ${resultadoQualidade.notaRetrabalhoEquiv}% × ${resultadoQualidade.config.pesoRetrabalho}%) + 5S ${resultadoQualidade.media5SSetores} pts (equiv. ${resultadoQualidade.nota5SEquiv}% × ${resultadoQualidade.config.peso5S}%) + Quadros ${resultadoQualidade.mediaQuadrosSetores} pts (equiv. ${resultadoQualidade.notaQuadrosEquiv}% × ${resultadoQualidade.config.pesoQuadros}%) = ${resultadoQualidade.indiceQualidadePct.toFixed(2).replace(".", ",")}% (Faixa ${resultadoQualidade.faixaAtingidaLabel}).`,
+        formulaMemoria: `Retrabalho médio ${resultadoQualidade.mediaRetrabalhoSetores}% (equiv. ${resultadoQualidade.notaRetrabalhoEquiv}% × ${resultadoQualidade.config.pesoRetrabalho}%) + 5S médio ${resultadoQualidade.media5SSetores} pts (equiv. ${resultadoQualidade.nota5SEquiv}% × ${resultadoQualidade.config.peso5S}%) + Quadros médio ${resultadoQualidade.mediaQuadrosSetores} pts (equiv. ${resultadoQualidade.notaQuadrosEquiv}% × ${resultadoQualidade.config.pesoQuadros}%) = ${resultadoQualidade.indiceQualidadePct.toFixed(2).replace(".", ",")}% (Faixa ${resultadoQualidade.faixaAtingidaLabel}).`,
         premioBase: resultadoQualidade.premioBaseQualidade,
-        somaBrutaBonusPct: resultadoQualidade.somaBrutaBonusPct,
-        bonusAplicadoPct: resultadoQualidade.bonusAplicadoPct,
-        tetoAtingido: resultadoQualidade.tetoAtingido,
-        valorBonus: resultadoQualidade.valorBonusFontes,
-        anulouPorMinimo: resultadoQualidade.anulouPorMinimo,
-        motivoAnulacao: resultadoQualidade.fontesQueAnularam
-          .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-          .join(", "),
+        penalidadeAplicadaPct: resultadoQualidade.penalidadeAplicadaPct,
+        valorPenalidade: resultadoQualidade.valorPenalidadeIndicadores,
         premioFinal: resultadoQualidade.premioFinal,
         avaliacoesFontes: resultadoQualidade.avaliacoesFontes,
-        notasBonus: calcularDetalheBonusPorFonte({
-          avaliacoesFontes: resultadoQualidade.avaliacoesFontes,
-          premioBase: resultadoQualidade.premioBaseQualidade,
-          somaBrutaBonusPct: resultadoQualidade.somaBrutaBonusPct,
-          bonusAplicadoPct: resultadoQualidade.bonusAplicadoPct,
-          valorBonusTotal: resultadoQualidade.valorBonusFontes,
-          anulou: resultadoQualidade.anulouPorMinimo,
-        }),
       },
-      ...resultadosSetores.map((r) => ({
-        id: r.setor.id,
-        perfilLabel: "Líder Setor",
-        perfilBadgeClass:
-          "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700",
-        beneficiarioNome: r.setor.liderNome,
-        areaNome: r.setor.nome,
-        equipeResumo: `${r.qtdFuncionarios} pessoas`,
-        indiceLabel: `${formatHorasDecimais(r.mediaHorasPorFunc)} / ${r.setor.horasBaseCLT}h`,
-        indicePct: r.eficienciaPct,
-        faixaLabel: r.faixaAtingidaLabel,
-        formulaMemoria: `(${formatHorasDecimais(r.totalHorasNormais)} normais + ${formatHorasDecimais(r.totalHorasFormulario)} extras − ${formatHorasDecimais(r.totalHorasDescontos)} descontos) ÷ ${r.qtdFuncionarios} pessoas = ${formatHorasDecimais(r.mediaHorasPorFunc)} ÷ ${r.setor.horasBaseCLT}h = ${r.eficienciaPct.toFixed(2).replace(".", ",")}% (Tabela Setores: Faixa ${r.faixaAtingidaLabel}).`,
-        premioBase: r.premioProducao,
-        somaBrutaBonusPct: r.somaBrutaBonusPct,
-        bonusAplicadoPct: r.bonusAplicadoPct,
-        tetoAtingido: r.tetoAtingido,
-        valorBonus: r.valorBonusFontes,
-        anulouPorMinimo: r.anulouPorMinimo,
-        motivoAnulacao: r.fontesQueAnularam
-          .map((f) => `${f.fonte.nome} (${f.valorApurado}${f.fonte.unidade})`)
-          .join(", "),
-        premioFinal: r.premioFinal,
-        avaliacoesFontes: r.avaliacoesFontes,
-        notasBonus: calcularDetalheBonusPorFonte({
+      ...resultadosSetores.map((r) => {
+        const f = r.funil;
+        return {
+          id: r.setor.id,
+          perfilLabel: "Líder Setor",
+          perfilBadgeClass:
+            "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-700",
+          beneficiarioNome: r.setor.liderNome,
+          areaNome: r.setor.nome,
+          equipeResumo: `${f.qtdFuncionarios} func. · ${formatHorasDecimais(f.horasNormaisTotais)} (${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} p/h)`,
+          producaoBrutaTexto: `${formatPortasDecimais(f.portasProduzidas)} / ${formatPortasDecimais(f.metaPortas)} portas`,
+          penalidadeHETexto:
+            f.portasPenalidadeHE > 0
+              ? `-${formatPortasDecimais(f.portasPenalidadeHE)} portas (${formatHorasDecimais(f.horasExtrasConsideradas)} HE)`
+              : "0 portas (0h HE)",
+          temPenalidadeHE: f.portasPenalidadeHE > 0,
+          producaoLiquidaTexto: `${formatPortasDecimais(f.portasLiquidasPPR)} portas`,
+          atingimentoSubtexto: `${f.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da meta`,
+          indicePct: r.eficienciaPct,
+          faixaLabel: r.faixaAtingidaLabel,
+          formulaMemoria: `Meta ${f.metaPortas} portas ÷ (${f.qtdFuncionarios} func. × ${f.horasNormaisPorFunc}h = ${formatHorasDecimais(f.horasNormaisTotais)}) = ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(f.horasExtrasConsideradas)} extras → ${formatHorasDecimais(f.horasExtrasConsideradas)} × ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} = -${formatPortasDecimais(f.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(f.portasProduzidas)} − ${formatPortasDecimais(f.portasPenalidadeHE)} = ${formatPortasDecimais(f.portasLiquidasPPR)} portas (${f.atingimentoMetaPct.toFixed(2).replace(".", ",")}% da meta × 0,80 = ${r.eficienciaPct.toFixed(2).replace(".", ",")}% → Faixa ${r.faixaAtingidaLabel}).`,
+          premioBase: r.premioBaseProducao,
+          penalidadeAplicadaPct: r.penalidadeAplicadaPct,
+          valorPenalidade: r.valorPenalidadeIndicadores,
+          premioFinal: r.premioFinal,
           avaliacoesFontes: r.avaliacoesFontes,
-          premioBase: r.premioProducao,
-          somaBrutaBonusPct: r.somaBrutaBonusPct,
-          bonusAplicadoPct: r.bonusAplicadoPct,
-          valorBonusTotal: r.valorBonusFontes,
-          anulou: r.anulouPorMinimo,
-        }),
-      })),
+        };
+      }),
     ];
     return lista;
   }, [resultadoGeral, resultadoQualidade, resultadosSetores, state.setores.length]);
@@ -193,18 +179,17 @@ export function ResultadoConsolidadoView({
     setExpandidos(mapa);
   };
 
-  const totaisPagamento = useMemo(() => {
-    const somaBase = beneficiarios.reduce(
-      (acc, b) => acc + (b.anulouPorMinimo ? 0 : b.premioBase),
-      0
+  const totais = useMemo(() => {
+    const somaBase = Number(
+      beneficiarios.reduce((acc, b) => acc + b.premioBase, 0).toFixed(2)
     );
-    const somaBonus = beneficiarios.reduce(
-      (acc, b) => acc + (b.anulouPorMinimo ? 0 : b.valorBonus),
-      0
+    const somaPenalidades = Number(
+      beneficiarios.reduce((acc, b) => acc + b.valorPenalidade, 0).toFixed(2)
     );
-    const aprovados = beneficiarios.filter((b) => !b.anulouPorMinimo).length;
-    const anulados = beneficiarios.filter((b) => b.anulouPorMinimo).length;
-    return { somaBase, somaBonus, aprovados, anulados };
+    const semPerda = beneficiarios.filter(
+      (b) => b.penalidadeAplicadaPct <= 0
+    ).length;
+    return { somaBase, somaPenalidades, semPerda };
   }, [beneficiarios]);
 
   const hojeStr = new Date().toLocaleDateString("pt-BR");
@@ -236,10 +221,10 @@ export function ResultadoConsolidadoView({
                 </span>
               </div>
               <h2 className="font-heading font-black text-lg sm:text-xl text-slate-900 dark:text-white mt-1">
-                Resultado Consolidado &amp; Memória de Cálculo do PPR (Líderes)
+                Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores (Líderes)
               </h2>
               <p className="ppr-print-muted text-xs text-slate-600 dark:text-slate-300">
-                Composição detalhada em reais do prêmio base e de cada nota que forma os +{state.tetoBonusFontesPct}% de bônus da liderança.
+                80% Eficiência Principal (Portas Produzidas − Portas Equivalentes de Hora Extra) + {somaPesosIndicadoresPct}% Indicadores de Penalização.
               </p>
             </div>
           </div>
@@ -257,12 +242,12 @@ export function ResultadoConsolidadoView({
               {mostrarNotas20 ? (
                 <>
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Notas 20% em R$: Visível</span>
+                  <span>Indicadores 20%: Visível</span>
                 </>
               ) : (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Mostrar Notas 20% em R$</span>
+                  <span>Mostrar Indicadores 20%</span>
                 </>
               )}
             </button>
@@ -309,25 +294,56 @@ export function ResultadoConsolidadoView({
         <div className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular">
           <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
             <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
-              Prêmios Base (80%)
+              Produção Fábrica vs. Meta
             </span>
             <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
-              {formatBRL(totaisPagamento.somaBase)}
+              {formatPortasDecimais(state.portasProduzidasMes)} /{" "}
+              {formatPortasDecimais(state.metaPortasMes)}
             </strong>
             <span className="ppr-print-muted block text-[11px] text-slate-500">
-              {totaisPagamento.aprovados} de {beneficiarios.length} líderes aprovados
+              Líquido planta:{" "}
+              {formatPortasDecimais(
+                resultadoGeral.funilPlanta.portasLiquidasPPR
+              )}{" "}
+              portas
             </span>
           </div>
 
-          <div className="ppr-print-card rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5">
-            <span className="ppr-print-green block text-[10px] font-heading font-bold uppercase text-emerald-800 dark:text-emerald-300">
-              Total Bônus Fontes (+{state.tetoBonusFontesPct}% máx.)
+          <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
+            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
+              Soma Prêmios Base (80%)
             </span>
-            <strong className="ppr-print-green font-heading font-black text-lg text-emerald-700 dark:text-emerald-300">
-              +{formatBRL(totaisPagamento.somaBonus)}
+            <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
+              {formatBRL(totais.somaBase)}
             </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-600 dark:text-slate-400">
-              Soma das notas conquistadas
+            <span className="ppr-print-muted block text-[11px] text-slate-500">
+              Após desconto de HE em portas
+            </span>
+          </div>
+
+          <div
+            className={`ppr-print-card rounded-2xl border p-3.5 ${
+              totais.somaPenalidades > 0
+                ? "border-rose-200 bg-rose-50/70 dark:border-rose-800/70 dark:bg-rose-950/30"
+                : "border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30"
+            }`}
+          >
+            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
+              Descontos Indicadores (20%)
+            </span>
+            <strong
+              className={`font-heading font-black text-lg ${
+                totais.somaPenalidades > 0
+                  ? "ppr-print-rose text-rose-700 dark:text-rose-300"
+                  : "ppr-print-green text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              {totais.somaPenalidades > 0
+                ? `-${formatBRL(totais.somaPenalidades)}`
+                : "R$ 0,00"}
+            </strong>
+            <span className="ppr-print-muted block text-[11px] text-slate-500">
+              {totais.semPerda} de {beneficiarios.length} líderes sem perda (0%)
             </span>
           </div>
 
@@ -340,32 +356,6 @@ export function ResultadoConsolidadoView({
             </strong>
             <span className="ppr-print-muted block text-[11px] text-slate-600 dark:text-slate-300">
               {beneficiarios.length} líderes consolidados
-            </span>
-          </div>
-
-          <div
-            className={`ppr-print-card rounded-2xl border p-3.5 ${
-              totaisPagamento.anulados > 0
-                ? "border-rose-300 bg-rose-50/80 dark:border-rose-800 dark:bg-rose-950/30"
-                : "border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-950/50"
-            }`}
-          >
-            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
-              Travas Mínimas / Planta
-            </span>
-            <strong
-              className={`font-heading font-black text-lg ${
-                totaisPagamento.anulados > 0
-                  ? "ppr-print-rose text-rose-700 dark:text-rose-300"
-                  : "text-slate-900 dark:text-white"
-              }`}
-            >
-              {totaisPagamento.anulados > 0
-                ? `${totaisPagamento.anulados} anulado(s)`
-                : "0 anulações"}
-            </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-500">
-              {resultadoGeral.totalFuncionariosPlanta} pessoas acompanhadas na planta
             </span>
           </div>
         </div>
@@ -381,25 +371,24 @@ export function ResultadoConsolidadoView({
                 Composição Detalhada do Prêmio a Pagar (Líderes)
               </h3>
               <p className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
-                Cada linha traz a base, o valor em R$ de cada nota dos +{state.tetoBonusFontesPct}% e o botão &ldquo;Ver Memorial&rdquo; para conferir a memória completa.
+                Mostra as Portas Produzidas, quantas portas foram descontadas por Hora Extra, o Prêmio Base da tabela e o desconto exato de cada indicador não atingido.
               </p>
             </div>
           </div>
         </div>
 
         <div className="w-full overflow-x-auto custom-scrollbar">
-          <table className="w-full min-w-[860px] text-xs text-left border-collapse">
+          <table className="w-full min-w-[920px] text-xs text-left border-collapse">
             <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
-                <th className="py-3 px-4">Beneficiário · Perfil</th>
-                <th className="py-3 px-3">Área / Setor</th>
-                <th className="py-3 px-3 text-right">Índice Principal</th>
-                <th className="py-3 px-3 text-center">Faixa</th>
-                <th className="py-3 px-3 text-right">Prêmio Base</th>
-                <th className="py-3 px-3 text-right">Bônus Fontes</th>
-                <th className="py-3 px-3 text-right">Valor Bônus</th>
-                <th className="py-3 px-3 text-center">Trava Mínima</th>
-                <th className="py-3 px-4 text-right">PPR Final</th>
+                <th className="py-3 px-4">Líder · Área</th>
+                <th className="py-3 px-2.5 text-right">Produção / Meta</th>
+                <th className="py-3 px-2.5 text-right">Penalidade HE</th>
+                <th className="py-3 px-2.5 text-right">Portas Líquidas</th>
+                <th className="py-3 px-2.5 text-center">Faixa AGF</th>
+                <th className="py-3 px-3 text-right">Prêmio Base (80%)</th>
+                <th className="py-3 px-3 text-right">Perda Indic. (20%)</th>
+                <th className="py-3 px-4 text-right">PPR Final a Pagar</th>
                 <th className="print:hidden py-3 px-3 text-right">Memorial</th>
               </tr>
             </thead>
@@ -408,15 +397,9 @@ export function ResultadoConsolidadoView({
                 const aberto = Boolean(expandidos[b.id]);
                 return (
                   <React.Fragment key={b.id}>
-                    <tr
-                      className={
-                        b.anulouPorMinimo
-                          ? "ppr-row-anulado bg-rose-50/70 dark:bg-rose-950/25"
-                          : "bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                      }
-                    >
+                    <tr className="bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50">
                       <td className="py-3 px-4">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-heading font-black text-sm text-slate-900 dark:text-white">
                             {b.beneficiarioNome}
                           </span>
@@ -426,84 +409,79 @@ export function ResultadoConsolidadoView({
                             {b.perfilLabel}
                           </span>
                         </div>
-                        <span className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="font-semibold text-slate-700 dark:text-slate-300 text-[11px] mt-0.5">
+                          {b.areaNome}
+                        </div>
+                        <span className="ppr-print-muted text-[10px] text-slate-500 dark:text-slate-400">
                           {b.equipeResumo}
                         </span>
                       </td>
 
-                      <td className="py-3 px-3 font-semibold text-slate-800 dark:text-slate-200">
-                        {b.areaNome}
+                      <td className="py-3 px-2.5 text-right tabular font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
+                        {b.producaoBrutaTexto}
                       </td>
 
-                      <td className="py-3 px-3 text-right tabular">
+                      <td className="py-3 px-2.5 text-right tabular whitespace-nowrap">
+                        {b.temPenalidadeHE ? (
+                          <span className="ppr-print-rose font-bold text-rose-600 dark:text-rose-400">
+                            {b.penalidadeHETexto}
+                          </span>
+                        ) : (
+                          <span className="ppr-print-muted text-slate-500">
+                            {b.penalidadeHETexto}
+                          </span>
+                        )}
+                      </td>
+
+                      <td className="py-3 px-2.5 text-right tabular whitespace-nowrap">
                         <strong className="text-slate-900 dark:text-white">
-                          {b.indicePct.toFixed(2).replace(".", ",")}%
+                          {b.producaoLiquidaTexto}
                         </strong>
                         <span className="ppr-print-muted block text-[10px] text-slate-500">
-                          {b.indiceLabel}
+                          {b.atingimentoSubtexto}
                         </span>
                       </td>
 
-                      <td className="py-3 px-3 text-center">
+                      <td className="py-3 px-2.5 text-center">
                         <span className="ppr-print-chip px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 font-mono font-bold text-[11px] text-slate-800 dark:text-slate-200">
                           {b.faixaLabel}
                         </span>
+                        <span className="ppr-print-muted block text-[10px] text-slate-500 tabular mt-0.5">
+                          ({b.indicePct.toFixed(1).replace(".", ",")}%)
+                        </span>
                       </td>
 
-                      <td
-                        className={`py-3 px-3 text-right tabular font-bold whitespace-nowrap ${
-                          b.anulouPorMinimo
-                            ? "line-through text-slate-400"
-                            : "text-slate-900 dark:text-white"
-                        }`}
-                      >
+                      <td className="py-3 px-3 text-right tabular font-bold text-slate-900 dark:text-white whitespace-nowrap">
                         {formatBRL(b.premioBase)}
                       </td>
 
                       <td className="py-3 px-3 text-right tabular whitespace-nowrap">
-                        {b.anulouPorMinimo ? (
-                          <span className="ppr-print-rose text-rose-600 dark:text-rose-400 font-bold">
-                            0,0%
-                          </span>
+                        {b.valorPenalidade > 0 ? (
+                          <div>
+                            <strong className="ppr-print-rose text-rose-600 dark:text-rose-400">
+                              -{formatBRL(b.valorPenalidade)}
+                            </strong>
+                            <span className="ppr-print-rose block text-[10px] font-semibold text-rose-600 dark:text-rose-400">
+                              (-
+                              {b.penalidadeAplicadaPct
+                                .toFixed(1)
+                                .replace(".", ",")}
+                              %)
+                            </span>
+                          </div>
                         ) : (
                           <div>
                             <strong className="ppr-print-green text-emerald-700 dark:text-emerald-400">
-                              +{b.bonusAplicadoPct.toFixed(1).replace(".", ",")}%
+                              R$ 0,00
                             </strong>
-                            {b.tetoAtingido && (
-                              <span className="ppr-print-muted block text-[10px] text-slate-500">
-                                bruto +{b.somaBrutaBonusPct.toFixed(1).replace(".", ",")}% (teto)
-                              </span>
-                            )}
+                            <span className="ppr-print-muted block text-[10px] text-slate-500">
+                              0% perda
+                            </span>
                           </div>
                         )}
                       </td>
 
-                      <td className="ppr-print-green py-3 px-3 text-right tabular font-bold text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                        {b.anulouPorMinimo ? "R$ 0,00" : `+${formatBRL(b.valorBonus)}`}
-                      </td>
-
-                      <td className="py-3 px-3 text-center">
-                        {b.anulouPorMinimo ? (
-                          <span className="ppr-print-chip-err inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-heading font-bold">
-                            <AlertTriangle className="w-3 h-3" />
-                            Anulado
-                          </span>
-                        ) : (
-                          <span className="ppr-print-chip-ok inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-heading font-bold">
-                            <CheckCircle2 className="w-3 h-3" />
-                            Aprovado
-                          </span>
-                        )}
-                      </td>
-
-                      <td
-                        className={`py-3 px-4 text-right tabular font-heading font-black text-sm whitespace-nowrap ${
-                          b.anulouPorMinimo
-                            ? "ppr-print-rose text-rose-600 dark:text-rose-400"
-                            : "ppr-print-green text-[#007a36] dark:text-emerald-300"
-                        }`}
-                      >
+                      <td className="ppr-print-green py-3 px-4 text-right tabular font-heading font-black text-sm text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
                         {formatBRL(b.premioFinal)}
                       </td>
 
@@ -528,59 +506,42 @@ export function ResultadoConsolidadoView({
                       </td>
                     </tr>
 
-                    {/* DETALHAMENTO INLINE DAS NOTAS QUE COMPOEM OS +20% (LIDERES) */}
+                    {/* DETALHAMENTO INLINE DOS INDICADORES (20%) */}
                     {mostrarNotas20 && !aberto && (
                       <tr className="ppr-notes-row bg-slate-50/75 dark:bg-slate-950/40">
-                        <td colSpan={10} className="px-4 py-2">
+                        <td colSpan={9} className="px-4 py-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="ppr-print-muted text-[10px] font-heading font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
-                              Notas +{state.tetoBonusFontesPct}%:
+                              Indicadores (20%):
                             </span>
-                            {b.notasBonus.map((nb) => (
+                            {b.avaliacoesFontes.map((av) => (
                               <div
-                                key={nb.fonteId}
+                                key={av.fonte.id}
                                 className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${
-                                  nb.status === "anulou"
-                                    ? "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-800 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
-                                    : nb.valorEfetivoReais > 0
-                                      ? "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
-                                      : "ppr-print-chip bg-white/70 border-slate-200 text-slate-500 dark:bg-slate-900/60 dark:border-slate-800 dark:text-slate-400"
+                                  av.atingiuMeta
+                                    ? "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
+                                    : "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
                                 }`}
                               >
                                 <span className="font-semibold">
-                                  {nomeCurtoFonte(nb.fonteNome)}
+                                  {nomeCurtoFonte(av.fonte.nome)}
                                 </span>
                                 <span className="ppr-print-muted text-[10px] opacity-80">
-                                  {nb.valorApurado}
-                                  {nb.unidade}
+                                  {av.valorApurado}
+                                  {av.fonte.unidade}
                                 </span>
-                                <span className="text-[10px] font-bold opacity-75">
-                                  (
-                                  {nb.status === "anulou"
-                                    ? "ZERA"
-                                    : `+${nb.bonusEfetivoPct.toFixed(nb.bonusEfetivoPct % 1 === 0 ? 0 : 1).replace(".", ",")}%`}
-                                  )
-                                </span>
-                                <strong
-                                  className={
-                                    nb.status === "anulou"
-                                      ? "ppr-print-rose text-rose-700 dark:text-rose-300"
-                                      : nb.valorEfetivoReais > 0
-                                        ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
-                                        : "ppr-print-muted text-slate-400"
-                                  }
-                                >
-                                  {nb.status === "anulou"
-                                    ? "R$ 0,00"
-                                    : `+${formatBRL(nb.valorEfetivoReais)}`}
-                                </strong>
+                                {av.atingiuMeta ? (
+                                  <strong className="ppr-print-green text-[#007a36] dark:text-emerald-300 text-[10px]">
+                                    OK (0%)
+                                  </strong>
+                                ) : (
+                                  <strong className="ppr-print-rose text-rose-700 dark:text-rose-300">
+                                    -{av.penalidadeAplicadaPct}% (-
+                                    {formatBRL(av.valorPenalidadeReais)})
+                                  </strong>
+                                )}
                               </div>
                             ))}
-                            {b.tetoAtingido && (
-                              <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                                (rateado ao teto +{state.tetoBonusFontesPct}%)
-                              </span>
-                            )}
                           </div>
                         </td>
                       </tr>
@@ -589,7 +550,7 @@ export function ResultadoConsolidadoView({
                     {/* MEMORIAL DE CALCULO EXPANDIDO */}
                     {aberto && (
                       <tr className="bg-slate-50/90 dark:bg-slate-950/60">
-                        <td colSpan={10} className="p-4 sm:p-5 space-y-3">
+                        <td colSpan={9} className="p-4 sm:p-5">
                           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
                               <div className="flex items-center gap-2 font-heading font-extrabold text-xs text-slate-900 dark:text-white">
@@ -605,105 +566,90 @@ export function ResultadoConsolidadoView({
                                 </span>
                               </div>
                               <span className="ppr-print-green font-heading font-black text-sm tabular text-[#007a36] dark:text-emerald-300">
-                                Final: {formatBRL(b.premioFinal)}
+                                Final a Pagar: {formatBRL(b.premioFinal)}
                               </span>
                             </div>
 
                             <div className="rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
                               <strong className="text-slate-900 dark:text-white">
-                                1. Índice Principal e Prêmio Base:
+                                1. Eficiência Principal (80%) — Portas e Penalidade de Hora Extra:
                               </strong>{" "}
-                              {b.formulaMemoria} →{" "}
+                              {b.formulaMemoria} → Prêmio Base:{" "}
                               <strong className="tabular text-slate-900 dark:text-white">
                                 {formatBRL(b.premioBase)}
                               </strong>
+                              .
                             </div>
 
                             <div>
                               <p className="text-[11px] font-heading font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                                2. Apuração e Valor em R$ de cada Nota que compõe os +{state.tetoBonusFontesPct}%:
+                                2. Indicadores Complementares de Penalização (20% — bater meta = 0% perda | não bater = perde -X%):
                               </p>
                               <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
                                 <table className="w-full text-[11px] text-left">
                                   <thead className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 font-heading uppercase text-[10px]">
                                     <tr>
-                                      <th className="py-2 px-3">Fonte / Nota</th>
+                                      <th className="py-2 px-3">Indicador</th>
                                       <th className="py-2 px-3 text-right">Apurado</th>
-                                      <th className="py-2 px-3 text-right">Mínimo Aceitável</th>
-                                      <th className="py-2 px-3 text-right">Meta Bônus</th>
+                                      <th className="py-2 px-3 text-right">Meta Esperada</th>
                                       <th className="py-2 px-3 text-center">Situação</th>
-                                      <th className="py-2 px-3 text-right">Peso Ganho (%)</th>
-                                      <th className="py-2 px-3 text-right">Valor da Nota (R$)</th>
+                                      <th className="py-2 px-3 text-right">% Penalidade</th>
+                                      <th className="py-2 px-3 text-right">Impacto em R$</th>
                                     </tr>
                                   </thead>
                                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                                    {b.notasBonus.map((nb) => {
-                                      const op = nb.direcao === "menor" ? "≤" : "≥";
+                                    {b.avaliacoesFontes.map((av) => {
+                                      const op = av.fonte.direcao === "menor" ? "≤" : "≥";
                                       return (
-                                        <tr key={nb.fonteId}>
+                                        <tr key={av.fonte.id}>
                                           <td className="py-2 px-3 font-semibold text-slate-900 dark:text-white">
-                                            {nb.fonteNome}
+                                            {av.fonte.nome}
                                           </td>
                                           <td className="py-2 px-3 text-right tabular font-bold text-slate-900 dark:text-white">
-                                            {nb.valorApurado}
-                                            {nb.unidade}
+                                            {av.valorApurado}
+                                            {av.fonte.unidade}
                                           </td>
                                           <td className="py-2 px-3 text-right tabular text-slate-600 dark:text-slate-300">
-                                            {op} {nb.minimoAceitavel}
-                                            {nb.unidade}
-                                          </td>
-                                          <td className="py-2 px-3 text-right tabular text-slate-600 dark:text-slate-300">
-                                            {op} {nb.metaBonus}
-                                            {nb.unidade}
+                                            {op} {av.fonte.metaAlvo}
+                                            {av.fonte.unidade}
                                           </td>
                                           <td className="py-2 px-3 text-center">
-                                            {nb.status === "anulou" ? (
-                                              <span className="ppr-print-chip-err px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
-                                                Abaixo do Mínimo (Zera)
-                                              </span>
-                                            ) : nb.status === "meta" ? (
-                                              <span className="ppr-print-chip-ok px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                                                Bateu Meta
+                                            {av.atingiuMeta ? (
+                                              <span className="ppr-print-chip-ok inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
+                                                <CheckCircle2 className="w-3 h-3" />
+                                                Meta Batida
                                               </span>
                                             ) : (
-                                              <span className="ppr-print-chip px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-bold text-[10px]">
-                                                Dentro do Mínimo
+                                              <span className="ppr-print-chip-err inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                                                <AlertTriangle className="w-3 h-3" />
+                                                Abaixo da Meta
                                               </span>
                                             )}
                                           </td>
-                                          <td className="py-2 px-3 text-right tabular font-bold text-emerald-700 dark:text-emerald-400">
-                                            {nb.status === "anulou" ? (
-                                              <span className="ppr-print-rose text-rose-600">
-                                                ZERA
+                                          <td className="py-2 px-3 text-right tabular font-bold">
+                                            {av.atingiuMeta ? (
+                                              <span className="text-emerald-700 dark:text-emerald-400">
+                                                0,0%
                                               </span>
                                             ) : (
-                                              <>
-                                                +
-                                                {nb.bonusEfetivoPct
-                                                  .toFixed(nb.bonusEfetivoPct % 1 === 0 ? 0 : 2)
+                                              <span className="ppr-print-rose text-rose-600 dark:text-rose-400">
+                                                -{av.penalidadeAplicadaPct
+                                                  .toFixed(1)
                                                   .replace(".", ",")}
                                                 %
-                                                {b.tetoAtingido &&
-                                                  nb.bonusNominalPct > nb.bonusEfetivoPct && (
-                                                    <span className="block text-[9px] font-normal text-slate-400">
-                                                      nom. +{nb.bonusNominalPct}%
-                                                    </span>
-                                                  )}
-                                              </>
+                                              </span>
                                             )}
                                           </td>
-                                          <td
-                                            className={`py-2 px-3 text-right tabular font-heading font-black whitespace-nowrap ${
-                                              b.anulouPorMinimo
-                                                ? "line-through text-slate-400"
-                                                : nb.valorEfetivoReais > 0
-                                                  ? "ppr-print-green text-[#007a36] dark:text-emerald-300"
-                                                  : "text-slate-400"
-                                            }`}
-                                          >
-                                            {b.anulouPorMinimo
-                                              ? formatBRL(nb.valorNominalReais)
-                                              : `+${formatBRL(nb.valorEfetivoReais)}`}
+                                          <td className="py-2 px-3 text-right tabular font-heading font-black whitespace-nowrap">
+                                            {av.atingiuMeta ? (
+                                              <span className="text-slate-500">
+                                                R$ 0,00
+                                              </span>
+                                            ) : (
+                                              <span className="ppr-print-rose text-rose-600 dark:text-rose-400">
+                                                -{formatBRL(av.valorPenalidadeReais)}
+                                              </span>
+                                            )}
                                           </td>
                                         </tr>
                                       );
@@ -712,24 +658,20 @@ export function ResultadoConsolidadoView({
                                   <tfoot className="bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-700 font-heading font-bold">
                                     <tr>
                                       <td
-                                        colSpan={5}
+                                        colSpan={4}
                                         className="py-2 px-3 text-right text-[10px] uppercase text-slate-600 dark:text-slate-300"
                                       >
-                                        Soma das Notas de Bônus
-                                        {b.tetoAtingido
-                                          ? ` (limitado ao teto de +${state.tetoBonusFontesPct}%)`
-                                          : ""}
-                                        :
+                                        Total Descontado pelos Indicadores:
                                       </td>
-                                      <td className="ppr-print-green py-2 px-3 text-right tabular text-emerald-700 dark:text-emerald-300">
-                                        {b.anulouPorMinimo
-                                          ? "0,0%"
-                                          : `+${b.bonusAplicadoPct.toFixed(1).replace(".", ",")}%`}
+                                      <td className="py-2 px-3 text-right tabular text-rose-600 dark:text-rose-400">
+                                        {b.penalidadeAplicadaPct > 0
+                                          ? `-${b.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}%`
+                                          : "0,0%"}
                                       </td>
-                                      <td className="ppr-print-green py-2 px-3 text-right tabular font-black text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
-                                        {b.anulouPorMinimo
-                                          ? "R$ 0,00"
-                                          : `+${formatBRL(b.valorBonus)}`}
+                                      <td className="py-2 px-3 text-right tabular font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                                        {b.valorPenalidade > 0
+                                          ? `-${formatBRL(b.valorPenalidade)}`
+                                          : "R$ 0,00"}
                                       </td>
                                     </tr>
                                   </tfoot>
@@ -737,32 +679,15 @@ export function ResultadoConsolidadoView({
                               </div>
                             </div>
 
-                            <div
-                              className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold ${
-                                b.anulouPorMinimo
-                                  ? "bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 border border-rose-200 dark:border-rose-800"
-                                  : "bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800"
-                              }`}
-                            >
-                              {b.anulouPorMinimo ? (
-                                <>
-                                  <strong>3. Fechamento Monetário:</strong> Prêmio zerado pela trava mínima em{" "}
-                                  <strong>{b.motivoAnulacao}</strong>. Valor a pagar: <strong>R$ 0,00</strong>.
-                                </>
-                              ) : (
-                                <>
-                                  <strong>3. Fechamento Monetário:</strong> Base{" "}
-                                  <strong>{formatBRL(b.premioBase)}</strong> + Bônus de{" "}
-                                  <strong>
-                                    +{b.bonusAplicadoPct.toFixed(1).replace(".", ",")}% (
-                                    {formatBRL(b.valorBonus)})
-                                  </strong>
-                                  {b.tetoAtingido
-                                    ? ` [limitado ao teto global de +${state.tetoBonusFontesPct}%]`
-                                    : ""}{" "}
-                                  = <strong>{formatBRL(b.premioFinal)}</strong>.
-                                </>
-                              )}
+                            <div className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
+                              <strong>3. Fechamento Monetário:</strong> Prêmio Base{" "}
+                              <strong>{formatBRL(b.premioBase)}</strong> − Descontos de Indicadores{" "}
+                              <strong>
+                                {b.valorPenalidade > 0
+                                  ? `${formatBRL(b.valorPenalidade)} (-${b.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}%)`
+                                  : "R$ 0,00 (0%)"}
+                              </strong>{" "}
+                              = <strong>{formatBRL(b.premioFinal)}</strong>.
                             </div>
                           </div>
                         </td>
@@ -775,21 +700,19 @@ export function ResultadoConsolidadoView({
             <tfoot className="bg-slate-100 dark:bg-slate-950 border-t-2 border-slate-300 dark:border-slate-700 font-heading">
               <tr>
                 <td
-                  colSpan={4}
+                  colSpan={5}
                   className="py-3 px-4 text-right font-black text-xs uppercase text-slate-700 dark:text-slate-200"
                 >
                   TOTAL CONSOLIDADO DA FOLHA PPR ({beneficiarios.length} LÍDERES):
                 </td>
                 <td className="py-3 px-3 text-right tabular font-black text-slate-900 dark:text-white whitespace-nowrap">
-                  {formatBRL(totaisPagamento.somaBase)}
+                  {formatBRL(totais.somaBase)}
                 </td>
-                <td className="ppr-print-muted py-3 px-3 text-right text-[11px] text-slate-500">
-                  teto +{state.tetoBonusFontesPct}%
+                <td className="ppr-print-rose py-3 px-3 text-right tabular font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                  {totais.somaPenalidades > 0
+                    ? `-${formatBRL(totais.somaPenalidades)}`
+                    : "R$ 0,00"}
                 </td>
-                <td className="ppr-print-green py-3 px-3 text-right tabular font-black text-emerald-700 dark:text-emerald-300 whitespace-nowrap">
-                  +{formatBRL(totaisPagamento.somaBonus)}
-                </td>
-                <td />
                 <td className="ppr-print-green py-3 px-4 text-right tabular font-black text-base text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
                   {formatBRL(totalFolhaMes)}
                 </td>
@@ -821,9 +744,9 @@ export function ResultadoConsolidadoView({
         <GlassCapsuleButton
           variant="porcelain"
           icon={<ArrowLeft className="w-4 h-4" />}
-          onClick={onVoltarLideres}
+          onClick={onVoltarIndicadores}
         >
-          Voltar ao Passo 3 (Líderes &amp; Geral)
+          Voltar ao Passo 2 (Indicadores &amp; Qualidade)
         </GlassCapsuleButton>
 
         <GlassCapsuleButton

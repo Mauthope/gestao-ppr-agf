@@ -1,32 +1,6 @@
 import type { FaixaEficiencia, FonteMeta, PPRDatabaseState } from "@/types/ppr";
 
-// Escala 22 Faixas — Operacional / Colaboradores AGF (72% = R$ 50, 80% = R$ 450, até R$ 1.100)
-export const FAIXAS_PRODUCAO_OPERACIONAL: FaixaEficiencia[] = [
-  { eficiencia: 72, premio: 50 },
-  { eficiencia: 73, premio: 100 },
-  { eficiencia: 74, premio: 150 },
-  { eficiencia: 75, premio: 200 },
-  { eficiencia: 76, premio: 250 },
-  { eficiencia: 77, premio: 300 },
-  { eficiencia: 78, premio: 350 },
-  { eficiencia: 79, premio: 400 },
-  { eficiencia: 80, premio: 450, destaque: true },
-  { eficiencia: 81, premio: 500 },
-  { eficiencia: 82, premio: 550 },
-  { eficiencia: 83, premio: 600 },
-  { eficiencia: 84, premio: 650 },
-  { eficiencia: 85, premio: 700 },
-  { eficiencia: 86, premio: 750 },
-  { eficiencia: 87, premio: 800 },
-  { eficiencia: 88, premio: 850 },
-  { eficiencia: 89, premio: 900 },
-  { eficiencia: 90, premio: 950 },
-  { eficiencia: 91, premio: 1000 },
-  { eficiencia: 92, premio: 1050 },
-  { eficiencia: 93, premio: 1100 },
-];
-
-// Escala 22 Faixas — Líderes de Setor & Qualidade (80% = R$ 900, até R$ 2.600)
+// Escala 22 Faixas — Líderes de Setor & Qualidade (80% = 100% da Meta de Portas = R$ 900, até R$ 2.600)
 export const FAIXAS_PRODUCAO_LIDER_SETOR: FaixaEficiencia[] = [
   { eficiencia: 72, premio: 100 },
   { eficiencia: 73, premio: 200 },
@@ -52,7 +26,7 @@ export const FAIXAS_PRODUCAO_LIDER_SETOR: FaixaEficiencia[] = [
   { eficiencia: 93, premio: 2600 },
 ];
 
-// Escala 22 Faixas — Líder Geral Juceli (80% = R$ 1.200, até R$ 3.200)
+// Escala 22 Faixas — Líder Geral Juceli (80% = 100% da Meta de Portas = R$ 1.200, até R$ 3.200)
 export const FAIXAS_PRODUCAO_LIDER_GERAL: FaixaEficiencia[] = [
   { eficiencia: 72, premio: 150 },
   { eficiencia: 73, premio: 280 },
@@ -78,28 +52,17 @@ export const FAIXAS_PRODUCAO_LIDER_GERAL: FaixaEficiencia[] = [
   { eficiencia: 93, premio: 3200 },
 ];
 
-// Fontes de Bônus dos Setores (somam +20%; é possível adicionar novas fontes mantendo o teto de +20%)
+// Indicadores Complementares de Penalização (somam 20% + 80% da Eficiência Principal = 100%)
+// Se bater a meta: 0% (não acrescenta nem tira). Se não bater: perde -penalidadePct% do PPR.
 export const FONTES_PADRAO_AGF: FonteMeta[] = [
   {
     id: "fonte_qualidade",
     nome: "Qualidade / Retrabalho",
     unidade: "%",
     direcao: "menor",
-    minimoAceitavel: 3.5,
-    metaBonus: 2.2,
-    bonusPct: 4,
+    metaAlvo: 2.2,
+    penalidadePct: 5,
     origemDados: "qualidade_retrabalho",
-    fixa: true,
-  },
-  {
-    id: "fonte_quadros",
-    nome: "Gestão de Quadros",
-    unidade: "pts",
-    direcao: "maior",
-    minimoAceitavel: 75,
-    metaBonus: 90,
-    bonusPct: 3,
-    origemDados: "qualidade_quadros",
     fixa: true,
   },
   {
@@ -107,42 +70,38 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     nome: "Organização & 5S",
     unidade: "pts",
     direcao: "maior",
-    minimoAceitavel: 75,
-    metaBonus: 90,
-    bonusPct: 3,
+    metaAlvo: 90,
+    penalidadePct: 5,
     origemDados: "qualidade_5s",
     fixa: true,
   },
   {
-    id: "fonte_he",
-    nome: "Horas Extras",
-    unidade: "%",
-    direcao: "menor",
-    minimoAceitavel: 8.0,
-    metaBonus: 4.0,
-    bonusPct: 4,
-    origemDados: "formulario_he",
+    id: "fonte_quadros",
+    nome: "Gestão de Quadros",
+    unidade: "pts",
+    direcao: "maior",
+    metaAlvo: 90,
+    penalidadePct: 4,
+    origemDados: "qualidade_quadros",
     fixa: true,
   },
   {
     id: "fonte_faltas",
-    nome: "Faltas",
+    nome: "Faltas Injustificadas",
     unidade: "%",
     direcao: "menor",
-    minimoAceitavel: 5.0,
-    metaBonus: 1.0,
-    bonusPct: 3,
+    metaAlvo: 1.0,
+    penalidadePct: 3,
     origemDados: "equipe_faltas",
     fixa: true,
   },
   {
     id: "fonte_atrasos",
-    nome: "Atrasos",
+    nome: "Atrasos / Saídas",
     unidade: "%",
     direcao: "menor",
-    minimoAceitavel: 5.0,
-    metaBonus: 1.5,
-    bonusPct: 3,
+    metaAlvo: 1.5,
+    penalidadePct: 3,
     origemDados: "formulario_atrasos",
     fixa: true,
   },
@@ -151,21 +110,20 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
 const valoresIniciaisAuto = () =>
   FONTES_PADRAO_AGF.map((f) => ({
     fonteId: f.id,
-    valorManual: f.metaBonus,
-    usarAutomatico: true,
+    valorManual: f.metaAlvo,
+    usarAutomatico: f.origemDados !== "manual",
   }));
 
 export const AGF_SEED_STATE: PPRDatabaseState = {
-  competenciaAtual: "2026-11",
+  competenciaAtual: "2026-12",
+  metaPortasMes: 1800,
+  portasProduzidasMes: 1850,
   diasUteisMes: 22,
   horasPadraoDia: 8,
-  descontarAtestadoNaProducao: true,
+  horasNormaisPorFuncionarioMes: 176,
   contarSaidaEmAtrasos: true,
-  baseEficienciaColaborador: "individual",
-  aplicarBonusSetorColaborador: true,
-  zerarColaboradorPorFaltaIndividual: true,
-  tetoBonusFontesPct: 20,
-  faixasProducaoOperacional: FAIXAS_PRODUCAO_OPERACIONAL,
+  pesoEficienciaPrincipalPct: 80,
+  orcamentoIndicadoresPct: 20,
   faixasProducaoSetor: FAIXAS_PRODUCAO_LIDER_SETOR,
   faixasProducaoGeral: FAIXAS_PRODUCAO_LIDER_GERAL,
   fontes: FONTES_PADRAO_AGF,
@@ -178,18 +136,14 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     reclamacaoClientePct: 0.35,
     auditoriasRncPct: 100,
     faltasAtrasosPessoalPct: 0,
-    minProducaoFabricaPct: 75,
     metaProducaoFabricaPct: 80,
-    bonusProducaoPct: 5,
-    minReclamacaoPct: 1.5,
+    penalidadeProducaoPct: 5,
     metaReclamacaoPct: 0.5,
-    bonusReclamacaoPct: 5,
-    minAuditoriasPct: 80,
+    penalidadeReclamacaoPct: 5,
     metaAuditoriasPct: 100,
-    bonusAuditoriasPct: 5,
-    minAssiduidadePct: 2,
+    penalidadeAuditoriasPct: 5,
     metaAssiduidadePct: 0,
-    bonusAssiduidadePct: 5,
+    penalidadeAssiduidadePct: 5,
   },
   liderGeral: {
     liderNome: "Juceli",
@@ -201,10 +155,10 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
       nome: "Expedição",
       liderNome: "Andreia",
       qtdEquipe: 12,
-      horasBaseCLT: 220,
-      horasNormaisPadrao: 176,
+      usarProducaoFabrica: true,
+      usarHorasExtrasManuais: false,
+      horasExtrasManuaisMes: 0,
       faltasExtrasSemNome: 0,
-      horasDescontoExtrasSemNome: 0,
       avaliacaoQualidade: {
         retrabalhoPct: 1.9,
         gestaoQuadrosPts: 94,
@@ -217,14 +171,14 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
       nome: "Preparação / Pintura UV / Recobrimento",
       liderNome: "Wilmar",
       qtdEquipe: 16,
-      horasBaseCLT: 220,
-      horasNormaisPadrao: 176,
+      usarProducaoFabrica: true,
+      usarHorasExtrasManuais: false,
+      horasExtrasManuaisMes: 0,
       faltasExtrasSemNome: 0,
-      horasDescontoExtrasSemNome: 0,
       avaliacaoQualidade: {
         retrabalhoPct: 2.1,
         gestaoQuadrosPts: 92,
-        organizacao5sPts: 91,
+        organizacao5sPts: 88, // Exemplo prático: abaixo de 90 no 5S -> demonstra desconto -5%
       },
       valoresFontes: valoresIniciaisAuto(),
     },
@@ -233,10 +187,10 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
       nome: "Lustração / Pintura",
       liderNome: "Tatiane",
       qtdEquipe: 22,
-      horasBaseCLT: 220,
-      horasNormaisPadrao: 176,
+      usarProducaoFabrica: true,
+      usarHorasExtrasManuais: false,
+      horasExtrasManuaisMes: 0,
       faltasExtrasSemNome: 0,
-      horasDescontoExtrasSemNome: 0,
       avaliacaoQualidade: {
         retrabalhoPct: 2.15,
         gestaoQuadrosPts: 91,
@@ -249,10 +203,10 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
       nome: "Almoxarifado / Usinagem",
       liderNome: "Adriano",
       qtdEquipe: 12,
-      horasBaseCLT: 220,
-      horasNormaisPadrao: 176,
+      usarProducaoFabrica: true,
+      usarHorasExtrasManuais: false,
+      horasExtrasManuaisMes: 0,
       faltasExtrasSemNome: 0,
-      horasDescontoExtrasSemNome: 0,
       avaliacaoQualidade: {
         retrabalhoPct: 1.85,
         gestaoQuadrosPts: 95,
@@ -262,7 +216,6 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     },
   ],
   funcionarios: [
-    // Expedição — Andreia (7 nomes da folha 28/11/26; os outros 5 completam a equipe de 12 pessoas automaticamente)
     { id: "f_exp_1", setorId: "setor_expedicao", nome: "Andrio", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_exp_2", setorId: "setor_expedicao", nome: "Rafael", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_exp_3", setorId: "setor_expedicao", nome: "Fabio", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
@@ -270,8 +223,6 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     { id: "f_exp_5", setorId: "setor_expedicao", nome: "Jackson", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_exp_6", setorId: "setor_expedicao", nome: "Eliane", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_exp_7", setorId: "setor_expedicao", nome: "Erico", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
-
-    // Preparação / Pintura UV / Recobrimento — Wilmar (7 nomes da folha 28/11/26; +9 completam as 16 pessoas)
     { id: "f_pre_1", setorId: "setor_preparacao_uv", nome: "Fabio", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_pre_2", setorId: "setor_preparacao_uv", nome: "Wilmara", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_pre_3", setorId: "setor_preparacao_uv", nome: "Valcir", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
@@ -279,16 +230,12 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     { id: "f_pre_5", setorId: "setor_preparacao_uv", nome: "Domingo", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_pre_6", setorId: "setor_preparacao_uv", nome: "Lidio", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_pre_7", setorId: "setor_preparacao_uv", nome: "Kleiton", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
-
-    // Lustração / Pintura — Tatiane (equipe de 22 pessoas)
     { id: "f_lus_1", setorId: "setor_lustracao_pintura", nome: "Camila", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_lus_2", setorId: "setor_lustracao_pintura", nome: "Rodrigo", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_lus_3", setorId: "setor_lustracao_pintura", nome: "Vanessa", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_lus_4", setorId: "setor_lustracao_pintura", nome: "Leandro", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_lus_5", setorId: "setor_lustracao_pintura", nome: "Simone", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_lus_6", setorId: "setor_lustracao_pintura", nome: "Diego", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
-
-    // Almoxarifado / Usinagem — Adriano (9 nomes da folha 28/11/26; +3 completam as 12 pessoas)
     { id: "f_usi_1", setorId: "setor_almox_usinagem", nome: "Luiz", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_usi_2", setorId: "setor_almox_usinagem", nome: "Marvim", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
     { id: "f_usi_3", setorId: "setor_almox_usinagem", nome: "Wesley", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
@@ -300,38 +247,13 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     { id: "f_usi_9", setorId: "setor_almox_usinagem", nome: "Juali", horasNormaisMes: 176, horasDescontoManual: 0, teveFaltaInjustificada: false },
   ],
   apontamentos: [
-    // Expedição (Andreia) — 28/11/26 (horários reais direto em Início - Término)
-    { id: "ap_1", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_1", funcionarioNome: "Andrio", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_2", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_2", funcionarioNome: "Rafael", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_3", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_3", funcionarioNome: "Fabio", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_4", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_4", funcionarioNome: "Ketlin", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:14", horaTermino: "12:00", lanche: false },
-    { id: "ap_5", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_5", funcionarioNome: "Jackson", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:43", horaTermino: "12:00", lanche: false },
-    { id: "ap_6", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_6", funcionarioNome: "Eliane", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_7", competencia: "2026-11", data: "2026-11-28", setorId: "setor_expedicao", funcionarioId: "f_exp_7", funcionarioNome: "Erico", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false, observacao: "Confirmar" },
-
-    // Almoxarifado / Usinagem (Adriano) — 28/11/26
-    { id: "ap_8", competencia: "2026-11", data: "2026-11-28", setorId: "setor_almox_usinagem", funcionarioId: "f_usi_1", funcionarioNome: "Luiz", tipo: "hora_extra", autorizacaoLider: "Adriano", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_9", competencia: "2026-11", data: "2026-11-28", setorId: "setor_almox_usinagem", funcionarioId: "f_usi_2", funcionarioNome: "Marvim", tipo: "hora_extra", autorizacaoLider: "Adriano", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_10", competencia: "2026-11", data: "2026-11-28", setorId: "setor_almox_usinagem", funcionarioId: "f_usi_3", funcionarioNome: "Wesley", tipo: "hora_extra", autorizacaoLider: "Adriano", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_11", competencia: "2026-11", data: "2026-11-28", setorId: "setor_almox_usinagem", funcionarioId: "f_usi_4", funcionarioNome: "Juliane", tipo: "hora_extra", autorizacaoLider: "Adriano", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_12", competencia: "2026-11", data: "2026-11-28", setorId: "setor_almox_usinagem", funcionarioId: "f_usi_5", funcionarioNome: "Elizabety", tipo: "hora_extra", autorizacaoLider: "Adriano", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-
-    // Preparação / Pintura UV / Recobrimento (Wilmar) — 28/11/26
-    { id: "ap_13", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_1", funcionarioNome: "Fabio", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_14", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_2", funcionarioNome: "Wilmara", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_15", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_3", funcionarioNome: "Valcir", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_16", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_4", funcionarioNome: "Alain", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_17", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_5", funcionarioNome: "Domingo", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_18", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_6", funcionarioNome: "Lidio", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-    { id: "ap_19", competencia: "2026-11", data: "2026-11-28", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_7", funcionarioNome: "Kleiton", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
-
-    // Lustração / Pintura (Tatiane) — 28/11/26
-    { id: "ap_20", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_1", funcionarioNome: "Camila", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_21", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_2", funcionarioNome: "Rodrigo", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_22", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_3", funcionarioNome: "Vanessa", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_23", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_4", funcionarioNome: "Leandro", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_24", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_5", funcionarioNome: "Simone", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
-    { id: "ap_25", competencia: "2026-11", data: "2026-11-28", setorId: "setor_lustracao_pintura", funcionarioId: "f_lus_6", funcionarioNome: "Diego", tipo: "hora_extra", autorizacaoLider: "Tatiane", horaInicio: "05:00", horaTermino: "12:00", lanche: true },
+    // Expedição (Andreia) — exemplo de lançamento diário de Horas Extras
+    { id: "ap_1", competencia: "2026-12", data: "2026-12-05", setorId: "setor_expedicao", funcionarioId: "f_exp_1", funcionarioNome: "Andrio", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
+    { id: "ap_2", competencia: "2026-12", data: "2026-12-05", setorId: "setor_expedicao", funcionarioId: "f_exp_2", funcionarioNome: "Rafael", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
+    { id: "ap_3", competencia: "2026-12", data: "2026-12-05", setorId: "setor_expedicao", funcionarioId: "f_exp_3", funcionarioNome: "Fabio", tipo: "hora_extra", autorizacaoLider: "Andreia", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
+    // Preparação UV (Wilmar)
+    { id: "ap_4", competencia: "2026-12", data: "2026-12-05", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_1", funcionarioNome: "Fabio", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
+    { id: "ap_5", competencia: "2026-12", data: "2026-12-05", setorId: "setor_preparacao_uv", funcionarioId: "f_pre_2", funcionarioNome: "Wilmara", tipo: "hora_extra", autorizacaoLider: "Wilmar", horaInicio: "05:00", horaTermino: "12:00", lanche: false },
   ],
   fechamentos: [],
 };

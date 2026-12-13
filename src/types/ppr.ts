@@ -1,5 +1,5 @@
 export interface FaixaEficiencia {
-  eficiencia: number; // 72 a 93+ (80 = Meta Base)
+  eficiencia: number; // 72 a 93+ (80 = Meta Base = 100% da meta de portas)
   premio: number;
   destaque?: boolean;
 }
@@ -20,11 +20,14 @@ export interface FonteMeta {
   nome: string;
   unidade: "%" | "pts" | "un";
   direcao: DirecaoMeta;
-  minimoAceitavel: number; // Se não atingir, zera inclusive o valor principal
-  metaBonus: number; // Ao atingir, soma o bônus desta fonte
-  bonusPct: number; // Peso individual (limitado ao teto global de +20%)
+  metaAlvo: number; // Se atingir a meta = 0% de perda (mantém 100% do prêmio)
+  penalidadePct: number; // Se NÃO atingir a meta = perde -X% do valor do PPR
   origemDados: OrigemDadosFonte;
   fixa?: boolean;
+  // Campos legados opcionais para migração automática de dados antigos
+  minimoAceitavel?: number;
+  metaBonus?: number;
+  bonusPct?: number;
 }
 
 export interface ValorFonteSetor {
@@ -45,10 +48,15 @@ export interface SetorLider {
   nome: string;
   liderNome: string;
   qtdEquipe: number; // Ex: 12, 16, 22, 12
-  horasBaseCLT: number; // Padrão 220h (176h / 220h = 80%)
-  horasNormaisPadrao: number; // Padrão 176h (22 dias úteis x 8h)
-  faltasExtrasSemNome: number; // Faltas de pessoas não listadas nominalmente
-  horasDescontoExtrasSemNome: number; // Horas descontadas da equipe geral
+  horasNormaisPadrao?: number; // Legado/opcional por setor
+  horasBaseCLT?: number; // Legado
+  usarProducaoFabrica: boolean; // Padrão true (usa metaPortasMes e portasProduzidasMes)
+  metaPortasSetor?: number; // Opcional se usarProducaoFabrica === false
+  portasProduzidasSetor?: number; // Opcional se usarProducaoFabrica === false
+  usarHorasExtrasManuais: boolean; // Padrão false (soma do diário); se true usa horasExtrasManuaisMes
+  horasExtrasManuaisMes: number; // Lançamento rápido do total de HE do setor no mês
+  faltasExtrasSemNome: number; // Qtd pessoas com falta injustificada lançada rápido
+  horasDescontoExtrasSemNome?: number;
   avaliacaoQualidade: AvaliacaoQualidadeSetor;
   valoresFontes: ValorFonteSetor[];
 }
@@ -59,21 +67,17 @@ export interface ConfigLiderQualidade {
   pesoRetrabalho: number; // 40%
   peso5S: number; // 35%
   pesoQuadros: number; // 25%
-  reclamacaoClientePct: number; // Indicador externo anti-conflito
-  auditoriasRncPct: number; // Cumprimento das avaliações semanais e RNCs
-  faltasAtrasosPessoalPct: number; // Assiduidade do próprio líder da qualidade
-  minProducaoFabricaPct: number;
-  metaProducaoFabricaPct: number;
-  bonusProducaoPct: number;
-  minReclamacaoPct: number;
-  metaReclamacaoPct: number;
-  bonusReclamacaoPct: number;
-  minAuditoriasPct: number;
-  metaAuditoriasPct: number;
-  bonusAuditoriasPct: number;
-  minAssiduidadePct: number;
-  metaAssiduidadePct: number;
-  bonusAssiduidadePct: number;
+  reclamacaoClientePct: number;
+  auditoriasRncPct: number;
+  faltasAtrasosPessoalPct: number;
+  metaProducaoFabricaPct: number; // Padrão 80% (100% da meta líquida de portas)
+  penalidadeProducaoPct: number; // Padrão 5%
+  metaReclamacaoPct: number; // Padrão <= 0.5%
+  penalidadeReclamacaoPct: number; // Padrão 5%
+  metaAuditoriasPct: number; // Padrão >= 100%
+  penalidadeAuditoriasPct: number; // Padrão 5%
+  metaAssiduidadePct: number; // Padrão <= 0%
+  penalidadeAssiduidadePct: number; // Padrão 5%
 }
 
 export interface ConfigLiderGeral {
@@ -85,7 +89,7 @@ export interface FuncionarioSetor {
   id: string;
   setorId: string;
   nome: string;
-  horasNormaisMes: number; // Ex: 176h
+  horasNormaisMes: number;
   horasDescontoManual: number;
   teveFaltaInjustificada: boolean;
 }
@@ -107,15 +111,15 @@ export interface ApontamentoFormularioHoras {
   setorId: string;
   funcionarioId?: string;
   funcionarioNome: string;
-  tipo?: TipoApontamentoHoras; // Default "hora_extra" para retrocompatibilidade
-  modoLancamento?: ModoLancamentoHoras; // Default "horario"
+  tipo?: TipoApontamentoHoras;
+  modoLancamento?: ModoLancamentoHoras;
   autorizacaoLider: string;
   horaInicio: string; // HH:mm
   horaTermino: string; // HH:mm
-  quantidadeDias?: number; // Usado em Atestado (Dias) ou Falta em dias
-  horasPorDia?: number; // Padrão 8h/dia quando lançado em dias
-  horasInformadas?: number; // Entrada direta em horas (opcional)
-  chegadaReal?: string; // Campo legado opcional (migrado para horaInicio real)
+  quantidadeDias?: number;
+  horasPorDia?: number;
+  horasInformadas?: number;
+  chegadaReal?: string;
   lanche: boolean;
   observacao?: string;
 }
@@ -127,9 +131,8 @@ export interface ResumoLiderFechamento {
   liderNome: string;
   indicePrincipalPct: number;
   premioBase: number;
-  bonusFontesPct: number;
-  anulouPorMinimo: boolean;
-  motivoAnulacao?: string;
+  penalidadeIndicadoresPct: number;
+  valorPenalidadeIndicadores: number;
   premioFinal: number;
 }
 
@@ -137,26 +140,25 @@ export interface FechamentoMensal {
   id: string;
   competencia: string;
   fechadoEm: string;
+  metaPortasMes: number;
+  portasProduzidasMes: number;
   totalFolhaPPR: number;
   resumoLideres: ResumoLiderFechamento[];
 }
 
-export type BaseEficienciaColaborador = "individual" | "setor";
-
 export interface PPRDatabaseState {
   competenciaAtual: string;
-  diasUteisMes: number;
-  horasPadraoDia?: number; // Padrão 8h por dia útil (176h / 22d)
-  descontarAtestadoNaProducao?: boolean; // Padrão true (desconta da produção sem contar na trava de faltas)
-  contarSaidaEmAtrasos?: boolean; // Padrão true (saída no expediente pontua em Atrasos %)
-  baseEficienciaColaborador?: BaseEficienciaColaborador; // Padrão "individual" (Horas Efetivas / 220h)
-  aplicarBonusSetorColaborador?: boolean; // Padrão true (aplica bônus/trava do setor até +20%)
-  zerarColaboradorPorFaltaIndividual?: boolean; // Padrão true (falta injustificada individual zera o prêmio do colaborador)
-  tetoBonusFontesPct: number; // Trava máxima de +20%
-  faixasProducaoOperacional?: FaixaEficiencia[]; // Base 80% = R$ 450 (72% = R$ 50 até 93%+ = R$ 1.100)
-  faixasProducaoSetor: FaixaEficiencia[]; // Base 80% = R$ 900
-  faixasProducaoGeral: FaixaEficiencia[]; // Base 80% = R$ 1.200 (Líder Geral)
-  fontes: FonteMeta[];
+  metaPortasMes: number; // Padrão 1800 portas (100% editável)
+  portasProduzidasMes: number; // Padrão 1850 portas (100% editável)
+  diasUteisMes: number; // Padrão 22 dias
+  horasPadraoDia: number; // Padrão 8h/dia
+  horasNormaisPorFuncionarioMes: number; // Ex: 176h (22x8) ou editável direto (ex: 100h)
+  contarSaidaEmAtrasos?: boolean; // Padrão true
+  pesoEficienciaPrincipalPct: number; // 80% (Produção de Portas - Penalidade HE)
+  orcamentoIndicadoresPct: number; // 20% (Soma das penalidades máximas dos indicadores = 80% + 20% = 100%)
+  faixasProducaoSetor: FaixaEficiencia[]; // 80% = R$ 900
+  faixasProducaoGeral: FaixaEficiencia[]; // 80% = R$ 1.200
+  fontes: FonteMeta[]; // Indicadores dos 20%
   setores: SetorLider[];
   liderQualidade: ConfigLiderQualidade;
   liderGeral: ConfigLiderGeral;
@@ -169,107 +171,48 @@ export interface AvaliacaoFonteResultado {
   fonte: FonteMeta;
   valorApurado: number;
   usandoAutomatico: boolean;
-  atingiuMinimo: boolean;
   atingiuMeta: boolean;
-  bonusGanhoPct: number;
-  status: "meta" | "minimo_ok" | "anulou";
+  penalidadeBrutaPct: number; // 0 se bateu meta, senão fonte.penalidadePct
+  penalidadeAplicadaPct: number; // Ajustada caso a soma ultrapasse orcamentoIndicadoresPct
+  valorPenalidadeReais: number; // Desconto exato em R$ no prêmio base
+  status: "ok" | "penalizado";
 }
 
-export interface DetalheNotaBonus {
-  fonteId: string;
-  fonteNome: string;
-  unidade: FonteMeta["unidade"];
-  direcao: DirecaoMeta;
-  valorApurado: number;
-  minimoAceitavel: number;
-  metaBonus: number;
-  pesoMaximoPct: number;
-  status: AvaliacaoFonteResultado["status"];
-  bonusNominalPct: number;
-  valorNominalReais: number;
-  bonusEfetivoPct: number;
-  valorEfetivoReais: number;
-}
-
-export interface CalculoFuncionarioResumo {
-  funcionario: FuncionarioSetor;
-  horasNormais: number;
-  horasFormulario: number; // Horas Extras
-  horasDescontoFormulario: number; // Descontos vindos do Passo 1
-  horasAtestado: number; // Total horas de atestado médico (justificadas)
-  minutosAtrasoFormulario: number;
-  qtdAtrasosSaidas: number;
-  qtdFaltasInjustificadasForm: number;
-  horasDesconto: number; // Passo 1 + ajuste manual
-  horasEfetivas: number;
-  qtdRegistrosFormulario: number;
-  eficienciaIndividualPct: number;
-  eficienciaUsadaCalculoPct: number;
-  faixaColaboradorLabel: string;
-  premioBaseColaborador: number;
-  bonusColaboradorPct: number;
-  valorBonusColaborador: number;
-  teveFaltaIndividual: boolean;
-  anulouColaborador: boolean;
-  motivoAnulacaoColaborador?: string;
-  premioFinalColaborador: number;
-}
-
-export interface ResumoNaoListadosSetor {
-  qtdPessoas: number;
-  qtdComFalta: number;
-  qtdElegiveis: number;
-  horasNormais: number;
-  horasExtras: number;
-  horasDescForm: number;
-  horasDescManual: number;
-  horasAtestado: number;
-  horasEfetivas: number;
-  eficienciaMediaPct: number;
-  eficienciaUsadaCalculoPct: number;
-  faixaLabel: string;
-  premioBaseUnitario: number;
-  bonusPct: number;
-  valorBonusUnitario: number;
-  premioFinalUnitario: number;
-  premioFinalTotalGrupo: number;
-  anulouPorSetor: boolean;
-  motivoAnulacao?: string;
+export interface FunilPortasResumo {
+  metaPortas: number;
+  portasProduzidas: number;
+  qtdFuncionarios: number;
+  horasNormaisPorFunc: number;
+  horasNormaisTotais: number;
+  ritmoPadraoPortasPorHora: number;
+  horasExtrasDiario: number;
+  horasExtrasConsideradas: number;
+  usandoHorasExtrasManuais: boolean;
+  portasPenalidadeHE: number;
+  portasLiquidasPPR: number;
+  atingimentoMetaPct: number; // 100% = bateu a meta líquida exata
+  eficienciaEscalaAgfPct: number; // atingimentoMetaPct * 0.80 (100% da meta = 80,00% na tabela)
 }
 
 export interface ResultadoSetorLider {
   setor: SetorLider;
+  funil: FunilPortasResumo;
   qtdFuncionarios: number;
-  qtdNaoListados: number;
   qtdComFaltaTotal: number;
-  totalHorasNormais: number;
-  totalHorasFormulario: number; // Total de Horas Extras
-  totalHorasDescontosFormulario: number; // Total descontado via Passo 1
-  totalHorasAtestado: number; // Total de horas de Atestado Médico
-  totalHorasDescontos: number; // Total geral descontado na produção
-  totalHorasEfetivas: number;
-  mediaHorasPorFunc: number;
-  eficienciaPct: number;
+  totalHorasExtrasDiario: number;
+  totalHorasAusenciasDiario: number;
+  totalHorasAtestadoDiario: number;
+  totalAtrasosDiario: number;
+  totalRegistrosDiario: number;
+  eficienciaPct: number; // Igual a funil.eficienciaEscalaAgfPct
   faixaAtingidaLabel: string;
-  premioProducao: number;
+  premioBaseProducao: number;
   avaliacoesFontes: AvaliacaoFonteResultado[];
-  somaBrutaBonusPct: number;
-  bonusAplicadoPct: number;
-  tetoAtingido: boolean;
-  anulouPorMinimo: boolean;
-  fontesQueAnularam: AvaliacaoFonteResultado[];
-  valorBonusFontes: number;
+  somaBrutaPenalidadePct: number;
+  penalidadeAplicadaPct: number;
+  tetoPenalidadeAtingido: boolean;
+  valorPenalidadeIndicadores: number;
   premioFinal: number;
-  detalhesFuncionarios: CalculoFuncionarioResumo[];
-  resumoNaoListados: ResumoNaoListadosSetor | null;
-  totalPremioColaboradoresListados: number;
-  totalPremioColaboradoresSetor: number;
-  qtdColaboradoresPagos: number;
-  qtdColaboradoresAnulados: number;
-  totalRegistrosFormulario: number;
-  totalRegistrosHoraExtra: number;
-  totalRegistrosOcorrencias: number;
-  totalAtrasosFormulario: number;
 }
 
 export interface ResultadoLiderQualidade {
@@ -283,34 +226,25 @@ export interface ResultadoLiderQualidade {
   indiceQualidadePct: number;
   faixaAtingidaLabel: string;
   premioBaseQualidade: number;
-  producaoMediaFabricaPct: number;
+  eficienciaLiquidaPlantaPct: number;
   avaliacoesFontes: AvaliacaoFonteResultado[];
-  somaBrutaBonusPct: number;
-  bonusAplicadoPct: number;
-  tetoAtingido: boolean;
-  anulouPorMinimo: boolean;
-  fontesQueAnularam: AvaliacaoFonteResultado[];
-  valorBonusFontes: number;
+  somaBrutaPenalidadePct: number;
+  penalidadeAplicadaPct: number;
+  tetoPenalidadeAtingido: boolean;
+  valorPenalidadeIndicadores: number;
   premioFinal: number;
 }
 
 export interface ResultadoLiderGeral {
   config: ConfigLiderGeral;
-  totalFuncionariosPlanta: number;
-  totalHorasNormaisPlanta: number;
-  totalHorasFormularioPlanta: number;
-  totalHorasDescontosPlanta: number;
-  totalHorasEfetivasPlanta: number;
-  mediaHorasPorFuncPlanta: number;
+  funilPlanta: FunilPortasResumo;
   eficienciaPlantaPct: number;
   faixaAtingidaLabel: string;
-  premioProducao: number;
+  premioBaseProducao: number;
   avaliacoesFontes: AvaliacaoFonteResultado[];
-  somaBrutaBonusPct: number;
-  bonusAplicadoPct: number;
-  tetoAtingido: boolean;
-  anulouPorMinimo: boolean;
-  fontesQueAnularam: AvaliacaoFonteResultado[];
-  valorBonusFontes: number;
+  somaBrutaPenalidadePct: number;
+  penalidadeAplicadaPct: number;
+  tetoPenalidadeAtingido: boolean;
+  valorPenalidadeIndicadores: number;
   premioFinal: number;
 }
