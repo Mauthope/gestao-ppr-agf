@@ -72,17 +72,17 @@ export function AvaliacaoQualidadeView({
 
   return (
     <div className="space-y-6">
-      {/* GUIA VISUAL DO PASSO 2 */}
+      {/* GUIA VISUAL DO PASSO 3 */}
       <div className="glow-card p-5 bg-gradient-to-r from-amber-50/90 via-white to-cyan-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 border-amber-200 dark:border-amber-800/60">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              2
+              3
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 2: Indicadores de Penalização ({somaPesosIndicadoresPct}%) &amp; Qualidade ({cfg.liderNome})
+                  Passo 3: Notas dos Indicadores ({somaPesosIndicadoresPct}%) &amp; Qualidade ({cfg.liderNome})
                 </h2>
                 <InfoTooltip
                   title="Como funcionam os 20% dos Indicadores?"
@@ -131,7 +131,7 @@ export function AvaliacaoQualidadeView({
                 Notas dos Indicadores por Setor (Peso Total: {somaPesosIndicadoresPct}% da Composição)
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Qualquer indicador criado na aba 4 aparece automaticamente nesta matriz para preenchimento.
+                Qualquer indicador criado na Aba 1 (Configuração &amp; Regras) aparece automaticamente nesta matriz.
               </p>
             </div>
           </div>
@@ -400,7 +400,7 @@ export function AvaliacaoQualidadeView({
               </span>
             </div>
             <div className="text-[10px] text-slate-500 tabular">
-              Meta ≥ {cfg.metaProducaoFabricaPct}% (automático do Passo 1)
+              Meta ≥ {cfg.metaProducaoFabricaPct}% (automático do Passo 2)
             </div>
           </div>
 
@@ -547,7 +547,7 @@ export function AvaliacaoQualidadeView({
           icon={<ArrowLeft className="w-4 h-4" />}
           onClick={onVoltarProducao}
         >
-          Voltar ao Passo 1 (Produção &amp; Horas)
+          Voltar ao Passo 2 (Produção &amp; Horas)
         </GlassCapsuleButton>
 
         <GlassCapsuleButton
@@ -555,7 +555,7 @@ export function AvaliacaoQualidadeView({
           icon={<ArrowRight className="w-4 h-4" />}
           onClick={onAvancarParaConsolidado}
         >
-          Próximo Passo: Resultado Consolidado dos 6 Líderes
+          Próximo Passo 4: Resultado Consolidado dos 6 Líderes
         </GlassCapsuleButton>
       </div>
     </div>

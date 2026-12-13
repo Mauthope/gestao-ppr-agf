@@ -75,8 +75,17 @@ export function formatPortasDecimais(portas: number): string {
 }
 
 /**
+ * Capacidade máxima (100%) correspondente à Meta Padrão (80%).
+ * Ex: Meta de 1.800 portas (80%) -> Capacidade 100% = 2.250 portas.
+ */
+export function calcularCapacidadeMaximaPortas(metaPortas: number): number {
+  if (metaPortas <= 0) return 0;
+  return Math.round(metaPortas / 0.8);
+}
+
+/**
  * Calcula quantas portas líquidas (após desconto de horas extras) são necessárias
- * para atingir determinada faixa da escala AGF (onde 80% = 100% da meta de portas).
+ * para atingir determinada faixa da escala AGF (onde 80% = Meta Padrão e 100% = Capacidade Máxima).
  */
 export function portasNecessariasParaFaixa(
   eficienciaFaixa: number,
@@ -228,6 +237,7 @@ export function calcularFunilPortas(params: {
   horasExtrasManuaisMes: number;
 }): FunilPortasResumo {
   const metaPortas = Math.max(1, Number(params.metaPortas) || 1800);
+  const capacidadeMaximaPortas = calcularCapacidadeMaximaPortas(metaPortas);
   const portasProduzidas = Math.max(0, Number(params.portasProduzidas) || 0);
   const qtdFuncionarios = Math.max(1, Math.round(params.qtdFuncionarios) || 1);
   const horasNormaisPorFunc = Math.max(
@@ -258,15 +268,19 @@ export function calcularFunilPortas(params: {
     Math.max(0, portasProduzidas - portasPenalidadeHE).toFixed(2)
   );
 
-  const atingimentoMetaPct = Number(
-    ((portasLiquidasPPR / metaPortas) * 100).toFixed(2)
+  // Escala unificada 0% a 100% da Capacidade Produtiva (Meta Padrão = 80,0%; nunca excede 100%)
+  const capacidadeBrutaPct = Number(
+    Math.min(100, (portasProduzidas / metaPortas) * 80).toFixed(2)
   );
-  // Reancoragem oficial AGF: 100% da meta líquida = 80,00% na tabela de 22 faixas
-  const eficienciaEscalaAgfPct = Number((atingimentoMetaPct * 0.8).toFixed(2));
+  const eficienciaEscalaAgfPct = Number(
+    Math.min(100, (portasLiquidasPPR / metaPortas) * 80).toFixed(2)
+  );
 
   return {
     metaPortas,
+    capacidadeMaximaPortas,
     portasProduzidas,
+    capacidadeBrutaPct,
     qtdFuncionarios,
     horasNormaisPorFunc,
     horasNormaisTotais,
@@ -276,7 +290,6 @@ export function calcularFunilPortas(params: {
     usandoHorasExtrasManuais: params.usarHorasExtrasManuais,
     portasPenalidadeHE,
     portasLiquidasPPR,
-    atingimentoMetaPct,
     eficienciaEscalaAgfPct,
   };
 }

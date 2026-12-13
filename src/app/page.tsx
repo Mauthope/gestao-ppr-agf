@@ -14,6 +14,7 @@ import { PPRProvider, usePPR } from "@/context/PPRContext";
 import {
   formatHorasDecimais,
   formatPortasDecimais,
+  formatPortasInt,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
@@ -24,7 +25,7 @@ import { ResultadoConsolidadoView } from "@/components/ResultadoConsolidadoView"
 import { RegrasFontesView } from "@/components/RegrasFontesView";
 import { FechamentoPPRModal } from "@/components/FechamentoPPRModal";
 
-type ActiveStep = "producao" | "indicadores" | "consolidado" | "regras";
+type ActiveStep = "regras" | "producao" | "indicadores" | "consolidado";
 
 function DashboardContent() {
   const {
@@ -37,7 +38,7 @@ function DashboardContent() {
     fechamento100Ok,
     toastMessage,
   } = usePPR();
-  const [activeStep, setActiveStep] = useState<ActiveStep>("producao");
+  const [activeStep, setActiveStep] = useState<ActiveStep>("regras");
   const [fechamentoOpen, setFechamentoOpen] = useState(false);
 
   const fp = resultadoGeral.funilPlanta;
@@ -56,34 +57,34 @@ function DashboardContent() {
     accent: string;
   }> = [
     {
+      id: "regras",
+      label: fechamento100Ok
+        ? "1. Configuração & Regras (100%)"
+        : `1. Configuração & Regras (${80 + somaPesosIndicadoresPct}%)`,
+      icon: <SlidersHorizontal className="w-4 h-4" />,
+      accent:
+        "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
+    },
+    {
       id: "producao",
-      label: "1. Produção & Horas (80%)",
+      label: "2. Produção & Horas (80%)",
       icon: <DoorOpen className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-cyan-400 via-sky-500 to-blue-600 text-white shadow-[0_10px_22px_-4px_rgba(14,165,233,0.6)] border-cyan-300/60",
     },
     {
       id: "indicadores",
-      label: `2. Indicadores & Qualidade (${somaPesosIndicadoresPct}%)`,
+      label: `3. Notas & Qualidade (${somaPesosIndicadoresPct}%)`,
       icon: <ClipboardCheck className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-[0_10px_22px_-4px_rgba(245,158,11,0.55)] border-amber-200/80",
     },
     {
       id: "consolidado",
-      label: "3. Resultado Consolidado (6 Líderes)",
+      label: "4. Resultado Consolidado (6 Líderes)",
       icon: <FileSpreadsheet className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-[#00b050] via-[#009944] to-emerald-800 text-white shadow-[0_10px_22px_-4px_rgba(0,153,68,0.55)] border-emerald-300/60",
-    },
-    {
-      id: "regras",
-      label: fechamento100Ok
-        ? "4. Indicadores (100%) & Tabelas"
-        : `4. Indicadores (${80 + somaPesosIndicadoresPct}%) & Tabelas`,
-      icon: <SlidersHorizontal className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
     },
   ];
 
@@ -96,10 +97,10 @@ function DashboardContent() {
         <section className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <SquircleKpiCard
             badgeNumber={1}
-            title="Produção vs. Meta"
-            value={`${formatPortasDecimais(state.portasProduzidasMes)} / ${formatPortasDecimais(state.metaPortasMes)}`}
-            subtitle={`Bruto: ${((state.portasProduzidasMes / Math.max(1, state.metaPortasMes)) * 100).toFixed(1).replace(".", ",")}% da meta padrão`}
-            tooltip="Volume de portas entregues no mês frente à Meta Padrão ajustável (peso 80% do modelo PPR)."
+            title="Capacidade Produtiva"
+            value={`${fp.capacidadeBrutaPct.toFixed(1).replace(".", ",")}%`}
+            subtitle={`${formatPortasDecimais(state.portasProduzidasMes)} p. · Meta 80% (${formatPortasInt(state.metaPortasMes)}) · Máx 100% (${formatPortasInt(fp.capacidadeMaximaPortas)})`}
+            tooltip="Percentual da capacidade produtiva (0% a 100%). A Meta Padrão equivale a 80%, deixando margem crescente até 100%."
             icon={DoorOpen}
             color="blue"
             active={activeStep === "producao"}
@@ -113,7 +114,7 @@ function DashboardContent() {
                 ? `-${formatPortasDecimais(fp.portasPenalidadeHE)} portas`
                 : "0 portas"
             }
-            subtitle={`Líquido planta: ${formatPortasDecimais(fp.portasLiquidasPPR)} p. (${formatHorasDecimais(fp.horasExtrasConsideradas)} HE)`}
+            subtitle={`Líquido planta: ${formatPortasDecimais(fp.portasLiquidasPPR)} p. (${fp.eficienciaEscalaAgfPct.toFixed(1).replace(".", ",")}% · ${formatHorasDecimais(fp.horasExtrasConsideradas)} HE)`}
             tooltip="Quantidade equivalente de portas descontada da produção por uso de Horas Extras na fábrica."
             icon={Clock}
             color="amber"
@@ -178,13 +179,19 @@ function DashboardContent() {
             className="text-xs px-4 py-2 rounded-full bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-heading font-bold flex items-center gap-1.5 hover:border-emerald-500 cursor-pointer transition-colors"
           >
             <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Siga 1 → 2 → 3 e finalize em Fechar Mês</span>
+            <span>Siga 1 → 2 → 3 → 4 e finalize em Fechar Mês</span>
           </button>
         </div>
 
         {/* CONTEÚDO DO PASSO ATIVO */}
+        {activeStep === "regras" && (
+          <RegrasFontesView
+            onAvancarParaProducao={() => setActiveStep("producao")}
+          />
+        )}
         {activeStep === "producao" && (
           <ProducaoEHorasView
+            onVoltarConfiguracao={() => setActiveStep("regras")}
             onAvancarParaIndicadores={() => setActiveStep("indicadores")}
           />
         )}
@@ -198,12 +205,6 @@ function DashboardContent() {
         {activeStep === "consolidado" && (
           <ResultadoConsolidadoView
             onVoltarIndicadores={() => setActiveStep("indicadores")}
-            onAbrirFechamento={() => setFechamentoOpen(true)}
-          />
-        )}
-        {activeStep === "regras" && (
-          <RegrasFontesView
-            onVoltarParaConsolidado={() => setActiveStep("consolidado")}
             onAbrirFechamento={() => setFechamentoOpen(true)}
           />
         )}

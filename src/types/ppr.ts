@@ -179,8 +179,10 @@ export interface AvaliacaoFonteResultado {
 }
 
 export interface FunilPortasResumo {
-  metaPortas: number;
+  metaPortas: number; // Equivale a 80% da capacidade máxima
+  capacidadeMaximaPortas: number; // Equivale a 100% da capacidade (metaPortas / 0.80)
   portasProduzidas: number;
+  capacidadeBrutaPct: number; // (portasProduzidas / capacidadeMaximaPortas) * 100, travado em 100%
   qtdFuncionarios: number;
   horasNormaisPorFunc: number;
   horasNormaisTotais: number;
@@ -190,8 +192,7 @@ export interface FunilPortasResumo {
   usandoHorasExtrasManuais: boolean;
   portasPenalidadeHE: number;
   portasLiquidasPPR: number;
-  atingimentoMetaPct: number; // 100% = bateu a meta líquida exata
-  eficienciaEscalaAgfPct: number; // atingimentoMetaPct * 0.80 (100% da meta = 80,00% na tabela)
+  eficienciaEscalaAgfPct: number; // (portasLiquidasPPR / capacidadeMaximaPortas) * 100, travado em 100% (Meta = 80%)
 }
 
 export interface ResultadoSetorLider {

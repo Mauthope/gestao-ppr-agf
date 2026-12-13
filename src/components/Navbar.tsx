@@ -20,7 +20,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
   const {
     state,
     setCompetenciaAtual,
-    exportarCSV,
+    exportarExcel,
     restaurarDadosIniciais,
   } = usePPR();
 
@@ -41,7 +41,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              1. Produção &amp; Horas (80%) → 2. Indicadores &amp; Qualidade (20%) → 3. Resultado Consolidado → 4. Indicadores &amp; Tabelas
+              1. Configuração &amp; Regras → 2. Produção &amp; Horas (80%) → 3. Notas &amp; Qualidade (20%) → 4. Resultado Consolidado
             </p>
           </div>
         </div>
@@ -83,12 +83,12 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
 
           <button
             type="button"
-            onClick={exportarCSV}
+            onClick={exportarExcel}
             className="min-h-[44px] px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer transition-all"
-            title="Baixar planilha Excel (.csv) com o resultado dos líderes"
+            title="Baixar planilha Excel (.xlsx) com o resultado consolidado dos líderes"
           >
             <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span className="hidden sm:inline">Baixar Planilha</span>
+            <span className="hidden sm:inline">Excel (.xlsx)</span>
           </button>
 
           <button

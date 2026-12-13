@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import {
+  ArrowLeft,
   ArrowRight,
   Calculator,
   ChevronDown,
@@ -11,12 +12,15 @@ import {
   Factory,
   Plus,
   RotateCcw,
+  SlidersHorizontal,
   Trash2,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import {
+  calcularCapacidadeMaximaPortas,
   formatHorasDecimais,
   formatPortasDecimais,
+  formatPortasInt,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import { FormularioHorasView } from "./FormularioHorasView";
@@ -25,11 +29,13 @@ import { InfoTooltip } from "./ui/info-tooltip";
 
 interface ProducaoEHorasViewProps {
   initialSetorId?: string;
+  onVoltarConfiguracao: () => void;
   onAvancarParaIndicadores: () => void;
 }
 
 export function ProducaoEHorasView({
   initialSetorId,
+  onVoltarConfiguracao,
   onAvancarParaIndicadores,
 }: ProducaoEHorasViewProps) {
   const {
@@ -66,6 +72,7 @@ export function ProducaoEHorasView({
   };
 
   const fp = resultadoGeral.funilPlanta;
+  const capacidadeMaxGlobal = calcularCapacidadeMaximaPortas(state.metaPortasMes);
   const totalRegistrosDiario = resultadosSetores.reduce(
     (acc, r) => acc + r.totalRegistrosDiario,
     0
@@ -73,39 +80,49 @@ export function ProducaoEHorasView({
 
   return (
     <div className="space-y-6">
-      {/* GUIA AUTOEXPLICATIVO DO PASSO 1 */}
-      <div className="print:hidden glow-card p-5 bg-gradient-to-r from-emerald-50/90 via-white to-cyan-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/35 border-emerald-200 dark:border-emerald-800/60">
+      {/* GUIA AUTOEXPLICATIVO DO PASSO 2 */}
+      <div className="print:hidden glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-emerald-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/35 border-cyan-200 dark:border-cyan-800/60">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#009944] to-emerald-700 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              1
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+              2
             </div>
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 1: Produção de Portas &amp; Penalidade de Horas Extras (80% do PPR)
+                  Passo 2: Lançamento do Mês — Produção de Portas &amp; Horas Extras (80% do PPR)
                 </h2>
                 <InfoTooltip
-                  title="Regra Prática da Produção"
-                  text="1) Defina a Meta Padrão de Portas (ex: 1.800) e quantas Portas foram Produzidas no mês. 2) O sistema calcula quantas portas/hora cada setor precisa produzir no horário normal. 3) Se o setor fez Hora Extra, o equivalente em portas é descontado automaticamente — premiando quem entrega mais portas sem gastar hora extra."
+                  title="Escala de 0% a 100% (Meta = 80%)"
+                  text="A Meta Padrão representa 80% da capacidade produtiva (prêmio de meta), deixando margem de 80% até 100% para superação. Se o setor fizer Hora Extra, o equivalente em portas é descontado automaticamente."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Informe a meta e a produção do mês abaixo. Você pode digitar o{" "}
-                <strong>total de Horas Extras direto na linha do setor</strong>{" "}
-                (em 10 segundos) ou usar o <strong>Diário Detalhado</strong> mais abaixo.
+                Informe quantas portas foram produzidas no mês e o{" "}
+                <strong>total de Horas Extras de cada setor</strong> (ou lance dia a dia no Diário Detalhado abaixo).
               </p>
             </div>
           </div>
 
-          <GlassCapsuleButton
-            variant="primary"
-            size="sm"
-            icon={<ArrowRight className="w-4 h-4" />}
-            onClick={onAvancarParaIndicadores}
-          >
-            Ir para Passo 2 (Indicadores 20%)
-          </GlassCapsuleButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={onVoltarConfiguracao}
+              className="h-9 px-3.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-[#009944] flex items-center gap-1.5 cursor-pointer"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#009944]" />
+              <span>Regras &amp; Tabelas (Aba 1)</span>
+            </button>
+
+            <GlassCapsuleButton
+              variant="primary"
+              size="sm"
+              icon={<ArrowRight className="w-4 h-4" />}
+              onClick={onAvancarParaIndicadores}
+            >
+              Ir para Passo 3 (Notas 20%)
+            </GlassCapsuleButton>
+          </div>
         </div>
       </div>
 
@@ -126,8 +143,8 @@ export function ProducaoEHorasView({
             </div>
           </div>
 
-          <span className="px-3 py-1 rounded-full text-[11px] font-heading font-extrabold bg-emerald-50 text-[#007a36] border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
-            100% da Meta sem Hora Extra = Faixa 80% (R$ 900 Setor · R$ 1.200 Geral)
+          <span className="px-3 py-1 rounded-full text-[11px] font-heading font-extrabold bg-emerald-50 text-[#007a36] border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800 tabular">
+            Meta 80% = {formatPortasInt(state.metaPortasMes)} p. · Capacidade Máx. 100% = {formatPortasInt(capacidadeMaxGlobal)} p.
           </span>
         </div>
 
@@ -160,8 +177,8 @@ export function ProducaoEHorasView({
                 portas
               </span>
             </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-400">
-              Padrão editável pelo usuário
+            <p className="text-[11px] text-slate-600 dark:text-slate-400 tabular">
+              Vale 80% • Teto 100% = {formatPortasInt(capacidadeMaxGlobal)} p.
             </p>
           </div>
 
@@ -197,13 +214,8 @@ export function ProducaoEHorasView({
             </div>
             <p className="text-[11px] text-emerald-800 dark:text-emerald-300 font-semibold tabular">
               Bruto:{" "}
-              {(
-                (state.portasProduzidasMes / Math.max(1, state.metaPortasMes)) *
-                100
-              )
-                .toFixed(1)
-                .replace(".", ",")}
-              % da meta
+              {fp.capacidadeBrutaPct.toFixed(1).replace(".", ",")}% da capacidade
+              (máx. 100%)
             </p>
           </div>
 
@@ -307,7 +319,7 @@ export function ProducaoEHorasView({
                 <span>Zero hora extra • </span>
               )}
               <strong>
-                {fp.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da meta
+                {fp.eficienciaEscalaAgfPct.toFixed(1).replace(".", ",")}% da capacidade
               </strong>
             </div>
           </div>
@@ -611,8 +623,7 @@ export function ProducaoEHorasView({
                           {formatPortasDecimais(funil.portasLiquidasPPR)} portas
                         </strong>
                         <span className="block text-[10px] text-slate-500">
-                          {funil.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da
-                          meta ({funil.metaPortas})
+                          de {formatPortasInt(funil.capacidadeMaximaPortas)} p. (Cap. 100%)
                         </span>
                       </td>
 
@@ -765,15 +776,20 @@ export function ProducaoEHorasView({
 
       {/* RODAPÉ DE NAVEGAÇÃO */}
       <div className="print:hidden flex flex-wrap items-center justify-between gap-3 pt-1">
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          As portas líquidas e horas extras acima já alimentam automaticamente os 6 líderes.
-        </span>
+        <GlassCapsuleButton
+          variant="porcelain"
+          size="sm"
+          icon={<ArrowLeft className="w-4 h-4" />}
+          onClick={onVoltarConfiguracao}
+        >
+          Voltar ao Passo 1 (Configuração &amp; Regras)
+        </GlassCapsuleButton>
         <GlassCapsuleButton
           variant="cyan"
           icon={<ArrowRight className="w-4 h-4" />}
           onClick={onAvancarParaIndicadores}
         >
-          Próximo Passo: Indicadores de Penalização (20%) &amp; Qualidade
+          Próximo Passo 3: Notas dos Indicadores (20%) &amp; Qualidade
         </GlassCapsuleButton>
       </div>
     </div>

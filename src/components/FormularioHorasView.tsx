@@ -147,7 +147,7 @@ export function FormularioHorasView({
     adicionarApontamentos,
     atualizarApontamento,
     removerApontamento,
-    exportarRelatorioHorasCSV,
+    exportarRelatorioHorasXlsx,
   } = usePPR();
 
   const horasPadraoDia = state.horasPadraoDia ?? 8;
@@ -994,17 +994,17 @@ export function FormularioHorasView({
               <button
                 type="button"
                 onClick={() =>
-                  exportarRelatorioHorasCSV({
+                  exportarRelatorioHorasXlsx({
                     filtroSetor,
                     filtroSituacao,
                     busca: buscaFuncionario,
                   })
                 }
                 className="h-9 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer transition-colors"
-                title="Exportar planilha detalhada e resumo por colaborador com os filtros aplicados"
+                title="Exportar planilha Excel (.xlsx) detalhada e resumo por colaborador com os filtros aplicados"
               >
                 <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                <span>Planilha do Filtro (.csv)</span>
+                <span>Excel do Filtro (.xlsx)</span>
               </button>
 
               <button

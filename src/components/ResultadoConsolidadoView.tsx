@@ -21,6 +21,7 @@ import { usePPR } from "@/context/PPRContext";
 import {
   formatHorasDecimais,
   formatPortasDecimais,
+  formatPortasInt,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
 import type { AvaliacaoFonteResultado } from "@/types/ppr";
@@ -78,7 +79,7 @@ export function ResultadoConsolidadoView({
     resultadoGeral,
     totalFolhaMes,
     somaPesosIndicadoresPct,
-    exportarConsolidadoDetalhadoCSV,
+    exportarConsolidadoXlsx,
   } = usePPR();
 
   const [expandidos, setExpandidos] = useState<Record<string, boolean>>({});
@@ -103,10 +104,10 @@ export function ResultadoConsolidadoView({
             : "0 portas (0h HE)",
         temPenalidadeHE: fp.portasPenalidadeHE > 0,
         producaoLiquidaTexto: `${formatPortasDecimais(fp.portasLiquidasPPR)} portas`,
-        atingimentoSubtexto: `${fp.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da meta`,
+        atingimentoSubtexto: `${fp.eficienciaEscalaAgfPct.toFixed(1).replace(".", ",")}% da cap. (${formatPortasInt(fp.capacidadeMaximaPortas)} p.)`,
         indicePct: resultadoGeral.eficienciaPlantaPct,
         faixaLabel: resultadoGeral.faixaAtingidaLabel,
-        formulaMemoria: `Meta ${fp.metaPortas} portas ÷ ${formatHorasDecimais(fp.horasNormaisTotais)} normais = ${fp.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(fp.horasExtrasConsideradas)} extras na planta → desconto de ${formatPortasDecimais(fp.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(fp.portasProduzidas)} − ${formatPortasDecimais(fp.portasPenalidadeHE)} = ${formatPortasDecimais(fp.portasLiquidasPPR)} portas (${fp.atingimentoMetaPct.toFixed(2).replace(".", ",")}% da meta × 0,80 = ${resultadoGeral.eficienciaPlantaPct.toFixed(2).replace(".", ",")}% → Faixa ${resultadoGeral.faixaAtingidaLabel} da Tabela Líder Geral).`,
+        formulaMemoria: `Meta ${formatPortasInt(fp.metaPortas)} portas (= 80% da capacidade de ${formatPortasInt(fp.capacidadeMaximaPortas)} portas) ÷ ${formatHorasDecimais(fp.horasNormaisTotais)} normais = ${fp.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(fp.horasExtrasConsideradas)} extras na planta → desconto de ${formatPortasDecimais(fp.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(fp.portasProduzidas)} − ${formatPortasDecimais(fp.portasPenalidadeHE)} = ${formatPortasDecimais(fp.portasLiquidasPPR)} portas ÷ ${formatPortasInt(fp.capacidadeMaximaPortas)} = ${resultadoGeral.eficienciaPlantaPct.toFixed(2).replace(".", ",")}% (teto 100% → Faixa ${resultadoGeral.faixaAtingidaLabel} da Tabela Líder Geral).`,
         premioBase: resultadoGeral.premioBaseProducao,
         penalidadeAplicadaPct: resultadoGeral.penalidadeAplicadaPct,
         valorPenalidade: resultadoGeral.valorPenalidadeIndicadores,
@@ -152,10 +153,10 @@ export function ResultadoConsolidadoView({
               : "0 portas (0h HE)",
           temPenalidadeHE: f.portasPenalidadeHE > 0,
           producaoLiquidaTexto: `${formatPortasDecimais(f.portasLiquidasPPR)} portas`,
-          atingimentoSubtexto: `${f.atingimentoMetaPct.toFixed(1).replace(".", ",")}% da meta`,
+          atingimentoSubtexto: `${f.eficienciaEscalaAgfPct.toFixed(1).replace(".", ",")}% da cap. (${formatPortasInt(f.capacidadeMaximaPortas)} p.)`,
           indicePct: r.eficienciaPct,
           faixaLabel: r.faixaAtingidaLabel,
-          formulaMemoria: `Meta ${f.metaPortas} portas ÷ (${f.qtdFuncionarios} func. × ${f.horasNormaisPorFunc}h = ${formatHorasDecimais(f.horasNormaisTotais)}) = ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(f.horasExtrasConsideradas)} extras → ${formatHorasDecimais(f.horasExtrasConsideradas)} × ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} = -${formatPortasDecimais(f.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(f.portasProduzidas)} − ${formatPortasDecimais(f.portasPenalidadeHE)} = ${formatPortasDecimais(f.portasLiquidasPPR)} portas (${f.atingimentoMetaPct.toFixed(2).replace(".", ",")}% da meta × 0,80 = ${r.eficienciaPct.toFixed(2).replace(".", ",")}% → Faixa ${r.faixaAtingidaLabel}).`,
+          formulaMemoria: `Meta ${formatPortasInt(f.metaPortas)} portas (= 80% da capacidade de ${formatPortasInt(f.capacidadeMaximaPortas)} portas) ÷ (${f.qtdFuncionarios} func. × ${f.horasNormaisPorFunc}h = ${formatHorasDecimais(f.horasNormaisTotais)}) = ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} portas/hora. Com ${formatHorasDecimais(f.horasExtrasConsideradas)} extras → ${formatHorasDecimais(f.horasExtrasConsideradas)} × ${f.ritmoPadraoPortasPorHora.toFixed(2).replace(".", ",")} = -${formatPortasDecimais(f.portasPenalidadeHE)} portas. Saldo líquido: ${formatPortasDecimais(f.portasProduzidas)} − ${formatPortasDecimais(f.portasPenalidadeHE)} = ${formatPortasDecimais(f.portasLiquidasPPR)} portas ÷ ${formatPortasInt(f.capacidadeMaximaPortas)} = ${r.eficienciaPct.toFixed(2).replace(".", ",")}% (teto 100% → Faixa ${r.faixaAtingidaLabel}).`,
           premioBase: r.premioBaseProducao,
           penalidadeAplicadaPct: r.penalidadeAplicadaPct,
           valorPenalidade: r.valorPenalidadeIndicadores,
@@ -272,11 +273,11 @@ export function ResultadoConsolidadoView({
 
             <button
               type="button"
-              onClick={exportarConsolidadoDetalhadoCSV}
+              onClick={exportarConsolidadoXlsx}
               className="h-10 px-4 rounded-full bg-[#009944] hover:bg-[#007d37] text-white text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Baixar Planilha (.csv)</span>
+              <span>Baixar Excel (.xlsx)</span>
             </button>
 
             <button
@@ -746,7 +747,7 @@ export function ResultadoConsolidadoView({
           icon={<ArrowLeft className="w-4 h-4" />}
           onClick={onVoltarIndicadores}
         >
-          Voltar ao Passo 2 (Indicadores &amp; Qualidade)
+          Voltar ao Passo 3 (Notas &amp; Qualidade)
         </GlassCapsuleButton>
 
         <GlassCapsuleButton

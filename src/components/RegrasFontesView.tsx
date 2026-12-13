@@ -3,8 +3,12 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
-  ArrowLeft,
+  ArrowRight,
+  Calculator,
   CheckCircle2,
+  Clock,
+  DoorOpen,
+  Gauge,
   Plus,
   Scale,
   Sliders,
@@ -12,6 +16,8 @@ import {
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import {
+  calcularCapacidadeMaximaPortas,
+  formatPortasDecimais,
   formatPortasInt,
   portasNecessariasParaFaixa,
 } from "@/services/pprCalculator";
@@ -21,19 +27,20 @@ import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 import { InfoTooltip } from "./ui/info-tooltip";
 
 interface RegrasFontesViewProps {
-  onVoltarParaConsolidado: () => void;
-  onAbrirFechamento: () => void;
+  onAvancarParaProducao: () => void;
 }
 
 export function RegrasFontesView({
-  onVoltarParaConsolidado,
-  onAbrirFechamento,
+  onAvancarParaProducao,
 }: RegrasFontesViewProps) {
   const {
     state,
     somaPesosIndicadoresPct,
     fechamento100Ok,
     setMetaPortasMes,
+    setDiasUteisMes,
+    setHorasPadraoDia,
+    setHorasNormaisPorFuncionarioMes,
     setContarSaidaEmAtrasos,
     balancearIndicadoresPara20Pct,
     balancearIndicadoresQualidadePara20Pct,
@@ -55,6 +62,22 @@ export function RegrasFontesView({
 
   const somaTotalComposicao = Number(
     (state.pesoEficienciaPrincipalPct + somaPesosIndicadoresPct).toFixed(1)
+  );
+
+  const capacidadeMaxima100 = calcularCapacidadeMaximaPortas(state.metaPortasMes);
+  const margemSuperacaoPortas = Math.max(
+    0,
+    capacidadeMaxima100 - state.metaPortasMes
+  );
+
+  // Exemplo dinâmico baseado na meta configurada (10 func × 100h = 1.000h, com 20h extras)
+  const exRitmo = state.metaPortasMes / 1000;
+  const exPenalidadePortas = Number((exRitmo * 20).toFixed(1));
+  const exPortasLiquidas = Number(
+    Math.max(0, state.metaPortasMes - exPenalidadePortas).toFixed(1)
+  );
+  const exEficienciaPct = Number(
+    Math.min(100, (exPortasLiquidas / capacidadeMaxima100) * 100).toFixed(1)
   );
 
   const lq = state.liderQualidade;
@@ -93,42 +116,273 @@ export function RegrasFontesView({
 
   return (
     <div className="space-y-6">
-      {/* GUIA VISUAL DO PASSO 4 */}
-      <div className="glow-card p-5 bg-gradient-to-r from-violet-50/80 via-white to-cyan-50/70 dark:from-slate-900 dark:via-slate-900 dark:to-violet-950/30 border-violet-200 dark:border-violet-800/60">
+      {/* GUIA VISUAL DE AMBIENTAÇÃO — PASSO 1 */}
+      <section className="glow-card p-5 sm:p-6 bg-gradient-to-r from-emerald-50/90 via-white to-cyan-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
-              4
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#009944] to-emerald-700 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+              1
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Configuração de Indicadores (80% + 20% = 100%) e Tabelas de PPR
+                <h2 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                  Passo 1: Ambientação &amp; Configuração Completa do PPR AGF
                 </h2>
                 <InfoTooltip
-                  title="Como funciona o fechamento em 100%?"
-                  text="80% do modelo é a Eficiência Principal (Portas Produzidas − Penalidade de Horas Extras). Os outros 20% são distribuídos entre os indicadores abaixo: se bater a meta não acrescenta nem tira (0%); se não bater, perde o percentual definido."
+                  title="Por que começar aqui?"
+                  text="Esta tela reúne todas as regras, metas, pesos e tabelas do PPR em um só lugar para que qualquer gestor ou líder entenda exatamente como o prêmio é calculado antes de lançar os números do mês."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Edite o percentual de perda de cada indicador, crie novos indicadores fechando sempre em{" "}
-                <strong>100%</strong> e ajuste as tabelas de 22 faixas.
+                Configure a <strong>Meta de Portas (80% da capacidade)</strong>, a{" "}
+                <strong>Jornada Normal</strong>, os{" "}
+                <strong>Indicadores (80% + 20% = 100%)</strong> e as{" "}
+                <strong>Tabelas de Prêmio</strong>. Depois avance para lançar o mês.
               </p>
             </div>
           </div>
 
           <GlassCapsuleButton
-            variant="porcelain"
+            variant="emerald"
             size="sm"
-            icon={<ArrowLeft className="w-4 h-4" />}
-            onClick={onVoltarParaConsolidado}
+            icon={<ArrowRight className="w-4 h-4" />}
+            onClick={onAvancarParaProducao}
           >
-            Voltar ao Demonstrativo
+            Avançar para Passo 2 (Lançar Mês)
           </GlassCapsuleButton>
         </div>
-      </div>
 
-      {/* MEDIDOR VISUAL DE FECHAMENTO 100% (80% PRODUÇÃO + 20% INDICADORES) */}
+        {/* 3 PILARES AUTOEXPLICATIVOS DO PPR AGF */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
+          <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 font-heading font-black text-[#007a36] dark:text-emerald-300">
+              <DoorOpen className="w-4 h-4 shrink-0" />
+              <span>1. Meta = 80% • Margem até 100%</span>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              A Meta Padrão ({formatPortasInt(state.metaPortasMes)} portas) vale{" "}
+              <strong>80% da capacidade</strong> (prêmio de meta). Produzir acima
+              aumenta a faixa de ganho até o teto de{" "}
+              <strong>100% ({formatPortasInt(capacidadeMaxima100)} portas)</strong>{" "}
+              — o percentual nunca ultrapassa 100%.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-rose-200/80 dark:border-rose-800/60 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 font-heading font-black text-rose-700 dark:text-rose-300">
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>2. Hora Extra Desconta Portas</span>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              Hora extra não gera bônus — é <strong>penalidade de eficiência</strong>.
+              Cada hora extra desconta as portas equivalentes ao ritmo normal do
+              setor (<code>HE × Portas/Hora</code>), reduzindo a faixa.
+            </p>
+          </div>
+
+          <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-indigo-200/80 dark:border-indigo-800/60 p-4 space-y-1.5">
+            <div className="flex items-center gap-2 font-heading font-black text-indigo-700 dark:text-indigo-300">
+              <Scale className="w-4 h-4 shrink-0" />
+              <span>3. Indicadores (20%) Penalizam Falhas</span>
+            </div>
+            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+              <strong>80%</strong> Produção Líquida + <strong>20%</strong>{" "}
+              Indicadores = <strong>100%</strong>. Bater a meta do indicador
+              mantém o valor (<strong>0% perda</strong>); não bater desconta o
+              percentual configurado daquele item.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* BLOCO 1: PARÂMETROS DE META (80%), CAPACIDADE MÁXIMA (100%) E JORNADA NORMAL */}
+      <section className="glow-card p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 flex items-center justify-center">
+              <Gauge className="w-4 h-4" />
+            </div>
+            <div>
+              <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+                1. Parâmetros de Produção, Escala de Capacidade (0% a 100%) e Carga Horária
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Ajuste a meta padrão de portas e a carga horária normal mensal. Toda a régua e os cálculos atualizam na hora.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Meta Padrão = 80% */}
+          <div className="rounded-2xl border-2 border-amber-300 dark:border-amber-700 bg-amber-50/60 dark:bg-slate-900/80 p-4 space-y-1.5">
+            <label
+              htmlFor="cfg-meta-portas"
+              className="flex items-center justify-between text-[11px] font-heading font-extrabold uppercase text-amber-900 dark:text-amber-300"
+            >
+              <span>Meta Padrão do Mês (= 80%)</span>
+              <InfoTooltip
+                title="Meta Padrão = 80% da Capacidade"
+                text="Volume mensal que representa 80% da capacidade produtiva e paga o Prêmio de Meta (ex: 1.800 portas = R$ 900 Setor / R$ 1.200 Geral). Editável pelo usuário."
+              />
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="cfg-meta-portas"
+                type="number"
+                min={1}
+                step={10}
+                value={state.metaPortasMes}
+                onChange={(e) =>
+                  setMetaPortasMes(Math.max(1, Number(e.target.value) || 1))
+                }
+                className="w-full h-11 px-3 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 font-heading font-black text-xl tabular text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              />
+              <span className="text-xs font-heading font-bold text-slate-500">
+                portas
+              </span>
+            </div>
+            <p className="text-[11px] text-amber-900/80 dark:text-amber-300 font-semibold">
+              Representa 80,0% da capacidade produtiva
+            </p>
+          </div>
+
+          {/* Capacidade Máxima = 100% (Automático) */}
+          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/25 p-4 space-y-1.5 tabular">
+            <div className="flex items-center justify-between text-[11px] font-heading font-extrabold uppercase text-emerald-900 dark:text-emerald-300">
+              <span>Capacidade Máxima (Teto 100%)</span>
+              <InfoTooltip
+                title="Por que a capacidade 100% é maior que a meta?"
+                text="Como a Meta Padrão equivale a 80% da capacidade, os outros 20% (de 80% até 100%) são a margem de crescimento que aumenta o prêmio do PPR sem que nenhum percentual passe de 100%."
+              />
+            </div>
+            <div className="h-11 flex items-center gap-2">
+              <strong className="font-heading font-black text-2xl text-[#007a36] dark:text-emerald-300">
+                {formatPortasInt(capacidadeMaxima100)}
+              </strong>
+              <span className="text-xs font-heading font-bold text-slate-500">
+                portas (100%)
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-600 dark:text-slate-300">
+              Margem de superação:{" "}
+              <strong>+{formatPortasInt(margemSuperacaoPortas)} portas</strong>{" "}
+              (de 80% até 100%)
+            </p>
+          </div>
+
+          {/* Carga Horária Normal / Funcionário */}
+          <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/70 p-4 space-y-1.5">
+            <label
+              htmlFor="cfg-horas-normais"
+              className="flex items-center justify-between text-[11px] font-heading font-extrabold uppercase text-slate-700 dark:text-slate-300"
+            >
+              <span>Horas Normais / Funcionário</span>
+              <InfoTooltip
+                title="Base de Horas Normais do Mês"
+                text="Quantidade de horas normais trabalhadas por funcionário no mês (ex: 22 dias × 8h = 176h, ou 100h). Usado para calcular o ritmo padrão (portas/hora) e o desconto de horas extras."
+              />
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                id="cfg-horas-normais"
+                type="number"
+                min={1}
+                step={1}
+                value={state.horasNormaisPorFuncionarioMes}
+                onChange={(e) =>
+                  setHorasNormaisPorFuncionarioMes(
+                    Math.max(1, Number(e.target.value) || 176)
+                  )
+                }
+                className="w-full h-11 px-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-heading font-black text-xl tabular text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+              />
+              <span className="text-xs font-heading font-bold text-slate-500">
+                h/mês
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-1 text-[11px] text-slate-500 tabular">
+              <div className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={1}
+                  max={31}
+                  value={state.diasUteisMes}
+                  onChange={(e) =>
+                    setDiasUteisMes(Number(e.target.value) || 22)
+                  }
+                  aria-label="Dias úteis no mês"
+                  className="w-11 h-6 px-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-bold text-slate-800 dark:text-slate-200"
+                />
+                <span>d ×</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={24}
+                  step="0.5"
+                  value={state.horasPadraoDia}
+                  onChange={(e) =>
+                    setHorasPadraoDia(Number(e.target.value) || 8)
+                  }
+                  aria-label="Horas por dia"
+                  className="w-11 h-6 px-1 rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-center font-bold text-slate-800 dark:text-slate-200"
+                />
+                <span>h</span>
+              </div>
+              {Math.abs(
+                state.horasNormaisPorFuncionarioMes -
+                  state.diasUteisMes * state.horasPadraoDia
+              ) >= 0.1 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setHorasNormaisPorFuncionarioMes(
+                      Number(
+                        (state.diasUteisMes * state.horasPadraoDia).toFixed(1)
+                      )
+                    )
+                  }
+                  className="text-[10px] font-bold text-cyan-700 dark:text-cyan-400 hover:underline cursor-pointer"
+                >
+                  Usar {state.diasUteisMes * state.horasPadraoDia}h
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+
+        {/* EXEMPLO PRÁTICO AUTOEXPLICATIVO COM OS VALORES ATUAIS */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
+          <div className="flex items-center gap-2 font-heading font-extrabold text-slate-900 dark:text-white">
+            <Calculator className="w-4 h-4 text-[#009944]" />
+            <span>
+              Exemplo prático na prática (usando a Meta atual de{" "}
+              {formatPortasInt(state.metaPortasMes)} portas):
+            </span>
+          </div>
+          <p className="text-slate-600 dark:text-slate-300 leading-relaxed tabular">
+            Imagine um setor com <strong>10 funcionários × 100h = 1.000h normais</strong>{" "}
+            para entregar a meta de{" "}
+            <strong>{formatPortasInt(state.metaPortasMes)} portas</strong> → Ritmo padrão ={" "}
+            <strong>{exRitmo.toFixed(2).replace(".", ",")} portas/hora</strong>. Se o
+            setor produziu {formatPortasInt(state.metaPortasMes)} portas, porém
+            precisou de <strong className="text-rose-600 dark:text-rose-400">20h extras</strong>,
+            ele recebe uma penalidade de{" "}
+            <strong className="text-rose-600 dark:text-rose-400">
+              -{formatPortasDecimais(exPenalidadePortas)} portas
+            </strong>{" "}
+            (20h × {exRitmo.toFixed(2).replace(".", ",")}), ficando com{" "}
+            <strong>{formatPortasDecimais(exPortasLiquidas)} portas líquidas</strong>{" "}
+            →{" "}
+            <strong className="text-[#007a36] dark:text-emerald-300">
+              {exEficienciaPct.toFixed(1).replace(".", ",")}% da capacidade
+            </strong>{" "}
+            (em vez de 80,0%).
+          </p>
+        </div>
+      </section>
+
+      {/* BLOCO 2: BALANÇO VISUAL 80% + 20% = 100% */}
       <section
         className={`glow-card p-5 space-y-3 border-2 ${
           fechamento100Ok
@@ -145,7 +399,7 @@ export function RegrasFontesView({
             />
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                 Balanço da Composição do PPR dos Setores &amp; Líder Geral
+                2. Composição do PPR dos Setores &amp; Líder Geral (Sempre Fecha em 100%)
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 tabular">
                 <strong>{state.pesoEficienciaPrincipalPct}%</strong> Eficiência Principal (Portas − HE) +{" "}
@@ -213,7 +467,7 @@ export function RegrasFontesView({
             <Sliders className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                Indicadores de Penalização dos Setores e Líder Geral (Meta = 0% | Falha = -X%)
+                3. Indicadores de Penalização dos Setores e Líder Geral (Meta = 0% | Falha = -X%)
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 Se o setor bater a meta esperada não acrescenta nem tira valor. Se não bater, perde o % configurado abaixo.
@@ -324,19 +578,19 @@ export function RegrasFontesView({
                       className="h-9 px-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
                     >
                       <option value="qualidade_retrabalho">
-                        Passo 2 ({lq.liderNome} · Retrabalho)
+                        Passo 3 ({lq.liderNome} · Retrabalho)
                       </option>
                       <option value="qualidade_5s">
-                        Passo 2 ({lq.liderNome} · 5S)
+                        Passo 3 ({lq.liderNome} · 5S)
                       </option>
                       <option value="qualidade_quadros">
-                        Passo 2 ({lq.liderNome} · Quadros)
+                        Passo 3 ({lq.liderNome} · Quadros)
                       </option>
                       <option value="equipe_faltas">Diário (Faltas %)</option>
                       <option value="formulario_atrasos">
                         Diário (Atrasos %)
                       </option>
-                      <option value="manual">Digitação Manual no Passo 2</option>
+                      <option value="manual">Digitação Manual no Passo 3</option>
                     </select>
                   </td>
                   <td className="py-2.5 px-3 text-right">
@@ -469,7 +723,7 @@ export function RegrasFontesView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              Indicadores Específicos do Líder de Qualidade ({lq.liderNome}) — 80% + {somaPesosQualidade}% ={" "}
+              4. Indicadores Específicos do Líder de Qualidade ({lq.liderNome}) — 80% + {somaPesosQualidade}% ={" "}
               {80 + somaPesosQualidade}%
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -495,10 +749,15 @@ export function RegrasFontesView({
               <input
                 type="number"
                 step="1"
+                min={1}
+                max={100}
                 value={lq.metaProducaoFabricaPct}
                 onChange={(e) =>
                   atualizarLiderQualidade({
-                    metaProducaoFabricaPct: Number(e.target.value) || 80,
+                    metaProducaoFabricaPct: Math.min(
+                      100,
+                      Math.max(1, Number(e.target.value) || 80)
+                    ),
                   })
                 }
                 className="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-right font-bold tabular"
@@ -561,10 +820,15 @@ export function RegrasFontesView({
               <input
                 type="number"
                 step="5"
+                min={0}
+                max={100}
                 value={lq.metaAuditoriasPct}
                 onChange={(e) =>
                   atualizarLiderQualidade({
-                    metaAuditoriasPct: Math.max(0, Number(e.target.value) || 0),
+                    metaAuditoriasPct: Math.min(
+                      100,
+                      Math.max(0, Number(e.target.value) || 0)
+                    ),
                   })
                 }
                 className="w-20 h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-right font-bold tabular"
@@ -622,26 +886,17 @@ export function RegrasFontesView({
         </div>
       </section>
 
-      {/* TABELAS DE 22 FAIXAS COM RÉGUA AUTOMÁTICA DE PORTAS LÍQUIDAS */}
+      {/* BLOCO 5: TABELAS DE 22 FAIXAS COM RÉGUA AUTOMÁTICA DE PORTAS LÍQUIDAS */}
       <section className="glow-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              Tabelas de Valores Base (22 Faixas — 72% a 93%+) com Régua em Portas
+              5. Tabelas de Prêmio Base (22 Faixas — 72% a 93%+) com Régua em Portas
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Cada faixa mostra quantas <strong>portas líquidas</strong> (já descontando Horas Extras) equivalem à Meta atual de{" "}
-              <input
-                type="number"
-                min={1}
-                value={state.metaPortasMes}
-                onChange={(e) =>
-                  setMetaPortasMes(Math.max(1, Number(e.target.value) || 1))
-                }
-                aria-label="Meta de portas"
-                className="w-20 h-7 px-2 mx-1 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-slate-800 font-heading font-black tabular text-center text-slate-900 dark:text-white"
-              />{" "}
-              portas.
+              Faixa <strong>80% = Meta Padrão ({formatPortasInt(state.metaPortasMes)} portas)</strong> •{" "}
+              Capacidade Máxima <strong>100% = {formatPortasInt(capacidadeMaxima100)} portas</strong>{" "}
+              (margem crescente de ganho de 80% até 100%). Valores editáveis em R$.
             </p>
           </div>
 
@@ -760,20 +1015,16 @@ export function RegrasFontesView({
 
       {/* RODAPÉ DE CONDUÇÃO */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <GlassCapsuleButton
-          variant="porcelain"
-          icon={<ArrowLeft className="w-4 h-4" />}
-          onClick={onVoltarParaConsolidado}
-        >
-          Voltar ao Resultado Consolidado
-        </GlassCapsuleButton>
+        <span className="text-xs text-slate-500 dark:text-slate-400">
+          Todas as alterações desta configuração ficam salvas automaticamente.
+        </span>
 
         <GlassCapsuleButton
           variant="emerald"
-          icon={<CheckCircle2 className="w-4 h-4" />}
-          onClick={onAbrirFechamento}
+          icon={<ArrowRight className="w-4 h-4" />}
+          onClick={onAvancarParaProducao}
         >
-          Finalizar: Fechar Mês &amp; Baixar Planilha
+          Tudo Configurado! Avançar para o Passo 2: Produção &amp; Horas do Mês
         </GlassCapsuleButton>
       </div>
     </div>

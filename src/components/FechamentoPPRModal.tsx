@@ -20,7 +20,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
     resultadoGeral,
     totalFolhaMes,
     fecharMesAtual,
-    exportarConsolidadoDetalhadoCSV,
+    exportarConsolidadoXlsx,
     exportarJSON,
   } = usePPR();
 
@@ -179,11 +179,11 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={exportarConsolidadoDetalhadoCSV}
+              onClick={exportarConsolidadoXlsx}
               className="h-10 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5 text-cyan-600" />
-              Planilha Consolidada (.csv)
+              Excel Consolidado (.xlsx)
             </button>
             <button
               type="button"

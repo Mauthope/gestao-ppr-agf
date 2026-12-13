@@ -11,11 +11,13 @@ import React, {
 } from "react";
 import { AGF_SEED_STATE, FONTES_PADRAO_AGF } from "@/data/agfSeedData";
 import {
-  calcularHorasApontamento,
+  exportarConsolidadoPPRXlsx,
+  exportarRelatorioHorasXlsx,
+} from "@/services/excelExportService";
+import {
   calcularLiderGeral,
   calcularLiderQualidade,
   calcularSetorLider,
-  LABELS_TIPO_APONTAMENTO,
   parseHoraParaMinutos,
   resolverTipoApontamento,
 } from "@/services/pprCalculator";
@@ -270,9 +272,9 @@ interface PPRContextValue {
     premio: number
   ) => void;
   fecharMesAtual: () => FechamentoMensal;
-  exportarCSV: () => void;
-  exportarConsolidadoDetalhadoCSV: () => void;
-  exportarRelatorioHorasCSV: (opcoes: {
+  exportarExcel: () => void;
+  exportarConsolidadoXlsx: () => void;
+  exportarRelatorioHorasXlsx: (opcoes: {
     filtroSetor: string;
     filtroSituacao: FiltroSituacaoHoras;
     busca?: string;
@@ -852,160 +854,25 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     URL.revokeObjectURL(url);
   };
 
-  const exportarConsolidadoDetalhadoCSV = () => {
-    const fmt = (n: number, dec = 2) => n.toFixed(dec).replace(".", ",");
-    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
-
-    const linhasLideres: string[] = [];
-    const linhasIndicadores: string[] = [];
-
-    const registrarLider = (item: {
-      perfil: string;
-      lider: string;
-      area: string;
-      equipe: string;
-      metaPortas: string;
-      portasBrutas: string;
-      horasExtras: string;
-      portasPerdidasHE: string;
-      portasLiquidas: string;
-      atingimentoMeta: string;
-      indicePct: number;
-      faixa: string;
-      premioBase: number;
-      penalidadePct: number;
-      valorPenalidade: number;
-      premioFinal: number;
-      avaliacoes: typeof resultadoGeral.avaliacoesFontes;
-    }) => {
-      linhasLideres.push(
-        [
-          state.competenciaAtual,
-          clean(item.perfil),
-          clean(item.lider),
-          clean(item.area),
-          clean(item.equipe),
-          item.metaPortas,
-          item.portasBrutas,
-          item.horasExtras,
-          item.portasPerdidasHE,
-          item.portasLiquidas,
-          item.atingimentoMeta,
-          `${fmt(item.indicePct)}%`,
-          clean(item.faixa),
-          fmt(item.premioBase),
-          `-${fmt(item.penalidadePct, 1)}%`,
-          `-${fmt(item.valorPenalidade)}`,
-          fmt(item.premioFinal),
-        ].join(";")
-      );
-
-      item.avaliacoes.forEach((av) => {
-        const op = av.fonte.direcao === "menor" ? "<=" : ">=";
-        linhasIndicadores.push(
-          [
-            clean(item.lider),
-            clean(item.area),
-            clean(av.fonte.nome),
-            `${fmt(av.valorApurado)}${av.fonte.unidade}`,
-            `${op} ${av.fonte.metaAlvo}${av.fonte.unidade}`,
-            av.atingiuMeta ? "Meta Batida (0% perda)" : "Abaixo da Meta (Perde)",
-            av.atingiuMeta ? "0,0%" : `-${fmt(av.penalidadeAplicadaPct, 1)}%`,
-            av.atingiuMeta ? "0,00" : `-${fmt(av.valorPenalidadeReais)}`,
-          ].join(";")
-        );
+  const exportarConsolidadoXlsx = () => {
+    void exportarConsolidadoPPRXlsx({
+      state,
+      resultadosSetores,
+      resultadoQualidade,
+      resultadoGeral,
+      totalFolhaMes,
+    })
+      .then(() => {
+        showToast("Planilha Excel (.xlsx) dos líderes exportada.");
+      })
+      .catch(() => {
+        showToast("Erro ao gerar a planilha Excel (.xlsx).");
       });
-    };
-
-    const fp = resultadoGeral.funilPlanta;
-    registrarLider({
-      perfil: "Líder Geral",
-      lider: resultadoGeral.config.liderNome,
-      area: "Coordenação Geral (Planta)",
-      equipe: `${fp.qtdFuncionarios} pessoas`,
-      metaPortas: `${fp.metaPortas}`,
-      portasBrutas: fmt(fp.portasProduzidas, 0),
-      horasExtras: `${fmt(fp.horasExtrasConsideradas, 1)}h`,
-      portasPerdidasHE: `-${fmt(fp.portasPenalidadeHE, 1)}`,
-      portasLiquidas: fmt(fp.portasLiquidasPPR, 1),
-      atingimentoMeta: `${fmt(fp.atingimentoMetaPct, 1)}%`,
-      indicePct: resultadoGeral.eficienciaPlantaPct,
-      faixa: resultadoGeral.faixaAtingidaLabel,
-      premioBase: resultadoGeral.premioBaseProducao,
-      penalidadePct: resultadoGeral.penalidadeAplicadaPct,
-      valorPenalidade: resultadoGeral.valorPenalidadeIndicadores,
-      premioFinal: resultadoGeral.premioFinal,
-      avaliacoes: resultadoGeral.avaliacoesFontes,
-    });
-
-    registrarLider({
-      perfil: "Líder Qualidade",
-      lider: resultadoQualidade.config.liderNome,
-      area: resultadoQualidade.config.setorNome,
-      equipe: `${state.setores.length} setores auditados`,
-      metaPortas: `${state.metaPortasMes}`,
-      portasBrutas: "Auditoria",
-      horasExtras: "-",
-      portasPerdidasHE: "-",
-      portasLiquidas: "-",
-      atingimentoMeta: "Índice Qualidade",
-      indicePct: resultadoQualidade.indiceQualidadePct,
-      faixa: resultadoQualidade.faixaAtingidaLabel,
-      premioBase: resultadoQualidade.premioBaseQualidade,
-      penalidadePct: resultadoQualidade.penalidadeAplicadaPct,
-      valorPenalidade: resultadoQualidade.valorPenalidadeIndicadores,
-      premioFinal: resultadoQualidade.premioFinal,
-      avaliacoes: resultadoQualidade.avaliacoesFontes,
-    });
-
-    resultadosSetores.forEach((r) => {
-      registrarLider({
-        perfil: "Líder de Setor",
-        lider: r.setor.liderNome,
-        area: r.setor.nome,
-        equipe: `${r.qtdFuncionarios} pessoas`,
-        metaPortas: `${r.funil.metaPortas}`,
-        portasBrutas: fmt(r.funil.portasProduzidas, 0),
-        horasExtras: `${fmt(r.funil.horasExtrasConsideradas, 1)}h`,
-        portasPerdidasHE: `-${fmt(r.funil.portasPenalidadeHE, 1)}`,
-        portasLiquidas: fmt(r.funil.portasLiquidasPPR, 1),
-        atingimentoMeta: `${fmt(r.funil.atingimentoMetaPct, 1)}%`,
-        indicePct: r.eficienciaPct,
-        faixa: r.faixaAtingidaLabel,
-        premioBase: r.premioBaseProducao,
-        penalidadePct: r.penalidadeAplicadaPct,
-        valorPenalidade: r.valorPenalidadeIndicadores,
-        premioFinal: r.premioFinal,
-        avaliacoes: r.avaliacoesFontes,
-      });
-    });
-
-    const csv = [
-      `DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR (LÍDERES) — AGF PORTAS`,
-      `Competência;${state.competenciaAtual};Meta Padrão (Portas);${state.metaPortasMes};Produção Real (Portas);${state.portasProduzidasMes};Total Folha PPR Líderes (R$);${fmt(totalFolhaMes)}`,
-      `Composição do Modelo;80% Eficiência Principal (Portas - Penalidade Hora Extra) + 20% Indicadores de Penalização = 100%`,
-      ``,
-      `1. COMPOSIÇÃO DO PRÊMIO A PAGAR — LÍDERES`,
-      `Competência;Perfil;Beneficiário;Área / Setor;Equipe;Meta Portas;Portas Produzidas;Horas Extras;Penalidade HE (Portas);Portas Líquidas PPR;% da Meta;Índice Tabela AGF;Faixa;Prêmio Base (R$);Perda Indicadores (%);Desconto Indicadores (R$);PPR Final a Pagar (R$)`,
-      ...linhasLideres,
-      `TOTAL FOLHA PPR (LÍDERES);;;;;;;;;;;;;;;;${fmt(totalFolhaMes)}`,
-      ``,
-      `2. DETALHAMENTO DOS INDICADORES DE PENALIZAÇÃO (20%) — VALOR EM R$ POR INDICADOR`,
-      `Beneficiário;Área / Setor;Indicador;Apurado;Meta Esperada;Situação;% Penalidade;Desconto (R$)`,
-      ...linhasIndicadores,
-    ].join("\n");
-
-    downloadBlob(
-      `consolidado-ppr-lideres-agf-${state.competenciaAtual}.csv`,
-      "\uFEFF" + csv,
-      "text/csv;charset=utf-8;"
-    );
-    showToast("Demonstrativo consolidado dos líderes (.csv) exportado.");
   };
 
-  const exportarCSV = exportarConsolidadoDetalhadoCSV;
+  const exportarExcel = exportarConsolidadoXlsx;
 
-  const exportarRelatorioHorasCSV = ({
+  const exportarRelatorioHoras = ({
     filtroSetor,
     filtroSituacao,
     busca = "",
@@ -1018,7 +885,6 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     const setorNome = setorObj ? setorObj.nome : "Todos os Setores";
     const liderNome = setorObj ? setorObj.liderNome : "Todos os Líderes";
     const buscaNorm = busca.trim().toLowerCase();
-    const horasDia = state.horasPadraoDia ?? 8;
 
     const filtrados = state.apontamentos
       .filter((a) => a.competencia === state.competenciaAtual)
@@ -1044,62 +910,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       )
       .sort((a, b) => b.data.localeCompare(a.data));
 
-    const fmtNum = (n: number) => n.toFixed(2).replace(".", ",");
-    const clean = (s?: string) => (s ?? "").replaceAll(";", ",").trim();
-
-    let totalExtras = 0;
-    let totalFaltasSemAtestado = 0;
-    let totalAtestados = 0;
-
-    const detailRows = filtrados.map((ap) => {
-      const s = state.setores.find((item) => item.id === ap.setorId);
-      const det = calcularHorasApontamento(ap, horasDia);
-      const tipoLabel = LABELS_TIPO_APONTAMENTO[det.tipo];
-
-      if (det.tipo === "hora_extra") totalExtras += det.horasExtras;
-      else if (det.isAtestado) totalAtestados += det.horasAusencia;
-      else totalFaltasSemAtestado += det.horasAusencia;
-
-      const periodoTexto =
-        det.tipo === "atestado_dias" || ap.modoLancamento === "dias"
-          ? `${ap.quantidadeDias ?? 1} dia(s) x ${ap.horasPorDia ?? horasDia}h`
-          : ap.modoLancamento === "horas"
-            ? `${fmtNum(det.horasEfetivas)}h diretas`
-            : `${ap.horaInicio} - ${ap.horaTermino}`;
-
-      return [
-        ap.data.split("-").reverse().join("/"),
-        clean(s?.nome ?? "-"),
-        clean(ap.funcionarioNome),
-        tipoLabel,
-        periodoTexto,
-        fmtNum(det.horasEfetivas),
-        clean(ap.autorizacaoLider),
-        det.tipo === "hora_extra" ? (ap.lanche ? "Sim" : "Não") : "-",
-        clean(ap.observacao),
-      ].join(";");
-    });
-
-    const linhas = [
-      `RELATÓRIO DE HORAS EXTRAS E OCORRÊNCIAS — AGF PORTAS`,
-      `Competência;${state.competenciaAtual};Setor;${clean(setorNome)};Líder;${clean(liderNome)}`,
-      `Total Horas Extras;${fmtNum(totalExtras)}h;Total Faltas/Atrasos/Saídas;${fmtNum(totalFaltasSemAtestado)}h;Total Atestados;${fmtNum(totalAtestados)}h`,
-      ``,
-      `Data;Setor;Colaborador;Situação;Período / Duração;Duração (h);Autorização / Resp.;Lanche;Observação`,
-      ...detailRows,
-    ];
-
     const slugSetor = (setorObj?.nome ?? "todos")
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-|-$/g, "");
 
-    downloadBlob(
-      `relatorio-horas-${slugSetor}-${state.competenciaAtual}.csv`,
-      "\uFEFF" + linhas.join("\n"),
-      "text/csv;charset=utf-8;"
-    );
-    showToast(`Relatório exportado (${setorNome} · ${filtrados.length} registros).`);
+    void exportarRelatorioHorasXlsx({
+      state,
+      filtrados,
+      setorNome,
+      liderNome,
+      slugSetor,
+    })
+      .then(() => {
+        showToast(
+          `Relatório Excel (.xlsx) exportado (${setorNome} · ${filtrados.length} registros).`
+        );
+      })
+      .catch(() => {
+        showToast("Erro ao gerar o relatório de horas em Excel (.xlsx).");
+      });
   };
 
   const exportarJSON = () => {
@@ -1185,9 +1015,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         removerFonte,
         atualizarFaixaProducao,
         fecharMesAtual,
-        exportarCSV,
-        exportarConsolidadoDetalhadoCSV,
-        exportarRelatorioHorasCSV,
+        exportarExcel,
+        exportarConsolidadoXlsx,
+        exportarRelatorioHorasXlsx: exportarRelatorioHoras,
         exportarJSON,
         restaurarDadosIniciais,
         toastMessage,
