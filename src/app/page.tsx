@@ -34,8 +34,6 @@ function DashboardContent() {
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
-    somaPesosIndicadoresPct,
-    fechamento100Ok,
     toastMessage,
   } = usePPR();
   const [activeStep, setActiveStep] = useState<ActiveStep>("regras");
@@ -58,23 +56,21 @@ function DashboardContent() {
   }> = [
     {
       id: "regras",
-      label: fechamento100Ok
-        ? "1. Configuração & Regras (100%)"
-        : `1. Configuração & Regras (${80 + somaPesosIndicadoresPct}%)`,
+      label: "1. Configuração & Regras",
       icon: <SlidersHorizontal className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
     },
     {
       id: "producao",
-      label: "2. Produção & Horas (80%)",
+      label: "2. Produção & Horas",
       icon: <DoorOpen className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-cyan-400 via-sky-500 to-blue-600 text-white shadow-[0_10px_22px_-4px_rgba(14,165,233,0.6)] border-cyan-300/60",
     },
     {
       id: "indicadores",
-      label: `3. Notas & Qualidade (${somaPesosIndicadoresPct}%)`,
+      label: "3. Notas & Indicadores",
       icon: <ClipboardCheck className="w-4 h-4" />,
       accent:
         "bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-[0_10px_22px_-4px_rgba(245,158,11,0.55)] border-amber-200/80",
@@ -94,7 +90,10 @@ function DashboardContent() {
 
       <main className="ppr-print-main flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
         {/* 4 SQUIRCLE KPI CARDS GUIADOS */}
-        <section className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <section
+          data-tour="kpi-strip"
+          className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+        >
           <SquircleKpiCard
             badgeNumber={1}
             title="Capacidade Produtiva"
@@ -123,10 +122,10 @@ function DashboardContent() {
           />
           <SquircleKpiCard
             badgeNumber={3}
-            title={`Indicadores (${somaPesosIndicadoresPct}%)`}
+            title="Indicadores Progressivos"
             value={`${lideresSemPerda} / ${totalLideres} sem perda`}
-            subtitle={`80% Produção + ${somaPesosIndicadoresPct}% Indicadores = ${80 + somaPesosIndicadoresPct}%`}
-            tooltip="Indicadores de penalização: bater a meta mantém 100% do prêmio (0% perda); não bater desconta o percentual configurado."
+            subtitle="0% na meta · -5% a -20% por item (teto -100%)"
+            tooltip="Escala progressiva: bater a meta mantém 100% do prêmio (0% perda). Abaixo da meta, o desconto cresce por faixa (-5%, -7,5%, -10%, -15% até -20%)."
             icon={ClipboardCheck}
             color="violet"
             active={activeStep === "indicadores"}
@@ -137,7 +136,7 @@ function DashboardContent() {
             title="Folha PPR Liderança"
             value={formatBRL(totalFolhaMes)}
             subtitle={`Soma dos ${totalLideres} líderes — ver demonstrativo`}
-            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando as portas líquidas e eventuais descontos de indicadores."
+            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando as portas líquidas e os descontos progressivos dos indicadores."
             icon={Scale}
             color="emerald"
             active={activeStep === "consolidado"}
@@ -149,6 +148,7 @@ function DashboardContent() {
         <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
           <div
             role="tablist"
+            data-tour="stepper-tabs"
             className="flex flex-wrap items-center gap-2 p-2 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm"
           >
             {steps.map((step) => {
@@ -156,6 +156,7 @@ function DashboardContent() {
               return (
                 <button
                   key={step.id}
+                  data-tour={`tab-${step.id}`}
                   role="tab"
                   type="button"
                   aria-selected={isActive}

@@ -41,7 +41,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
               </span>
             </div>
             <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              1. Configuração &amp; Regras → 2. Produção &amp; Horas (80%) → 3. Notas &amp; Qualidade (20%) → 4. Resultado Consolidado
+              1. Configuração &amp; Regras → 2. Produção &amp; Horas → 3. Notas &amp; Indicadores Progressivos → 4. Resultado Consolidado
             </p>
           </div>
         </div>

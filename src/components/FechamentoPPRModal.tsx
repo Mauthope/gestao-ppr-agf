@@ -113,9 +113,9 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
               <tr>
                 <th className="py-3 px-3">Perfil</th>
                 <th className="py-3 px-3">Área · Líder</th>
-                <th className="py-3 px-3 text-right">Índice (80%)</th>
+                <th className="py-3 px-3 text-right">Índice</th>
                 <th className="py-3 px-3 text-right">Prêmio Base</th>
-                <th className="py-3 px-3 text-right">Perda Indic. (20%)</th>
+                <th className="py-3 px-3 text-right">Perda Indic.</th>
                 <th className="py-3 px-3 text-right">PPR Final</th>
               </tr>
             </thead>

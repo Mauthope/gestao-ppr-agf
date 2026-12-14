@@ -1,9 +1,17 @@
+import {
+  FAIXAS_QUALIDADE_ASSIDUIDADE,
+  FAIXAS_QUALIDADE_AUDITORIAS,
+  FAIXAS_QUALIDADE_PRODUCAO,
+  FAIXAS_QUALIDADE_RECLAMACAO,
+} from "@/data/agfSeedData";
 import type {
   ApontamentoFormularioHoras,
   AvaliacaoFonteResultado,
   FaixaEficiencia,
+  FaixaPenalidadeIndicador,
   FonteMeta,
   FunilPortasResumo,
+  NivelSeveridadePenalidade,
   PPRDatabaseState,
   ResultadoLiderGeral,
   ResultadoLiderQualidade,
@@ -294,11 +302,124 @@ export function calcularFunilPortas(params: {
   };
 }
 
+export function obterPenalidadeMaximaFonte(fonte: Pick<FonteMeta, "penalidadePct" | "faixasPenalidade">): number {
+  if (fonte.faixasPenalidade && fonte.faixasPenalidade.length > 0) {
+    const maxFaixa = Math.max(
+      ...fonte.faixasPenalidade.map((f) => Math.max(0, Number(f.penalidadePct) || 0))
+    );
+    return Number(maxFaixa.toFixed(2));
+  }
+  return Number(Math.max(0, Number(fonte.penalidadePct) || 0).toFixed(2));
+}
+
+function severidadePorIndice(
+  idx: number,
+  total: number,
+  penalidadePct: number
+): NivelSeveridadePenalidade {
+  if (penalidadePct <= 0) return "ok";
+  if (total >= 5) {
+    if (idx === 0) return "leve";
+    if (idx === 1) return "moderado";
+    if (idx === 2) return "atencao";
+    if (idx === 3) return "grave";
+    return "critico";
+  }
+  if (penalidadePct <= 5) return "leve";
+  if (penalidadePct <= 8) return "moderado";
+  if (penalidadePct <= 12) return "atencao";
+  if (penalidadePct <= 18) return "grave";
+  return "critico";
+}
+
 /**
- * Avalia os indicadores complementares (20%):
+ * Avalia um indicador na escala progressiva:
+ * - Se atingiu metaAlvo: 0% de perda ("Meta atingida")
+ * - Caso contrário, percorre faixasPenalidade da mais branda para a crítica (-5% -> -7,5% -> -10% -> -15% -> -20%)
+ * - Se não houver faixas configuradas (legado), aplica fonte.penalidadePct fixo.
+ */
+export function avaliarFaixaPenalidadeIndicador(
+  fonte: FonteMeta,
+  valorApurado: number
+): {
+  atingiuMeta: boolean;
+  penalidadePct: number;
+  faixaAtingidaLabel: string;
+  nivelSeveridade: NivelSeveridadePenalidade;
+} {
+  const eps = 1e-6;
+  const atingiuMeta =
+    fonte.direcao === "menor"
+      ? valorApurado <= fonte.metaAlvo + eps
+      : valorApurado >= fonte.metaAlvo - eps;
+
+  if (atingiuMeta) {
+    return {
+      atingiuMeta: true,
+      penalidadePct: 0,
+      faixaAtingidaLabel: "Meta atingida",
+      nivelSeveridade: "ok",
+    };
+  }
+
+  const faixas = fonte.faixasPenalidade;
+  if (!faixas || faixas.length === 0) {
+    const pct = Math.max(0, Number(fonte.penalidadePct) || 0);
+    return {
+      atingiuMeta: false,
+      penalidadePct: pct,
+      faixaAtingidaLabel: "Fora da meta",
+      nivelSeveridade: severidadePorIndice(0, 1, pct),
+    };
+  }
+
+  // Garante ordenação resiliente: faixas com limite da mais branda para a mais severa, e limite === null por último
+  const comLimite: FaixaPenalidadeIndicador[] = faixas
+    .filter((f) => f.limite !== null)
+    .sort((a, b) =>
+      fonte.direcao === "maior"
+        ? (b.limite as number) - (a.limite as number)
+        : (a.limite as number) - (b.limite as number)
+    );
+  const semLimite = faixas.filter((f) => f.limite === null);
+  const ordenadas = [...comLimite, ...semLimite];
+
+  for (let idx = 0; idx < ordenadas.length; idx++) {
+    const fx = ordenadas[idx];
+    const entrou =
+      fx.limite === null
+        ? true
+        : fonte.direcao === "maior"
+          ? valorApurado >= fx.limite - eps
+          : valorApurado <= fx.limite + eps;
+
+    if (entrou) {
+      const pct = Math.max(0, Number(fx.penalidadePct) || 0);
+      return {
+        atingiuMeta: false,
+        penalidadePct: pct,
+        faixaAtingidaLabel: fx.label || "Fora da meta",
+        nivelSeveridade: severidadePorIndice(idx, ordenadas.length, pct),
+      };
+    }
+  }
+
+  // Fallback para a última faixa (caso todas tenham limite e o valor ultrapasse todas)
+  const ultima = ordenadas[ordenadas.length - 1];
+  const pct = Math.max(0, Number(ultima?.penalidadePct ?? fonte.penalidadePct) || 0);
+  return {
+    atingiuMeta: false,
+    penalidadePct: pct,
+    faixaAtingidaLabel: ultima?.label || "Crítico",
+    nivelSeveridade: "critico",
+  };
+}
+
+/**
+ * Avalia os indicadores complementares com escala progressiva:
  * - Se bater a metaAlvo: 0% de perda (não acrescenta nem tira valor)
- * - Se NÃO bater a metaAlvo: perde -penalidadePct% do prêmio base
- * Garante fechamento exato em R$ até o limite orcamentoIndicadoresPct (padrão 100% max desconto).
+ * - Se NÃO bater a metaAlvo: aplica o desconto da faixa atingida (ex: -5%, -7,5%, -10%, -15%, -20%)
+ * - Soma todas as perdas com teto global de 100% (5 × -20% = -100% -> prêmio zerado em R$ 0,00).
  */
 export function avaliarConjuntoIndicadores(params: {
   entradas: Array<{
@@ -321,19 +442,16 @@ export function avaliarConjuntoIndicadores(params: {
   const teto = Math.max(0, Math.min(100, tetoPenalidadePct));
 
   const preliminares = entradas.map(({ fonte, valorApurado, usandoAutomatico }) => {
-    const atingiuMeta =
-      fonte.direcao === "menor"
-        ? valorApurado <= fonte.metaAlvo + eps
-        : valorApurado >= fonte.metaAlvo - eps;
-    const penalidadeBrutaPct = atingiuMeta
-      ? 0
-      : Math.max(0, Number(fonte.penalidadePct) || 0);
+    const valorArred = Number(valorApurado.toFixed(2));
+    const resFaixa = avaliarFaixaPenalidadeIndicador(fonte, valorArred);
     return {
       fonte,
-      valorApurado: Number(valorApurado.toFixed(2)),
+      valorApurado: valorArred,
       usandoAutomatico,
-      atingiuMeta,
-      penalidadeBrutaPct,
+      atingiuMeta: resFaixa.atingiuMeta,
+      faixaAtingidaLabel: resFaixa.faixaAtingidaLabel,
+      nivelSeveridade: resFaixa.nivelSeveridade,
+      penalidadeBrutaPct: resFaixa.penalidadePct,
     };
   });
 
@@ -360,7 +478,9 @@ export function avaliarConjuntoIndicadores(params: {
         : 0;
     const valReais =
       pctEfetivo > 0 && premioBase > 0
-        ? Number((premioBase * ((item.penalidadeBrutaPct * fatorTeto) / 100)).toFixed(2))
+        ? Number(
+            (premioBase * ((item.penalidadeBrutaPct * fatorTeto) / 100)).toFixed(2)
+          )
         : 0;
 
     return {
@@ -368,6 +488,8 @@ export function avaliarConjuntoIndicadores(params: {
       valorApurado: item.valorApurado,
       usandoAutomatico: item.usandoAutomatico,
       atingiuMeta: item.atingiuMeta,
+      faixaAtingidaLabel: item.faixaAtingidaLabel,
+      nivelSeveridade: item.nivelSeveridade,
       penalidadeBrutaPct: item.penalidadeBrutaPct,
       penalidadeAplicadaPct: pctEfetivo,
       valorPenalidadeReais: valReais,
@@ -551,16 +673,11 @@ export function calcularSetorLider(
     return { fonte, valorApurado, usandoAutomatico: usarAuto };
   });
 
-  // O limite máximo de desconto dos indicadores é a soma configurada (ex: 20%) ou até 100%
-  const tetoIndicadores = Math.max(
-    state.orcamentoIndicadoresPct || 20,
-    state.fontes.reduce((acc, f) => acc + (f.penalidadePct || 0), 0)
-  );
-
+  // Na escala progressiva (0% a -20% por indicador), o desconto pode chegar até -100% (prêmio zerado)
   const resInd = avaliarConjuntoIndicadores({
     entradas: entradasIndicadores,
     premioBase: premioBaseProducao,
-    tetoPenalidadePct: Math.min(100, tetoIndicadores),
+    tetoPenalidadePct: 100,
   });
 
   return {
@@ -695,6 +812,7 @@ export function calcularLiderQualidade(
         direcao: "maior",
         metaAlvo: cfg.metaProducaoFabricaPct,
         penalidadePct: cfg.penalidadeProducaoPct,
+        faixasPenalidade: cfg.faixasProducao ?? FAIXAS_QUALIDADE_PRODUCAO,
         origemDados: "manual",
       },
       valorApurado: eficienciaLiquidaPlantaPct,
@@ -708,6 +826,7 @@ export function calcularLiderQualidade(
         direcao: "menor",
         metaAlvo: cfg.metaReclamacaoPct,
         penalidadePct: cfg.penalidadeReclamacaoPct,
+        faixasPenalidade: cfg.faixasReclamacao ?? FAIXAS_QUALIDADE_RECLAMACAO,
         origemDados: "manual",
       },
       valorApurado: cfg.reclamacaoClientePct,
@@ -721,6 +840,7 @@ export function calcularLiderQualidade(
         direcao: "maior",
         metaAlvo: cfg.metaAuditoriasPct,
         penalidadePct: cfg.penalidadeAuditoriasPct,
+        faixasPenalidade: cfg.faixasAuditorias ?? FAIXAS_QUALIDADE_AUDITORIAS,
         origemDados: "manual",
       },
       valorApurado: cfg.auditoriasRncPct,
@@ -734,6 +854,7 @@ export function calcularLiderQualidade(
         direcao: "menor",
         metaAlvo: cfg.metaAssiduidadePct,
         penalidadePct: cfg.penalidadeAssiduidadePct,
+        faixasPenalidade: cfg.faixasAssiduidade ?? FAIXAS_QUALIDADE_ASSIDUIDADE,
         origemDados: "manual",
       },
       valorApurado: cfg.faltasAtrasosPessoalPct,
@@ -741,19 +862,10 @@ export function calcularLiderQualidade(
     },
   ];
 
-  const somaPesosQual =
-    cfg.penalidadeProducaoPct +
-    cfg.penalidadeReclamacaoPct +
-    cfg.penalidadeAuditoriasPct +
-    cfg.penalidadeAssiduidadePct;
-
   const resInd = avaliarConjuntoIndicadores({
     entradas: entradasQualidade,
     premioBase: premioBaseQualidade,
-    tetoPenalidadePct: Math.min(
-      100,
-      Math.max(state.orcamentoIndicadoresPct || 20, somaPesosQual)
-    ),
+    tetoPenalidadePct: 100,
   });
 
   return {
@@ -846,15 +958,10 @@ export function calcularLiderGeral(
     };
   });
 
-  const tetoIndicadores = Math.max(
-    state.orcamentoIndicadoresPct || 20,
-    state.fontes.reduce((acc, f) => acc + (f.penalidadePct || 0), 0)
-  );
-
   const resInd = avaliarConjuntoIndicadores({
     entradas: entradasPlanta,
     premioBase: premioBaseProducao,
-    tetoPenalidadePct: Math.min(100, tetoIndicadores),
+    tetoPenalidadePct: 100,
   });
 
   return {

@@ -9,7 +9,16 @@ import React, {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AGF_SEED_STATE, FONTES_PADRAO_AGF } from "@/data/agfSeedData";
+import {
+  AGF_SEED_STATE,
+  FAIXAS_QUALIDADE_ASSIDUIDADE,
+  FAIXAS_QUALIDADE_AUDITORIAS,
+  FAIXAS_QUALIDADE_PRODUCAO,
+  FAIXAS_QUALIDADE_RECLAMACAO,
+  FONTES_PADRAO_AGF,
+  gerarFaixasPenalidadePadrao,
+  recalcularLabelsFaixasPenalidade,
+} from "@/data/agfSeedData";
 import {
   exportarConsolidadoPPRXlsx,
   exportarRelatorioHorasXlsx,
@@ -18,6 +27,7 @@ import {
   calcularLiderGeral,
   calcularLiderQualidade,
   calcularSetorLider,
+  obterPenalidadeMaximaFonte,
   parseHoraParaMinutos,
   resolverTipoApontamento,
 } from "@/services/pprCalculator";
@@ -27,6 +37,7 @@ import type {
   AvaliacaoQualidadeSetor,
   ConfigLiderGeral,
   ConfigLiderQualidade,
+  FaixaPenalidadeIndicador,
   FechamentoMensal,
   FonteMeta,
   FuncionarioSetor,
@@ -41,49 +52,58 @@ import type {
   ValorFonteSetor,
 } from "@/types/ppr";
 
-const STORAGE_KEY = "gestao_ppr_agf_state_v4";
+const STORAGE_KEY = "gestao_ppr_agf_state_v5";
+const LEGACY_STORAGE_KEY_V4 = "gestao_ppr_agf_state_v4";
 const emptySubscribe = () => () => {};
+
+const PROPORCOES_FAIXAS_5 = [0.25, 0.375, 0.5, 0.75, 1] as const;
+
+function escalarFaixasParaTeto(
+  faixas: FaixaPenalidadeIndicador[],
+  novoTetoPct: number
+): FaixaPenalidadeIndicador[] {
+  if (faixas.length === 0) return faixas;
+  const teto = Math.max(0, Number(novoTetoPct.toFixed(1)));
+  if (faixas.length === 5) {
+    return faixas.map((fx, idx) => ({
+      ...fx,
+      penalidadePct: Number((teto * PROPORCOES_FAIXAS_5[idx]).toFixed(1)),
+    }));
+  }
+  const maxAtual = Math.max(...faixas.map((f) => f.penalidadePct), 1);
+  return faixas.map((fx) => ({
+    ...fx,
+    penalidadePct: Number(((fx.penalidadePct / maxAtual) * teto).toFixed(1)),
+  }));
+}
 
 function rebalancearPesosFontes(
   fontes: FonteMeta[],
-  alvoTotalPct = 20
+  alvoTotalPct = 100
 ): FonteMeta[] {
   if (fontes.length === 0) return fontes;
-  const somaAtual = fontes.reduce(
-    (acc, f) => acc + Math.max(0, Number(f.penalidadePct) || 0),
-    0
-  );
+  const igual = Number((alvoTotalPct / fontes.length).toFixed(1));
+  const pesos = fontes.map(() => igual);
 
-  let pesos: number[];
-  if (somaAtual <= 0) {
-    const igual = Number((alvoTotalPct / fontes.length).toFixed(1));
-    pesos = fontes.map(() => igual);
-  } else {
-    pesos = fontes.map((f) =>
-      Number(
-        (
-          ((Math.max(0, Number(f.penalidadePct) || 0) / somaAtual) *
-            alvoTotalPct)
-        ).toFixed(1)
-      )
-    );
-  }
-
-  // Ajusta décimo residual no maior indicador para fechar exatamente em alvoTotalPct
+  // Ajusta décimo residual no primeiro indicador para fechar exatamente em alvoTotalPct
   const somaArred = Number(pesos.reduce((a, b) => a + b, 0).toFixed(1));
   const diff = Number((alvoTotalPct - somaArred).toFixed(1));
   if (diff !== 0) {
-    let idxMaior = 0;
-    pesos.forEach((p, i) => {
-      if (p > pesos[idxMaior]) idxMaior = i;
-    });
-    pesos[idxMaior] = Number(Math.max(0, pesos[idxMaior] + diff).toFixed(1));
+    pesos[0] = Number(Math.max(0, pesos[0] + diff).toFixed(1));
   }
 
-  return fontes.map((f, idx) => ({
-    ...f,
-    penalidadePct: pesos[idx],
-  }));
+  return fontes.map((f, idx) => {
+    const novoTeto = pesos[idx];
+    const baseFaixas =
+      f.faixasPenalidade && f.faixasPenalidade.length > 0
+        ? f.faixasPenalidade
+        : gerarFaixasPenalidadePadrao(f.direcao, f.metaAlvo, f.unidade);
+    return {
+      ...f,
+      penalidadePct: novoTeto,
+      faixasPenalidade: escalarFaixasParaTeto(baseFaixas, novoTeto),
+    };
+  });
 }
 
 function normalizarEstadoRestaurado(
@@ -96,31 +116,46 @@ function normalizarEstadoRestaurado(
     Number(raw.horasNormaisPorFuncionarioMes) || diasUteis * horasDia
   );
 
-  // Normaliza fontes (incluindo eventual JSON legado)
+  // Normaliza fontes (incluindo migração automática da v4 sem faixas progressivas)
   const fontesBrutas =
     raw.fontes && raw.fontes.length > 0 ? raw.fontes : FONTES_PADRAO_AGF;
   const fontesNormalizadas: FonteMeta[] = fontesBrutas
     .filter((f) => f.origemDados !== "formulario_he" || !f.fixa)
-    .map((f) => ({
-      id: f.id,
-      nome: f.nome,
-      unidade: f.unidade ?? "%",
-      direcao: f.direcao ?? "menor",
-      metaAlvo:
+    .map((f) => {
+      const padrao = FONTES_PADRAO_AGF.find((p) => p.id === f.id);
+      const direcao = f.direcao ?? padrao?.direcao ?? "menor";
+      const unidade = f.unidade ?? padrao?.unidade ?? "%";
+      const metaAlvo =
         typeof f.metaAlvo === "number"
           ? f.metaAlvo
           : typeof f.metaBonus === "number"
             ? f.metaBonus
-            : 0,
-      penalidadePct:
-        typeof f.penalidadePct === "number"
-          ? f.penalidadePct
-          : typeof f.bonusPct === "number"
-            ? f.bonusPct
-            : 4,
-      origemDados: f.origemDados ?? "manual",
-      fixa: f.fixa,
-    }));
+            : (padrao?.metaAlvo ?? 0);
+
+      const faixasPenalidade =
+        f.faixasPenalidade && f.faixasPenalidade.length > 0
+          ? f.faixasPenalidade
+          : padrao?.faixasPenalidade
+            ? padrao.faixasPenalidade.map((fx) => ({ ...fx }))
+            : gerarFaixasPenalidadePadrao(direcao, metaAlvo, unidade);
+
+      const penalidadeMax = obterPenalidadeMaximaFonte({
+        penalidadePct: f.penalidadePct ?? 20,
+        faixasPenalidade,
+      });
+
+      return {
+        id: f.id,
+        nome: f.nome,
+        unidade,
+        direcao,
+        metaAlvo,
+        penalidadePct: penalidadeMax,
+        faixasPenalidade,
+        origemDados: f.origemDados ?? padrao?.origemDados ?? "manual",
+        fixa: f.fixa,
+      };
+    });
 
   const apontamentos = (raw.apontamentos ?? []).map((ap) => {
     const tipo = resolverTipoApontamento(ap);
@@ -155,13 +190,46 @@ function normalizarEstadoRestaurado(
 
   const lqRaw = (raw.liderQualidade ??
     AGF_SEED_STATE.liderQualidade) as Partial<ConfigLiderQualidade>;
+  const faixasProducao =
+    lqRaw.faixasProducao && lqRaw.faixasProducao.length > 0
+      ? lqRaw.faixasProducao
+      : FAIXAS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx }));
+  const faixasReclamacao =
+    lqRaw.faixasReclamacao && lqRaw.faixasReclamacao.length > 0
+      ? lqRaw.faixasReclamacao
+      : FAIXAS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx }));
+  const faixasAuditorias =
+    lqRaw.faixasAuditorias && lqRaw.faixasAuditorias.length > 0
+      ? lqRaw.faixasAuditorias
+      : FAIXAS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx }));
+  const faixasAssiduidade =
+    lqRaw.faixasAssiduidade && lqRaw.faixasAssiduidade.length > 0
+      ? lqRaw.faixasAssiduidade
+      : FAIXAS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx }));
+
   const liderQualidade: ConfigLiderQualidade = {
     ...AGF_SEED_STATE.liderQualidade,
     ...lqRaw,
-    penalidadeProducaoPct: lqRaw.penalidadeProducaoPct ?? 5,
-    penalidadeReclamacaoPct: lqRaw.penalidadeReclamacaoPct ?? 5,
-    penalidadeAuditoriasPct: lqRaw.penalidadeAuditoriasPct ?? 5,
-    penalidadeAssiduidadePct: lqRaw.penalidadeAssiduidadePct ?? 5,
+    faixasProducao,
+    penalidadeProducaoPct: obterPenalidadeMaximaFonte({
+      penalidadePct: 25,
+      faixasPenalidade: faixasProducao,
+    }),
+    faixasReclamacao,
+    penalidadeReclamacaoPct: obterPenalidadeMaximaFonte({
+      penalidadePct: 25,
+      faixasPenalidade: faixasReclamacao,
+    }),
+    faixasAuditorias,
+    penalidadeAuditoriasPct: obterPenalidadeMaximaFonte({
+      penalidadePct: 25,
+      faixasPenalidade: faixasAuditorias,
+    }),
+    faixasAssiduidade,
+    penalidadeAssiduidadePct: obterPenalidadeMaximaFonte({
+      penalidadePct: 25,
+      faixasPenalidade: faixasAssiduidade,
+    }),
   };
 
   return {
@@ -174,7 +242,7 @@ function normalizarEstadoRestaurado(
     horasNormaisPorFuncionarioMes: horasNormaisFunc,
     contarSaidaEmAtrasos: raw.contarSaidaEmAtrasos ?? true,
     pesoEficienciaPrincipalPct: 80,
-    orcamentoIndicadoresPct: 20,
+    orcamentoIndicadoresPct: 100,
     fontes:
       fontesNormalizadas.length > 0 ? fontesNormalizadas : FONTES_PADRAO_AGF,
     setores,
@@ -226,6 +294,7 @@ interface PPRContextValue {
   setContarSaidaEmAtrasos: (contar: boolean) => void;
   balancearIndicadoresPara20Pct: () => void;
   balancearIndicadoresQualidadePara20Pct: () => void;
+  restaurarFaixasPadraoFonte: (fonteId: string) => void;
   adicionarSetor: (
     nome: string,
     liderNome: string,
@@ -302,7 +371,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     queueMicrotask(() => {
       if (!active) return;
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        const raw =
+          localStorage.getItem(STORAGE_KEY) ??
+          localStorage.getItem(LEGACY_STORAGE_KEY_V4);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PPRDatabaseState>;
           if (
@@ -373,15 +444,12 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   const somaPesosIndicadoresPct = useMemo(() => {
     return Number(
       state.fontes
-        .reduce((acc, f) => acc + Math.max(0, Number(f.penalidadePct) || 0), 0)
+        .reduce((acc, f) => acc + obterPenalidadeMaximaFonte(f), 0)
         .toFixed(1)
     );
   }, [state.fontes]);
 
-  const fechamento100Ok =
-    Math.abs(
-      state.pesoEficienciaPrincipalPct + somaPesosIndicadoresPct - 100
-    ) < 0.05;
+  const fechamento100Ok = Math.abs(somaPesosIndicadoresPct - 100) < 0.05;
 
   const setCompetenciaAtual = (competenciaAtual: string) => {
     setState((prev) => ({ ...prev, competenciaAtual }));
@@ -451,42 +519,50 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   const balancearIndicadoresPara20Pct = () => {
     setState((prev) => ({
       ...prev,
-      fontes: rebalancearPesosFontes(prev.fontes, prev.orcamentoIndicadoresPct),
+      fontes: rebalancearPesosFontes(prev.fontes, 100),
     }));
-    showToast("Pesos ajustados para fechar exatamente 80% + 20% = 100%.");
+    showToast("Escalas progressivas ajustadas para fechar teto de -100% no total.");
   };
 
   const balancearIndicadoresQualidadePara20Pct = () => {
-    setState((prev) => {
-      const lq = prev.liderQualidade;
-      const atuais = [
-        Math.max(0, lq.penalidadeProducaoPct),
-        Math.max(0, lq.penalidadeReclamacaoPct),
-        Math.max(0, lq.penalidadeAuditoriasPct),
-        Math.max(0, lq.penalidadeAssiduidadePct),
-      ];
-      const soma = atuais.reduce((a, b) => a + b, 0);
-      const alvo = prev.orcamentoIndicadoresPct || 20;
-      const novos =
-        soma <= 0
-          ? [5, 5, 5, 5]
-          : atuais.map((v) => Number(((v / soma) * alvo).toFixed(1)));
-      const diff = Number(
-        (alvo - novos.reduce((a, b) => a + b, 0)).toFixed(1)
-      );
-      if (diff !== 0) novos[0] = Number((novos[0] + diff).toFixed(1));
-      return {
-        ...prev,
-        liderQualidade: {
-          ...lq,
-          penalidadeProducaoPct: novos[0],
-          penalidadeReclamacaoPct: novos[1],
-          penalidadeAuditoriasPct: novos[2],
-          penalidadeAssiduidadePct: novos[3],
-        },
-      };
-    });
-    showToast("Indicadores da Qualidade ajustados para fechar em 20% (100%).");
+    setState((prev) => ({
+      ...prev,
+      liderQualidade: {
+        ...prev.liderQualidade,
+        penalidadeProducaoPct: 25,
+        faixasProducao: FAIXAS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx })),
+        penalidadeReclamacaoPct: 25,
+        faixasReclamacao: FAIXAS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx })),
+        penalidadeAuditoriasPct: 25,
+        faixasAuditorias: FAIXAS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx })),
+        penalidadeAssiduidadePct: 25,
+        faixasAssiduidade: FAIXAS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx })),
+      },
+    }));
+    showToast("Faixas progressivas da Qualidade restauradas (-5% a -25% cada, teto -100%).");
+  };
+
+  const restaurarFaixasPadraoFonte = (fonteId: string) => {
+    setState((prev) => ({
+      ...prev,
+      fontes: prev.fontes.map((f) => {
+        if (f.id !== fonteId) return f;
+        const padrao = FONTES_PADRAO_AGF.find((p) => p.id === fonteId);
+        const faixas = padrao?.faixasPenalidade
+          ? padrao.faixasPenalidade.map((fx) => ({ ...fx }))
+          : gerarFaixasPenalidadePadrao(f.direcao, f.metaAlvo, f.unidade);
+        return {
+          ...f,
+          metaAlvo: padrao ? padrao.metaAlvo : f.metaAlvo,
+          penalidadePct: obterPenalidadeMaximaFonte({
+            penalidadePct: 20,
+            faixasPenalidade: faixas,
+          }),
+          faixasPenalidade: faixas,
+        };
+      }),
+    }));
+    showToast("Faixas progressivas restauradas para o padrão AGF.");
   };
 
   const adicionarSetor = (
@@ -727,14 +803,42 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
   const adicionarFonte = (
     fonteInput: Omit<FonteMeta, "id">,
-    rebalancearAuto = true
+    rebalancearAuto = false
   ) => {
     const id = `fonte_${Date.now()}`;
-    const novaFonte: FonteMeta = { ...fonteInput, id };
+    const faixasIniciais =
+      fonteInput.faixasPenalidade && fonteInput.faixasPenalidade.length > 0
+        ? fonteInput.faixasPenalidade
+        : gerarFaixasPenalidadePadrao(
+            fonteInput.direcao,
+            fonteInput.metaAlvo,
+            fonteInput.unidade
+          );
+    const teto = Math.max(
+      1,
+      Number(fonteInput.penalidadePct) ||
+        obterPenalidadeMaximaFonte({
+          penalidadePct: 20,
+          faixasPenalidade: faixasIniciais,
+        })
+    );
+    const faixasEscaladas =
+      fonteInput.faixasPenalidade && fonteInput.faixasPenalidade.length > 0
+        ? faixasIniciais
+        : escalarFaixasParaTeto(faixasIniciais, teto);
+    const novaFonte: FonteMeta = {
+      ...fonteInput,
+      id,
+      penalidadePct: obterPenalidadeMaximaFonte({
+        penalidadePct: teto,
+        faixasPenalidade: faixasEscaladas,
+      }),
+      faixasPenalidade: faixasEscaladas,
+    };
     setState((prev) => {
       const bruto = [...prev.fontes, novaFonte];
       const novasFontes = rebalancearAuto
-        ? rebalancearPesosFontes(bruto, prev.orcamentoIndicadoresPct)
+        ? rebalancearPesosFontes(bruto, 100)
         : bruto;
       return {
         ...prev,
@@ -754,25 +858,63 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     });
     showToast(
       rebalancearAuto
-        ? `Indicador "${novaFonte.nome}" criado e pesos rebalanceados em 100%.`
-        : `Indicador "${novaFonte.nome}" criado.`
+        ? `Indicador "${novaFonte.nome}" criado e escalas rebalanceadas para teto de -100%.`
+        : `Indicador "${novaFonte.nome}" criado com escala progressiva.`
     );
   };
 
   const atualizarFonte = (fonteId: string, patch: Partial<FonteMeta>) => {
     setState((prev) => ({
       ...prev,
-      fontes: prev.fontes.map((f) =>
-        f.id === fonteId ? { ...f, ...patch } : f
-      ),
+      fontes: prev.fontes.map((f) => {
+        if (f.id !== fonteId) return f;
+        const atualizado: FonteMeta = { ...f, ...patch };
+        let faixas = atualizado.faixasPenalidade;
+
+        // Se o usuário mudou apenas o teto penalidadePct diretamente, escala as faixas proporcionalmente
+        if (
+          typeof patch.penalidadePct === "number" &&
+          !patch.faixasPenalidade &&
+          faixas &&
+          faixas.length > 0
+        ) {
+          faixas = escalarFaixasParaTeto(faixas, patch.penalidadePct);
+        }
+
+        // Se mudou metaAlvo, direção, unidade ou faixas, recalcula rótulos legíveis
+        if (
+          faixas &&
+          faixas.length > 0 &&
+          (patch.faixasPenalidade !== undefined ||
+            patch.metaAlvo !== undefined ||
+            patch.direcao !== undefined ||
+            patch.unidade !== undefined)
+        ) {
+          faixas = recalcularLabelsFaixasPenalidade(
+            faixas,
+            atualizado.direcao,
+            atualizado.metaAlvo,
+            atualizado.unidade
+          );
+        }
+
+        return {
+          ...atualizado,
+          faixasPenalidade: faixas,
+          penalidadePct: obterPenalidadeMaximaFonte({
+            penalidadePct: atualizado.penalidadePct,
+            faixasPenalidade: faixas,
+          }),
+        };
+      }),
     }));
   };
 
-  const removerFonte = (fonteId: string, rebalancearAuto = true) => {
+  const removerFonte = (fonteId: string, rebalancearAuto = false) => {
     setState((prev) => {
       const filtradas = prev.fontes.filter((f) => f.id !== fonteId);
       const novasFontes = rebalancearAuto
-        ? rebalancearPesosFontes(filtradas, prev.orcamentoIndicadoresPct)
+        ? rebalancearPesosFontes(filtradas, 100)
         : filtradas;
       return {
         ...prev,
@@ -974,6 +1116,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   const restaurarDadosIniciais = () => {
     setState(AGF_SEED_STATE);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY_V4);
     showToast("Dados padrão da AGF restaurados.");
   };
 
@@ -997,6 +1140,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         setContarSaidaEmAtrasos,
         balancearIndicadoresPara20Pct,
         balancearIndicadoresQualidadePara20Pct,
+        restaurarFaixasPadraoFonte,
         adicionarSetor,
         atualizarSetor,
         atualizarAvaliacaoQualidadeSetor,

@@ -84,7 +84,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
 
   wsResumo.mergeCells("A2:O2");
   const subCell = wsResumo.getCell("A2");
-  subCell.value = `Meta Padrão (80%): ${state.metaPortasMes} portas  |  Capacidade Máxima (100%): ${capMax} portas  |  Produção Real: ${state.portasProduzidasMes} portas  |  Composição: 80% Portas Líquidas (Meta - HE) + 20% Indicadores de Penalização = 100%`;
+  subCell.value = `Meta Padrão (80%): ${state.metaPortasMes} portas  |  Capacidade Máxima (100%): ${capMax} portas  |  Produção Real: ${state.portasProduzidasMes} portas  |  Descontos Progressivos: 0% na meta até -20% por indicador (teto -100% = R$ 0,00)`;
   subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
   subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -328,23 +328,23 @@ export async function gerarWorkbookConsolidadoPPR(params: {
   ];
 
   // =========================================================================
-  // ABA 2: DETALHAMENTO DOS INDICADORES (20% DE PENALIZAÇÃO)
+  // ABA 2: DETALHAMENTO DOS INDICADORES PROGRESSIVOS
   // =========================================================================
-  const wsInd = wb.addWorksheet("Indicadores (20%)", {
+  const wsInd = wb.addWorksheet("Indicadores Progressivos", {
     views: [{ state: "frozen", ySplit: 4 }],
   });
 
-  wsInd.mergeCells("A1:H1");
+  wsInd.mergeCells("A1:I1");
   const indTitle = wsInd.getCell("A1");
-  indTitle.value = `DETALHAMENTO DOS INDICADORES DE PENALIZAÇÃO (20%) — ${state.competenciaAtual}`;
+  indTitle.value = `DETALHAMENTO DOS INDICADORES PROGRESSIVOS (0% A -20% CADA) — ${state.competenciaAtual}`;
   indTitle.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FFFFFFFF" } };
   indTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AGF_GREEN } };
   indTitle.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
   wsInd.getRow(1).height = 26;
 
-  wsInd.mergeCells("A2:H2");
+  wsInd.mergeCells("A2:I2");
   wsInd.getCell("A2").value =
-    "Regra: Meta Batida = 0% de perda (mantém 100% do prêmio base)  |  Abaixo da Meta = desconta o % configurado do indicador sobre o prêmio base.";
+    "Regra Progressiva: Meta Batida = 0% de perda  |  Abaixo da Meta = desconto por faixa (-5%, -7,5%, -10%, -15% até -20% nos setores; até -25% na Qualidade)  |  Teto Global: -100% (Prêmio Zerado).";
   wsInd.getCell("A2").font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
   wsInd.getRow(2).height = 18;
 
@@ -356,6 +356,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "Apurado",
     "Meta Esperada",
     "Situação",
+    "Faixa Atingida",
     "% Penalidade",
     "Desconto (R$)",
   ];
@@ -376,7 +377,8 @@ export async function gerarWorkbookConsolidadoPPR(params: {
         av.fonte.nome,
         `${av.valorApurado}${av.fonte.unidade}`,
         `${op} ${av.fonte.metaAlvo}${av.fonte.unidade}`,
-        av.atingiuMeta ? "Meta Batida (OK)" : "Abaixo da Meta (Perde)",
+        av.atingiuMeta ? "Meta Batida (OK)" : "Penalizado (Progressivo)",
+        av.faixaAtingidaLabel,
         av.atingiuMeta ? 0 : -(av.penalidadeAplicadaPct / 100),
         av.atingiuMeta ? 0 : -av.valorPenalidadeReais,
       ]);
@@ -386,15 +388,21 @@ export async function gerarWorkbookConsolidadoPPR(params: {
         cell.border = thinBorder();
         cell.alignment = {
           vertical: "middle",
-          horizontal: colNum <= 3 ? "left" : colNum === 6 ? "center" : "right",
+          horizontal:
+            colNum <= 3
+              ? "left"
+              : colNum === 6 || colNum === 7
+                ? "center"
+                : "right",
         };
       });
-      row.getCell(7).numFmt = "0.0%";
-      row.getCell(8).numFmt = '"R$ "#,##0.00';
+      row.getCell(8).numFmt = "0.0%";
+      row.getCell(9).numFmt = '"R$ "#,##0.00';
       if (!av.atingiuMeta) {
         row.getCell(6).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
         row.getCell(7).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
         row.getCell(8).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
+        row.getCell(9).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
       } else {
         row.getCell(6).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
       }
@@ -408,6 +416,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     { width: 14 },
     { width: 16 },
     { width: 22 },
+    { width: 18 },
     { width: 15 },
     { width: 16 },
   ];

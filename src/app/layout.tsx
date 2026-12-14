@@ -20,7 +20,7 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "Gestão PPR AGF — Portas e Rodapés",
   description:
-    "Sistema guiado de apuração de PPR para líderes de setor por horas trabalhadas e metas com bônus de até 20%.",
+    "Sistema guiado de apuração de PPR AGF por portas líquidas, penalidade de horas extras e indicadores com descontos progressivos.",
 };
 
 export default function RootLayout({

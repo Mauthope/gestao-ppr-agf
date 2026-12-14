@@ -1,4 +1,10 @@
-import type { FaixaEficiencia, FonteMeta, PPRDatabaseState } from "@/types/ppr";
+import type {
+  DirecaoMeta,
+  FaixaEficiencia,
+  FaixaPenalidadeIndicador,
+  FonteMeta,
+  PPRDatabaseState,
+} from "@/types/ppr";
 
 // Escala 22 Faixas — Líderes de Setor & Qualidade (80% = 100% da Meta de Portas = R$ 900, até R$ 2.600)
 export const FAIXAS_PRODUCAO_LIDER_SETOR: FaixaEficiencia[] = [
@@ -52,8 +58,129 @@ export const FAIXAS_PRODUCAO_LIDER_GERAL: FaixaEficiencia[] = [
   { eficiencia: 93, premio: 3200 },
 ];
 
-// Indicadores Complementares de Penalização (somam 20% + 80% da Eficiência Principal = 100%)
-// Se bater a meta: 0% (não acrescenta nem tira). Se não bater: perde -penalidadePct% do PPR.
+export const ESCALA_PENALIDADE_PADRAO_SETOR = [5, 7.5, 10, 15, 20] as const;
+export const ESCALA_PENALIDADE_PADRAO_QUALIDADE = [5, 10, 15, 20, 25] as const;
+
+function fmtValorFaixa(valor: number, unidade: "%" | "pts" | "un"): string {
+  if (unidade === "pts" || unidade === "un") {
+    const s = Number.isInteger(valor)
+      ? String(valor)
+      : valor.toFixed(1).replace(".", ",");
+    return unidade === "pts" ? `${s} pts` : `${s} un`;
+  }
+  const s = Number.isInteger(valor)
+    ? valor.toFixed(0)
+    : valor.toFixed(2).replace(/0$/, "").replace(".", ",");
+  return `${s}%`;
+}
+
+/**
+ * Recalcula rótulos legíveis ("85 a 89 pts", "2,21% a 2,50%", "≤ 68 pts")
+ * sempre que o usuário edita a meta ou algum limite de faixa.
+ */
+export function recalcularLabelsFaixasPenalidade(
+  faixas: FaixaPenalidadeIndicador[],
+  direcao: DirecaoMeta,
+  metaAlvo: number,
+  unidade: "%" | "pts" | "un"
+): FaixaPenalidadeIndicador[] {
+  const passo = unidade === "%" ? 0.01 : 1;
+  return faixas.map((fx, idx) => {
+    const anterior = idx === 0 ? metaAlvo : faixas[idx - 1]?.limite;
+    if (fx.limite === null) {
+      if (anterior === null || anterior === undefined) {
+        return { ...fx, label: "Crítico" };
+      }
+      if (direcao === "maior") {
+        const teto = Number((anterior - passo).toFixed(2));
+        return {
+          ...fx,
+          label:
+            unidade === "%"
+              ? `< ${fmtValorFaixa(anterior, unidade)}`
+              : `≤ ${fmtValorFaixa(teto, unidade)}`,
+        };
+      }
+      return {
+        ...fx,
+        label: `> ${fmtValorFaixa(anterior, unidade)}`,
+      };
+    }
+
+    if (direcao === "maior") {
+      const sup =
+        anterior !== null && anterior !== undefined
+          ? Number((anterior - (unidade === "%" ? 0.1 : 1)).toFixed(2))
+          : fx.limite;
+      const de = Number.isInteger(fx.limite)
+        ? String(fx.limite)
+        : fx.limite.toFixed(1).replace(".", ",");
+      return {
+        ...fx,
+        label: `${de} a ${fmtValorFaixa(sup, unidade)}`,
+      };
+    }
+
+    const inf =
+      anterior !== null && anterior !== undefined
+        ? Number((anterior + passo).toFixed(2))
+        : fx.limite;
+    return {
+      ...fx,
+      label: `${fmtValorFaixa(inf, unidade)} a ${fmtValorFaixa(fx.limite, unidade)}`,
+    };
+  });
+}
+
+/**
+ * Gera automaticamente uma escala progressiva de 5 faixas para novos indicadores
+ * ou para restaurar padrões de indicadores legados.
+ */
+export function gerarFaixasPenalidadePadrao(
+  direcao: DirecaoMeta,
+  metaAlvo: number,
+  unidade: "%" | "pts" | "un",
+  penalidades: readonly number[] = ESCALA_PENALIDADE_PADRAO_SETOR
+): FaixaPenalidadeIndicador[] {
+  const basePasso =
+    unidade === "pts"
+      ? 5
+      : unidade === "un"
+        ? Math.max(1, Math.round(Math.max(1, metaAlvo) * 0.15))
+        : metaAlvo <= 1
+          ? 0.5
+          : metaAlvo <= 3
+            ? 0.4
+            : Math.max(1, Number((metaAlvo * 0.05).toFixed(1)));
+
+  const multiplicadores = [1, 2, 3, 4];
+  const brutas: FaixaPenalidadeIndicador[] = multiplicadores.map((m, i) => {
+    const raw =
+      direcao === "maior"
+        ? Math.max(0, metaAlvo - basePasso * m)
+        : metaAlvo + basePasso * m;
+    const limite =
+      unidade === "pts" || unidade === "un"
+        ? Math.round(raw)
+        : Number(raw.toFixed(2));
+    return {
+      limite,
+      penalidadePct: penalidades[i] ?? 20,
+      label: "",
+    };
+  });
+
+  brutas.push({
+    limite: null,
+    penalidadePct: penalidades[4] ?? 20,
+    label: "",
+  });
+
+  return recalcularLabelsFaixasPenalidade(brutas, direcao, metaAlvo, unidade);
+}
+
+// Indicadores Complementares com Penalidade Progressiva (0% se bater a meta; -5% até -20% por indicador).
+// Se o setor falhar criticamente em todos os 5 indicadores (5 × -20% = -100%), o prêmio é zerado (R$ 0,00).
 export const FONTES_PADRAO_AGF: FonteMeta[] = [
   {
     id: "fonte_qualidade",
@@ -61,7 +188,14 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     unidade: "%",
     direcao: "menor",
     metaAlvo: 2.2,
-    penalidadePct: 5,
+    penalidadePct: 20,
+    faixasPenalidade: [
+      { limite: 2.5, penalidadePct: 5, label: "2,21% a 2,50%" },
+      { limite: 2.8, penalidadePct: 7.5, label: "2,51% a 2,80%" },
+      { limite: 3.2, penalidadePct: 10, label: "2,81% a 3,20%" },
+      { limite: 3.6, penalidadePct: 15, label: "3,21% a 3,60%" },
+      { limite: null, penalidadePct: 20, label: "> 3,60%" },
+    ],
     origemDados: "qualidade_retrabalho",
     fixa: true,
   },
@@ -71,7 +205,14 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     unidade: "pts",
     direcao: "maior",
     metaAlvo: 90,
-    penalidadePct: 5,
+    penalidadePct: 20,
+    faixasPenalidade: [
+      { limite: 85, penalidadePct: 5, label: "85 a 89 pts" },
+      { limite: 79, penalidadePct: 7.5, label: "79 a 84 pts" },
+      { limite: 74, penalidadePct: 10, label: "74 a 78 pts" },
+      { limite: 69, penalidadePct: 15, label: "69 a 73 pts" },
+      { limite: null, penalidadePct: 20, label: "≤ 68 pts" },
+    ],
     origemDados: "qualidade_5s",
     fixa: true,
   },
@@ -81,7 +222,14 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     unidade: "pts",
     direcao: "maior",
     metaAlvo: 90,
-    penalidadePct: 4,
+    penalidadePct: 20,
+    faixasPenalidade: [
+      { limite: 85, penalidadePct: 5, label: "85 a 89 pts" },
+      { limite: 79, penalidadePct: 7.5, label: "79 a 84 pts" },
+      { limite: 74, penalidadePct: 10, label: "74 a 78 pts" },
+      { limite: 69, penalidadePct: 15, label: "69 a 73 pts" },
+      { limite: null, penalidadePct: 20, label: "≤ 68 pts" },
+    ],
     origemDados: "qualidade_quadros",
     fixa: true,
   },
@@ -91,7 +239,14 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     unidade: "%",
     direcao: "menor",
     metaAlvo: 1.0,
-    penalidadePct: 3,
+    penalidadePct: 20,
+    faixasPenalidade: [
+      { limite: 2.0, penalidadePct: 5, label: "1,01% a 2,00%" },
+      { limite: 3.5, penalidadePct: 7.5, label: "2,01% a 3,50%" },
+      { limite: 5.0, penalidadePct: 10, label: "3,51% a 5,00%" },
+      { limite: 7.0, penalidadePct: 15, label: "5,01% a 7,00%" },
+      { limite: null, penalidadePct: 20, label: "> 7,00%" },
+    ],
     origemDados: "equipe_faltas",
     fixa: true,
   },
@@ -101,10 +256,50 @@ export const FONTES_PADRAO_AGF: FonteMeta[] = [
     unidade: "%",
     direcao: "menor",
     metaAlvo: 1.5,
-    penalidadePct: 3,
+    penalidadePct: 20,
+    faixasPenalidade: [
+      { limite: 2.5, penalidadePct: 5, label: "1,51% a 2,50%" },
+      { limite: 4.0, penalidadePct: 7.5, label: "2,51% a 4,00%" },
+      { limite: 5.5, penalidadePct: 10, label: "4,01% a 5,50%" },
+      { limite: 7.5, penalidadePct: 15, label: "5,51% a 7,50%" },
+      { limite: null, penalidadePct: 20, label: "> 7,50%" },
+    ],
     origemDados: "formulario_atrasos",
     fixa: true,
   },
+];
+
+// Escalas Progressivas da Qualidade — Gabriel (4 indicadores × até -25% = -100% teto)
+export const FAIXAS_QUALIDADE_PRODUCAO: FaixaPenalidadeIndicador[] = [
+  { limite: 78, penalidadePct: 5, label: "78% a 79,9%" },
+  { limite: 76, penalidadePct: 10, label: "76% a 77,9%" },
+  { limite: 74, penalidadePct: 15, label: "74% a 75,9%" },
+  { limite: 72, penalidadePct: 20, label: "72% a 73,9%" },
+  { limite: null, penalidadePct: 25, label: "< 72%" },
+];
+
+export const FAIXAS_QUALIDADE_RECLAMACAO: FaixaPenalidadeIndicador[] = [
+  { limite: 0.8, penalidadePct: 5, label: "0,51% a 0,80%" },
+  { limite: 1.1, penalidadePct: 10, label: "0,81% a 1,10%" },
+  { limite: 1.5, penalidadePct: 15, label: "1,11% a 1,50%" },
+  { limite: 2.0, penalidadePct: 20, label: "1,51% a 2,00%" },
+  { limite: null, penalidadePct: 25, label: "> 2,00%" },
+];
+
+export const FAIXAS_QUALIDADE_AUDITORIAS: FaixaPenalidadeIndicador[] = [
+  { limite: 95, penalidadePct: 5, label: "95% a 99%" },
+  { limite: 90, penalidadePct: 10, label: "90% a 94%" },
+  { limite: 85, penalidadePct: 15, label: "85% a 89%" },
+  { limite: 80, penalidadePct: 20, label: "80% a 84%" },
+  { limite: null, penalidadePct: 25, label: "< 80%" },
+];
+
+export const FAIXAS_QUALIDADE_ASSIDUIDADE: FaixaPenalidadeIndicador[] = [
+  { limite: 1.0, penalidadePct: 5, label: "0,01% a 1,0%" },
+  { limite: 2.0, penalidadePct: 10, label: "1,01% a 2,0%" },
+  { limite: 3.5, penalidadePct: 15, label: "2,01% a 3,5%" },
+  { limite: 5.0, penalidadePct: 20, label: "3,51% a 5,0%" },
+  { limite: null, penalidadePct: 25, label: "> 5,0%" },
 ];
 
 const valoresIniciaisAuto = () =>
@@ -123,7 +318,7 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
   horasNormaisPorFuncionarioMes: 176,
   contarSaidaEmAtrasos: true,
   pesoEficienciaPrincipalPct: 80,
-  orcamentoIndicadoresPct: 20,
+  orcamentoIndicadoresPct: 100,
   faixasProducaoSetor: FAIXAS_PRODUCAO_LIDER_SETOR,
   faixasProducaoGeral: FAIXAS_PRODUCAO_LIDER_GERAL,
   fontes: FONTES_PADRAO_AGF,
@@ -137,13 +332,17 @@ export const AGF_SEED_STATE: PPRDatabaseState = {
     auditoriasRncPct: 100,
     faltasAtrasosPessoalPct: 0,
     metaProducaoFabricaPct: 80,
-    penalidadeProducaoPct: 5,
+    penalidadeProducaoPct: 25,
+    faixasProducao: FAIXAS_QUALIDADE_PRODUCAO,
     metaReclamacaoPct: 0.5,
-    penalidadeReclamacaoPct: 5,
+    penalidadeReclamacaoPct: 25,
+    faixasReclamacao: FAIXAS_QUALIDADE_RECLAMACAO,
     metaAuditoriasPct: 100,
-    penalidadeAuditoriasPct: 5,
+    penalidadeAuditoriasPct: 25,
+    faixasAuditorias: FAIXAS_QUALIDADE_AUDITORIAS,
     metaAssiduidadePct: 0,
-    penalidadeAssiduidadePct: 5,
+    penalidadeAssiduidadePct: 25,
+    faixasAssiduidade: FAIXAS_QUALIDADE_ASSIDUIDADE,
   },
   liderGeral: {
     liderNome: "Juceli",

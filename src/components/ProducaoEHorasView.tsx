@@ -120,7 +120,7 @@ export function ProducaoEHorasView({
               icon={<ArrowRight className="w-4 h-4" />}
               onClick={onAvancarParaIndicadores}
             >
-              Ir para Passo 3 (Notas 20%)
+              Ir para Passo 3 (Indicadores)
             </GlassCapsuleButton>
           </div>
         </div>
@@ -789,7 +789,7 @@ export function ProducaoEHorasView({
           icon={<ArrowRight className="w-4 h-4" />}
           onClick={onAvancarParaIndicadores}
         >
-          Próximo Passo 3: Notas dos Indicadores (20%) &amp; Qualidade
+          Próximo Passo 3: Notas dos Indicadores Progressivos &amp; Qualidade
         </GlassCapsuleButton>
       </div>
     </div>

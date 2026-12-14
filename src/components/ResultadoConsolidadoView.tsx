@@ -24,8 +24,32 @@ import {
   formatPortasInt,
 } from "@/services/pprCalculator";
 import { formatBRL } from "@/lib/utils";
-import type { AvaliacaoFonteResultado } from "@/types/ppr";
+import type {
+  AvaliacaoFonteResultado,
+  NivelSeveridadePenalidade,
+} from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
+
+function fmtPct(v: number): string {
+  return Number.isInteger(v) ? `${v}%` : `${v.toFixed(1).replace(".", ",")}%`;
+}
+
+function classeChipSeveridade(nivel: NivelSeveridadePenalidade): string {
+  switch (nivel) {
+    case "ok":
+      return "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200";
+    case "leve":
+      return "ppr-print-chip-err bg-amber-50 border-amber-300 text-amber-950 dark:bg-amber-950/40 dark:border-amber-800 dark:text-amber-200";
+    case "moderado":
+      return "ppr-print-chip-err bg-yellow-50 border-yellow-400 text-yellow-950 dark:bg-yellow-950/40 dark:border-yellow-800 dark:text-yellow-200";
+    case "atencao":
+      return "ppr-print-chip-err bg-orange-50 border-orange-300 text-orange-950 dark:bg-orange-950/40 dark:border-orange-800 dark:text-orange-200";
+    case "grave":
+      return "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200";
+    case "critico":
+      return "ppr-print-chip-err bg-red-600 border-red-700 text-white dark:bg-red-700 dark:border-red-600 dark:text-white";
+  }
+}
 
 function nomeCurtoFonte(nome: string): string {
   const n = nome.toLowerCase();
@@ -78,7 +102,6 @@ export function ResultadoConsolidadoView({
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
-    somaPesosIndicadoresPct,
     exportarConsolidadoXlsx,
   } = usePPR();
 
@@ -222,10 +245,10 @@ export function ResultadoConsolidadoView({
                 </span>
               </div>
               <h2 className="font-heading font-black text-lg sm:text-xl text-slate-900 dark:text-white mt-1">
-                Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores (Líderes)
+                Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores Progressivos
               </h2>
               <p className="ppr-print-muted text-xs text-slate-600 dark:text-slate-300">
-                80% Eficiência Principal (Portas Produzidas − Portas Equivalentes de Hora Extra) + {somaPesosIndicadoresPct}% Indicadores de Penalização.
+                Prêmio Base (Portas Produzidas − Penalidade HE) menos Descontos Progressivos dos Indicadores (0% até -20% cada · teto -100%).
               </p>
             </div>
           </div>
@@ -243,12 +266,12 @@ export function ResultadoConsolidadoView({
               {mostrarNotas20 ? (
                 <>
                   <Eye className="w-3.5 h-3.5" />
-                  <span>Indicadores 20%: Visível</span>
+                  <span>Indicadores: Visível</span>
                 </>
               ) : (
                 <>
                   <EyeOff className="w-3.5 h-3.5" />
-                  <span>Mostrar Indicadores 20%</span>
+                  <span>Mostrar Indicadores</span>
                 </>
               )}
             </button>
@@ -292,7 +315,10 @@ export function ResultadoConsolidadoView({
         </div>
 
         {/* FAIXA DE TOTALIZADORES EXECUTIVOS (LIDERES) */}
-        <div className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular">
+        <div
+          data-tour="consolidado-kpis"
+          className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular"
+        >
           <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
             <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
               Produção Fábrica vs. Meta
@@ -312,7 +338,7 @@ export function ResultadoConsolidadoView({
 
           <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
             <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
-              Soma Prêmios Base (80%)
+              Soma Prêmios Base (Tabela)
             </span>
             <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
               {formatBRL(totais.somaBase)}
@@ -330,7 +356,7 @@ export function ResultadoConsolidadoView({
             }`}
           >
             <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
-              Descontos Indicadores (20%)
+              Descontos Progressivos
             </span>
             <strong
               className={`font-heading font-black text-lg ${
@@ -363,7 +389,10 @@ export function ResultadoConsolidadoView({
       </section>
 
       {/* COMPOSICAO DETALHADA DO PREMIO A PAGAR (LIDERES) */}
-      <section className="glow-card overflow-hidden">
+      <section
+        data-tour="consolidado-tabela"
+        className="glow-card overflow-hidden"
+      >
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <FileSpreadsheet className="w-4 h-4 text-[#009944]" />
@@ -372,7 +401,7 @@ export function ResultadoConsolidadoView({
                 Composição Detalhada do Prêmio a Pagar (Líderes)
               </h3>
               <p className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
-                Mostra as Portas Produzidas, quantas portas foram descontadas por Hora Extra, o Prêmio Base da tabela e o desconto exato de cada indicador não atingido.
+                Mostra as Portas Produzidas, o desconto de Hora Extra, o Prêmio Base da tabela e a faixa progressiva aplicada em cada indicador.
               </p>
             </div>
           </div>
@@ -387,8 +416,8 @@ export function ResultadoConsolidadoView({
                 <th className="py-3 px-2.5 text-right">Penalidade HE</th>
                 <th className="py-3 px-2.5 text-right">Portas Líquidas</th>
                 <th className="py-3 px-2.5 text-center">Faixa AGF</th>
-                <th className="py-3 px-3 text-right">Prêmio Base (80%)</th>
-                <th className="py-3 px-3 text-right">Perda Indic. (20%)</th>
+                <th className="py-3 px-3 text-right">Prêmio Base</th>
+                <th className="py-3 px-3 text-right">Perda Indic.</th>
                 <th className="py-3 px-4 text-right">PPR Final a Pagar</th>
                 <th className="print:hidden py-3 px-3 text-right">Memorial</th>
               </tr>
@@ -396,9 +425,15 @@ export function ResultadoConsolidadoView({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {beneficiarios.map((b) => {
                 const aberto = Boolean(expandidos[b.id]);
+                const zerado = b.penalidadeAplicadaPct >= 100 - 1e-6;
                 return (
                   <React.Fragment key={b.id}>
-                    <tr className="bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+                    <tr
+                      data-tour={`consolidado-row-${b.id}`}
+                      className={`bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
+                        zerado ? "bg-red-50/40 dark:bg-red-950/20" : ""
+                      }`}
+                    >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-heading font-black text-sm text-slate-900 dark:text-white">
@@ -463,11 +498,8 @@ export function ResultadoConsolidadoView({
                               -{formatBRL(b.valorPenalidade)}
                             </strong>
                             <span className="ppr-print-rose block text-[10px] font-semibold text-rose-600 dark:text-rose-400">
-                              (-
-                              {b.penalidadeAplicadaPct
-                                .toFixed(1)
-                                .replace(".", ",")}
-                              %)
+                              (-{fmtPct(b.penalidadeAplicadaPct)}
+                              {zerado ? " · Zerado" : ""})
                             </span>
                           </div>
                         ) : (
@@ -482,13 +514,20 @@ export function ResultadoConsolidadoView({
                         )}
                       </td>
 
-                      <td className="ppr-print-green py-3 px-4 text-right tabular font-heading font-black text-sm text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
+                      <td
+                        className={`py-3 px-4 text-right tabular font-heading font-black text-sm whitespace-nowrap ${
+                          zerado
+                            ? "ppr-print-rose text-red-700 dark:text-red-400"
+                            : "ppr-print-green text-[#007a36] dark:text-emerald-300"
+                        }`}
+                      >
                         {formatBRL(b.premioFinal)}
                       </td>
 
                       <td className="print:hidden py-3 px-3 text-right">
                         <button
                           type="button"
+                          data-tour={`btn-memorial-${b.id}`}
                           onClick={() =>
                             setExpandidos((prev) => ({
                               ...prev,
@@ -507,22 +546,21 @@ export function ResultadoConsolidadoView({
                       </td>
                     </tr>
 
-                    {/* DETALHAMENTO INLINE DOS INDICADORES (20%) */}
+                    {/* DETALHAMENTO INLINE DOS INDICADORES PROGRESSIVOS */}
                     {mostrarNotas20 && !aberto && (
                       <tr className="ppr-notes-row bg-slate-50/75 dark:bg-slate-950/40">
                         <td colSpan={9} className="px-4 py-2">
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span className="ppr-print-muted text-[10px] font-heading font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400 mr-1">
-                              Indicadores (20%):
+                              Indicadores Progressivos:
                             </span>
                             {b.avaliacoesFontes.map((av) => (
                               <div
                                 key={av.fonte.id}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${
-                                  av.atingiuMeta
-                                    ? "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200"
-                                    : "ppr-print-chip-err bg-rose-50 border-rose-300 text-rose-900 dark:bg-rose-950/40 dark:border-rose-800 dark:text-rose-200"
-                                }`}
+                                title={`Faixa: ${av.faixaAtingidaLabel}`}
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${classeChipSeveridade(
+                                  av.nivelSeveridade
+                                )}`}
                               >
                                 <span className="font-semibold">
                                   {nomeCurtoFonte(av.fonte.nome)}
@@ -536,8 +574,14 @@ export function ResultadoConsolidadoView({
                                     OK (0%)
                                   </strong>
                                 ) : (
-                                  <strong className="ppr-print-rose text-rose-700 dark:text-rose-300">
-                                    -{av.penalidadeAplicadaPct}% (-
+                                  <strong
+                                    className={
+                                      av.nivelSeveridade === "critico"
+                                        ? "text-white font-black"
+                                        : "ppr-print-rose text-rose-700 dark:text-rose-300"
+                                    }
+                                  >
+                                    -{fmtPct(av.penalidadeAplicadaPct)} (-
                                     {formatBRL(av.valorPenalidadeReais)})
                                   </strong>
                                 )}
@@ -550,7 +594,10 @@ export function ResultadoConsolidadoView({
 
                     {/* MEMORIAL DE CALCULO EXPANDIDO */}
                     {aberto && (
-                      <tr className="bg-slate-50/90 dark:bg-slate-950/60">
+                      <tr
+                        data-tour={`memorial-${b.id}`}
+                        className="bg-slate-50/90 dark:bg-slate-950/60"
+                      >
                         <td colSpan={9} className="p-4 sm:p-5">
                           <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
@@ -573,7 +620,7 @@ export function ResultadoConsolidadoView({
 
                             <div className="rounded-xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200">
                               <strong className="text-slate-900 dark:text-white">
-                                1. Eficiência Principal (80%) — Portas e Penalidade de Hora Extra:
+                                1. Eficiência Principal — Portas Líquidas e Penalidade de Hora Extra:
                               </strong>{" "}
                               {b.formulaMemoria} → Prêmio Base:{" "}
                               <strong className="tabular text-slate-900 dark:text-white">
@@ -584,7 +631,7 @@ export function ResultadoConsolidadoView({
 
                             <div>
                               <p className="text-[11px] font-heading font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                                2. Indicadores Complementares de Penalização (20% — bater meta = 0% perda | não bater = perde -X%):
+                                2. Indicadores Progressivos (Meta = 0% | Fora da meta = desconto conforme a faixa da nota · teto -100%):
                               </p>
                               <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
                                 <table className="w-full text-[11px] text-left">
@@ -593,7 +640,7 @@ export function ResultadoConsolidadoView({
                                       <th className="py-2 px-3">Indicador</th>
                                       <th className="py-2 px-3 text-right">Apurado</th>
                                       <th className="py-2 px-3 text-right">Meta Esperada</th>
-                                      <th className="py-2 px-3 text-center">Situação</th>
+                                      <th className="py-2 px-3 text-center">Faixa Atingida</th>
                                       <th className="py-2 px-3 text-right">% Penalidade</th>
                                       <th className="py-2 px-3 text-right">Impacto em R$</th>
                                     </tr>
@@ -621,9 +668,13 @@ export function ResultadoConsolidadoView({
                                                 Meta Batida
                                               </span>
                                             ) : (
-                                              <span className="ppr-print-chip-err inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">
+                                              <span
+                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-bold text-[10px] ${classeChipSeveridade(
+                                                  av.nivelSeveridade
+                                                )}`}
+                                              >
                                                 <AlertTriangle className="w-3 h-3" />
-                                                Abaixo da Meta
+                                                {av.faixaAtingidaLabel}
                                               </span>
                                             )}
                                           </td>
@@ -634,10 +685,7 @@ export function ResultadoConsolidadoView({
                                               </span>
                                             ) : (
                                               <span className="ppr-print-rose text-rose-600 dark:text-rose-400">
-                                                -{av.penalidadeAplicadaPct
-                                                  .toFixed(1)
-                                                  .replace(".", ",")}
-                                                %
+                                                -{fmtPct(av.penalidadeAplicadaPct)}
                                               </span>
                                             )}
                                           </td>
@@ -666,7 +714,7 @@ export function ResultadoConsolidadoView({
                                       </td>
                                       <td className="py-2 px-3 text-right tabular text-rose-600 dark:text-rose-400">
                                         {b.penalidadeAplicadaPct > 0
-                                          ? `-${b.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}%`
+                                          ? `-${fmtPct(b.penalidadeAplicadaPct)}`
                                           : "0,0%"}
                                       </td>
                                       <td className="py-2 px-3 text-right tabular font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
@@ -682,10 +730,10 @@ export function ResultadoConsolidadoView({
 
                             <div className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
                               <strong>3. Fechamento Monetário:</strong> Prêmio Base{" "}
-                              <strong>{formatBRL(b.premioBase)}</strong> − Descontos de Indicadores{" "}
+                              <strong>{formatBRL(b.premioBase)}</strong> − Descontos Progressivos{" "}
                               <strong>
                                 {b.valorPenalidade > 0
-                                  ? `${formatBRL(b.valorPenalidade)} (-${b.penalidadeAplicadaPct.toFixed(1).replace(".", ",")}%)`
+                                  ? `${formatBRL(b.valorPenalidade)} (-${fmtPct(b.penalidadeAplicadaPct)})`
                                   : "R$ 0,00 (0%)"}
                               </strong>{" "}
                               = <strong>{formatBRL(b.premioFinal)}</strong>.

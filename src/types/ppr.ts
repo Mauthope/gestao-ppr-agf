@@ -15,13 +15,34 @@ export type OrigemDadosFonte =
   | "formulario_atrasos"
   | "equipe_faltas";
 
+export type NivelSeveridadePenalidade =
+  | "ok"
+  | "leve"
+  | "moderado"
+  | "atencao"
+  | "grave"
+  | "critico";
+
+export interface FaixaPenalidadeIndicador {
+  /**
+   * Limite da faixa:
+   * - Para direcao "maior" (ex: 5S >= 90): valorApurado >= limite entra nesta faixa.
+   * - Para direcao "menor" (ex: Retrabalho <= 2,2%): valorApurado <= limite entra nesta faixa.
+   * - null representa a faixa crítica final (pior cenário, ex: <= 68 pts ou > 3,60%).
+   */
+  limite: number | null;
+  penalidadePct: number; // Ex: 5, 7.5, 10, 15, 20 (ou 5, 10, 15, 20, 25 na Qualidade)
+  label: string; // Ex: "85 a 89 pts" ou "≤ 68 pts"
+}
+
 export interface FonteMeta {
   id: string;
   nome: string;
   unidade: "%" | "pts" | "un";
   direcao: DirecaoMeta;
   metaAlvo: number; // Se atingir a meta = 0% de perda (mantém 100% do prêmio)
-  penalidadePct: number; // Se NÃO atingir a meta = perde -X% do valor do PPR
+  penalidadePct: number; // Penalidade máxima (faixa crítica) — ex: 20% por indicador
+  faixasPenalidade?: FaixaPenalidadeIndicador[]; // Escala progressiva ordenada da perda leve até crítica
   origemDados: OrigemDadosFonte;
   fixa?: boolean;
   // Campos legados opcionais para migração automática de dados antigos
@@ -71,13 +92,17 @@ export interface ConfigLiderQualidade {
   auditoriasRncPct: number;
   faltasAtrasosPessoalPct: number;
   metaProducaoFabricaPct: number; // Padrão 80% (100% da meta líquida de portas)
-  penalidadeProducaoPct: number; // Padrão 5%
+  penalidadeProducaoPct: number; // Teto do indicador (padrão 25% na faixa crítica)
+  faixasProducao?: FaixaPenalidadeIndicador[];
   metaReclamacaoPct: number; // Padrão <= 0.5%
-  penalidadeReclamacaoPct: number; // Padrão 5%
+  penalidadeReclamacaoPct: number; // Teto do indicador (padrão 25%)
+  faixasReclamacao?: FaixaPenalidadeIndicador[];
   metaAuditoriasPct: number; // Padrão >= 100%
-  penalidadeAuditoriasPct: number; // Padrão 5%
+  penalidadeAuditoriasPct: number; // Teto do indicador (padrão 25%)
+  faixasAuditorias?: FaixaPenalidadeIndicador[];
   metaAssiduidadePct: number; // Padrão <= 0%
-  penalidadeAssiduidadePct: number; // Padrão 5%
+  penalidadeAssiduidadePct: number; // Teto do indicador (padrão 25%)
+  faixasAssiduidade?: FaixaPenalidadeIndicador[];
 }
 
 export interface ConfigLiderGeral {
@@ -155,10 +180,10 @@ export interface PPRDatabaseState {
   horasNormaisPorFuncionarioMes: number; // Ex: 176h (22x8) ou editável direto (ex: 100h)
   contarSaidaEmAtrasos?: boolean; // Padrão true
   pesoEficienciaPrincipalPct: number; // 80% (Produção de Portas - Penalidade HE)
-  orcamentoIndicadoresPct: number; // 20% (Soma das penalidades máximas dos indicadores = 80% + 20% = 100%)
+  orcamentoIndicadoresPct: number; // Teto global de desconto dos indicadores (100% na escala progressiva)
   faixasProducaoSetor: FaixaEficiencia[]; // 80% = R$ 900
   faixasProducaoGeral: FaixaEficiencia[]; // 80% = R$ 1.200
-  fontes: FonteMeta[]; // Indicadores dos 20%
+  fontes: FonteMeta[]; // Indicadores com penalidade progressiva (0% a -20% cada)
   setores: SetorLider[];
   liderQualidade: ConfigLiderQualidade;
   liderGeral: ConfigLiderGeral;
@@ -172,8 +197,10 @@ export interface AvaliacaoFonteResultado {
   valorApurado: number;
   usandoAutomatico: boolean;
   atingiuMeta: boolean;
-  penalidadeBrutaPct: number; // 0 se bateu meta, senão fonte.penalidadePct
-  penalidadeAplicadaPct: number; // Ajustada caso a soma ultrapasse orcamentoIndicadoresPct
+  faixaAtingidaLabel: string; // Ex: "Meta atingida", "85 a 89 pts", "≤ 68 pts"
+  nivelSeveridade: NivelSeveridadePenalidade;
+  penalidadeBrutaPct: number; // 0 se bateu meta, ou faixa atingida (-5%, -7,5%, -10%, -15%, -20%)
+  penalidadeAplicadaPct: number; // Ajustada caso a soma ultrapasse teto global (100%)
   valorPenalidadeReais: number; // Desconto exato em R$ no prêmio base
   status: "ok" | "penalizado";
 }
