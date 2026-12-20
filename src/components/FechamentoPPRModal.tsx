@@ -36,8 +36,8 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       lider: resultadoGeral.config.liderNome,
       indice: resultadoGeral.eficienciaPlantaPct,
       base: resultadoGeral.premioBaseProducao,
-      penalidadePct: resultadoGeral.penalidadeAplicadaPct,
-      penalidadeReais: resultadoGeral.valorPenalidadeIndicadores,
+      saldoPct: resultadoGeral.saldoIndicadoresPct,
+      saldoReais: resultadoGeral.valorSaldoIndicadores,
       final: resultadoGeral.premioFinal,
     },
     {
@@ -49,8 +49,8 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       lider: resultadoQualidade.config.liderNome,
       indice: resultadoQualidade.indiceQualidadePct,
       base: resultadoQualidade.premioBaseQualidade,
-      penalidadePct: resultadoQualidade.penalidadeAplicadaPct,
-      penalidadeReais: resultadoQualidade.valorPenalidadeIndicadores,
+      saldoPct: resultadoQualidade.saldoIndicadoresPct,
+      saldoReais: resultadoQualidade.valorSaldoIndicadores,
       final: resultadoQualidade.premioFinal,
     },
     ...resultadosSetores.map((r) => ({
@@ -62,8 +62,8 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       lider: r.setor.liderNome,
       indice: r.eficienciaPct,
       base: r.premioBaseProducao,
-      penalidadePct: r.penalidadeAplicadaPct,
-      penalidadeReais: r.valorPenalidadeIndicadores,
+      saldoPct: r.saldoIndicadoresPct,
+      saldoReais: r.valorSaldoIndicadores,
       final: r.premioFinal,
     })),
   ];
@@ -115,7 +115,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 <th className="py-3 px-3">Área · Líder</th>
                 <th className="py-3 px-3 text-right">Índice</th>
                 <th className="py-3 px-3 text-right">Prêmio Base</th>
-                <th className="py-3 px-3 text-right">Perda Indic.</th>
+                <th className="py-3 px-3 text-right">Saldo Indic.</th>
                 <th className="py-3 px-3 text-right">PPR Final</th>
               </tr>
             </thead>
@@ -142,13 +142,18 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                     {formatBRL(l.base)}
                   </td>
                   <td className="py-3 px-3 text-right tabular">
-                    {l.penalidadeReais > 0 ? (
+                    {l.saldoReais > 0 ? (
+                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                        +{l.saldoPct.toFixed(1).replace(".", ",")}% (+
+                        {formatBRL(l.saldoReais)})
+                      </span>
+                    ) : l.saldoReais < 0 ? (
                       <span className="text-rose-600 dark:text-rose-400 font-bold">
-                        -{l.penalidadePct.toFixed(1).replace(".", ",")}% (-
-                        {formatBRL(l.penalidadeReais)})
+                        {l.saldoPct.toFixed(1).replace(".", ",")}% (-
+                        {formatBRL(Math.abs(l.saldoReais))})
                       </span>
                     ) : (
-                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                      <span className="text-slate-600 dark:text-slate-300 font-bold">
                         0% (R$ 0,00)
                       </span>
                     )}

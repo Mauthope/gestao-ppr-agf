@@ -26,12 +26,35 @@ import {
 import { formatBRL } from "@/lib/utils";
 import type {
   AvaliacaoFonteResultado,
+  NivelBonusIndicador,
   NivelSeveridadePenalidade,
 } from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 
 function fmtPct(v: number): string {
   return Number.isInteger(v) ? `${v}%` : `${v.toFixed(1).replace(".", ",")}%`;
+}
+
+function classeChipBonus(nivel: NivelBonusIndicador): string {
+  switch (nivel) {
+    case "neutro":
+      return "ppr-print-chip-ok bg-white border-emerald-200 text-slate-800 dark:bg-slate-900 dark:border-emerald-800/70 dark:text-slate-200";
+    case "bom":
+      return "ppr-print-chip-ok bg-teal-50 border-teal-300 text-teal-950 dark:bg-teal-950/40 dark:border-teal-800 dark:text-teal-200";
+    case "otimo":
+      return "ppr-print-chip-ok bg-emerald-50 border-emerald-300 text-emerald-950 dark:bg-emerald-950/40 dark:border-emerald-800 dark:text-emerald-200";
+    case "destaque":
+      return "ppr-print-chip-ok bg-emerald-100 border-emerald-400 text-emerald-950 dark:bg-emerald-950/60 dark:border-emerald-700 dark:text-emerald-100";
+    case "excelente":
+      return "ppr-print-chip-ok bg-green-100 border-green-500 text-green-950 dark:bg-green-950/60 dark:border-green-700 dark:text-green-100";
+    case "maximo":
+      return "ppr-print-chip-ok bg-emerald-600 border-emerald-700 text-white dark:bg-emerald-700 dark:border-emerald-600 dark:text-white";
+  }
+}
+
+function resolverClasseChip(av: AvaliacaoFonteResultado): string {
+  if (av.status === "bonificado") return classeChipBonus(av.nivelBonus);
+  return classeChipSeveridade(av.nivelSeveridade);
 }
 
 function classeChipSeveridade(nivel: NivelSeveridadePenalidade): string {
@@ -88,6 +111,10 @@ interface BeneficiarioConsolidado {
   premioBase: number;
   penalidadeAplicadaPct: number;
   valorPenalidade: number;
+  bonusAplicadoPct: number;
+  valorBonus: number;
+  saldoIndicadoresPct: number;
+  valorSaldoIndicadores: number;
   premioFinal: number;
   avaliacoesFontes: AvaliacaoFonteResultado[];
 }
@@ -134,6 +161,10 @@ export function ResultadoConsolidadoView({
         premioBase: resultadoGeral.premioBaseProducao,
         penalidadeAplicadaPct: resultadoGeral.penalidadeAplicadaPct,
         valorPenalidade: resultadoGeral.valorPenalidadeIndicadores,
+        bonusAplicadoPct: resultadoGeral.bonusAplicadoPct,
+        valorBonus: resultadoGeral.valorBonusIndicadores,
+        saldoIndicadoresPct: resultadoGeral.saldoIndicadoresPct,
+        valorSaldoIndicadores: resultadoGeral.valorSaldoIndicadores,
         premioFinal: resultadoGeral.premioFinal,
         avaliacoesFontes: resultadoGeral.avaliacoesFontes,
       },
@@ -156,6 +187,10 @@ export function ResultadoConsolidadoView({
         premioBase: resultadoQualidade.premioBaseQualidade,
         penalidadeAplicadaPct: resultadoQualidade.penalidadeAplicadaPct,
         valorPenalidade: resultadoQualidade.valorPenalidadeIndicadores,
+        bonusAplicadoPct: resultadoQualidade.bonusAplicadoPct,
+        valorBonus: resultadoQualidade.valorBonusIndicadores,
+        saldoIndicadoresPct: resultadoQualidade.saldoIndicadoresPct,
+        valorSaldoIndicadores: resultadoQualidade.valorSaldoIndicadores,
         premioFinal: resultadoQualidade.premioFinal,
         avaliacoesFontes: resultadoQualidade.avaliacoesFontes,
       },
@@ -183,6 +218,10 @@ export function ResultadoConsolidadoView({
           premioBase: r.premioBaseProducao,
           penalidadeAplicadaPct: r.penalidadeAplicadaPct,
           valorPenalidade: r.valorPenalidadeIndicadores,
+          bonusAplicadoPct: r.bonusAplicadoPct,
+          valorBonus: r.valorBonusIndicadores,
+          saldoIndicadoresPct: r.saldoIndicadoresPct,
+          valorSaldoIndicadores: r.valorSaldoIndicadores,
           premioFinal: r.premioFinal,
           avaliacoesFontes: r.avaliacoesFontes,
         };
@@ -210,10 +249,14 @@ export function ResultadoConsolidadoView({
     const somaPenalidades = Number(
       beneficiarios.reduce((acc, b) => acc + b.valorPenalidade, 0).toFixed(2)
     );
-    const semPerda = beneficiarios.filter(
-      (b) => b.penalidadeAplicadaPct <= 0
+    const somaBonus = Number(
+      beneficiarios.reduce((acc, b) => acc + b.valorBonus, 0).toFixed(2)
+    );
+    const somaSaldo = Number((somaBonus - somaPenalidades).toFixed(2));
+    const positivos = beneficiarios.filter(
+      (b) => b.saldoIndicadoresPct >= 0
     ).length;
-    return { somaBase, somaPenalidades, semPerda };
+    return { somaBase, somaPenalidades, somaBonus, somaSaldo, positivos };
   }, [beneficiarios]);
 
   const hojeStr = new Date().toLocaleDateString("pt-BR");
@@ -248,7 +291,7 @@ export function ResultadoConsolidadoView({
                 Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores Progressivos
               </h2>
               <p className="ppr-print-muted text-xs text-slate-600 dark:text-slate-300">
-                Prêmio Base (Portas Produzidas − Penalidade HE) menos Descontos Progressivos dos Indicadores (0% até -20% cada · teto -100%).
+                Prêmio Base (Portas Produzidas − Penalidade HE) somado ao Saldo dos Indicadores Progressivos (-20% até +20% cada · -100% zera · +100% dobra).
               </p>
             </div>
           </div>
@@ -350,27 +393,29 @@ export function ResultadoConsolidadoView({
 
           <div
             className={`ppr-print-card rounded-2xl border p-3.5 ${
-              totais.somaPenalidades > 0
+              totais.somaSaldo < 0
                 ? "border-rose-200 bg-rose-50/70 dark:border-rose-800/70 dark:bg-rose-950/30"
                 : "border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30"
             }`}
           >
             <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
-              Descontos Progressivos
+              Saldo Indicadores (Bônus / Desc.)
             </span>
             <strong
               className={`font-heading font-black text-lg ${
-                totais.somaPenalidades > 0
+                totais.somaSaldo < 0
                   ? "ppr-print-rose text-rose-700 dark:text-rose-300"
                   : "ppr-print-green text-emerald-700 dark:text-emerald-300"
               }`}
             >
-              {totais.somaPenalidades > 0
-                ? `-${formatBRL(totais.somaPenalidades)}`
-                : "R$ 0,00"}
+              {totais.somaSaldo > 0
+                ? `+${formatBRL(totais.somaSaldo)}`
+                : totais.somaSaldo < 0
+                  ? `-${formatBRL(Math.abs(totais.somaSaldo))}`
+                  : "R$ 0,00"}
             </strong>
             <span className="ppr-print-muted block text-[11px] text-slate-500">
-              {totais.semPerda} de {beneficiarios.length} líderes sem perda (0%)
+              {totais.positivos} de {beneficiarios.length} líderes em 0% ou com bônus
             </span>
           </div>
 
@@ -417,7 +462,7 @@ export function ResultadoConsolidadoView({
                 <th className="py-3 px-2.5 text-right">Portas Líquidas</th>
                 <th className="py-3 px-2.5 text-center">Faixa AGF</th>
                 <th className="py-3 px-3 text-right">Prêmio Base</th>
-                <th className="py-3 px-3 text-right">Perda Indic.</th>
+                <th className="py-3 px-3 text-right">Saldo Indic.</th>
                 <th className="py-3 px-4 text-right">PPR Final a Pagar</th>
                 <th className="print:hidden py-3 px-3 text-right">Memorial</th>
               </tr>
@@ -425,13 +470,18 @@ export function ResultadoConsolidadoView({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {beneficiarios.map((b) => {
                 const aberto = Boolean(expandidos[b.id]);
-                const zerado = b.penalidadeAplicadaPct >= 100 - 1e-6;
+                const zerado = b.saldoIndicadoresPct <= -100 + 1e-6 && b.premioFinal <= 0;
+                const dobrado = b.saldoIndicadoresPct >= 100 - 1e-6 && b.premioBase > 0;
                 return (
                   <React.Fragment key={b.id}>
                     <tr
                       data-tour={`consolidado-row-${b.id}`}
                       className={`bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/50 ${
-                        zerado ? "bg-red-50/40 dark:bg-red-950/20" : ""
+                        zerado
+                          ? "bg-red-50/40 dark:bg-red-950/20"
+                          : dobrado
+                            ? "bg-emerald-50/40 dark:bg-emerald-950/20"
+                            : ""
                       }`}
                     >
                       <td className="py-3 px-4">
@@ -492,13 +542,23 @@ export function ResultadoConsolidadoView({
                       </td>
 
                       <td className="py-3 px-3 text-right tabular whitespace-nowrap">
-                        {b.valorPenalidade > 0 ? (
+                        {b.valorSaldoIndicadores > 0 ? (
+                          <div>
+                            <strong className="ppr-print-green text-emerald-700 dark:text-emerald-300">
+                              +{formatBRL(b.valorSaldoIndicadores)}
+                            </strong>
+                            <span className="ppr-print-green block text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
+                              (+{fmtPct(b.saldoIndicadoresPct)}
+                              {dobrado ? " · Dobrado" : ""})
+                            </span>
+                          </div>
+                        ) : b.valorSaldoIndicadores < 0 ? (
                           <div>
                             <strong className="ppr-print-rose text-rose-600 dark:text-rose-400">
-                              -{formatBRL(b.valorPenalidade)}
+                              -{formatBRL(Math.abs(b.valorSaldoIndicadores))}
                             </strong>
                             <span className="ppr-print-rose block text-[10px] font-semibold text-rose-600 dark:text-rose-400">
-                              (-{fmtPct(b.penalidadeAplicadaPct)}
+                              ({fmtPct(b.saldoIndicadoresPct)}
                               {zerado ? " · Zerado" : ""})
                             </span>
                           </div>
@@ -508,7 +568,7 @@ export function ResultadoConsolidadoView({
                               R$ 0,00
                             </strong>
                             <span className="ppr-print-muted block text-[10px] text-slate-500">
-                              0% perda
+                              0% (meta exata)
                             </span>
                           </div>
                         )}
@@ -558,8 +618,8 @@ export function ResultadoConsolidadoView({
                               <div
                                 key={av.fonte.id}
                                 title={`Faixa: ${av.faixaAtingidaLabel}`}
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${classeChipSeveridade(
-                                  av.nivelSeveridade
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] tabular ${resolverClasseChip(
+                                  av
                                 )}`}
                               >
                                 <span className="font-semibold">
@@ -569,9 +629,20 @@ export function ResultadoConsolidadoView({
                                   {av.valorApurado}
                                   {av.fonte.unidade}
                                 </span>
-                                {av.atingiuMeta ? (
+                                {av.status === "bonificado" ? (
+                                  <strong
+                                    className={
+                                      av.nivelBonus === "maximo"
+                                        ? "text-white font-black"
+                                        : "ppr-print-green text-[#007a36] dark:text-emerald-300"
+                                    }
+                                  >
+                                    +{fmtPct(av.bonusAplicadoPct)} (+
+                                    {formatBRL(av.valorBonusReais)})
+                                  </strong>
+                                ) : av.status === "ok" ? (
                                   <strong className="ppr-print-green text-[#007a36] dark:text-emerald-300 text-[10px]">
-                                    OK (0%)
+                                    Na meta (0%)
                                   </strong>
                                 ) : (
                                   <strong
@@ -631,7 +702,7 @@ export function ResultadoConsolidadoView({
 
                             <div>
                               <p className="text-[11px] font-heading font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-                                2. Indicadores Progressivos (Meta = 0% | Fora da meta = desconto conforme a faixa da nota · teto -100%):
+                                2. Indicadores Progressivos (Na Meta = 0% | Acima = bônus até +20% · teto +100% dobra | Abaixo = desconto até -20% · teto -100% zera):
                               </p>
                               <div className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
                                 <table className="w-full text-[11px] text-left">
@@ -641,7 +712,7 @@ export function ResultadoConsolidadoView({
                                       <th className="py-2 px-3 text-right">Apurado</th>
                                       <th className="py-2 px-3 text-right">Meta Esperada</th>
                                       <th className="py-2 px-3 text-center">Faixa Atingida</th>
-                                      <th className="py-2 px-3 text-right">% Penalidade</th>
+                                      <th className="py-2 px-3 text-right">% Bônus / Desc.</th>
                                       <th className="py-2 px-3 text-right">Impacto em R$</th>
                                     </tr>
                                   </thead>
@@ -662,10 +733,19 @@ export function ResultadoConsolidadoView({
                                             {av.fonte.unidade}
                                           </td>
                                           <td className="py-2 px-3 text-center">
-                                            {av.atingiuMeta ? (
+                                            {av.status === "bonificado" ? (
+                                              <span
+                                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-bold text-[10px] ${classeChipBonus(
+                                                  av.nivelBonus
+                                                )}`}
+                                              >
+                                                <CheckCircle2 className="w-3 h-3" />
+                                                {av.faixaAtingidaLabel}
+                                              </span>
+                                            ) : av.status === "ok" ? (
                                               <span className="ppr-print-chip-ok inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
                                                 <CheckCircle2 className="w-3 h-3" />
-                                                Meta Batida
+                                                Meta Exata (0%)
                                               </span>
                                             ) : (
                                               <span
@@ -679,8 +759,12 @@ export function ResultadoConsolidadoView({
                                             )}
                                           </td>
                                           <td className="py-2 px-3 text-right tabular font-bold">
-                                            {av.atingiuMeta ? (
-                                              <span className="text-emerald-700 dark:text-emerald-400">
+                                            {av.status === "bonificado" ? (
+                                              <span className="ppr-print-green text-emerald-700 dark:text-emerald-400">
+                                                +{fmtPct(av.bonusAplicadoPct)}
+                                              </span>
+                                            ) : av.status === "ok" ? (
+                                              <span className="text-slate-600 dark:text-slate-300">
                                                 0,0%
                                               </span>
                                             ) : (
@@ -690,7 +774,11 @@ export function ResultadoConsolidadoView({
                                             )}
                                           </td>
                                           <td className="py-2 px-3 text-right tabular font-heading font-black whitespace-nowrap">
-                                            {av.atingiuMeta ? (
+                                            {av.status === "bonificado" ? (
+                                              <span className="ppr-print-green text-emerald-700 dark:text-emerald-400">
+                                                +{formatBRL(av.valorBonusReais)}
+                                              </span>
+                                            ) : av.status === "ok" ? (
                                               <span className="text-slate-500">
                                                 R$ 0,00
                                               </span>
@@ -710,17 +798,37 @@ export function ResultadoConsolidadoView({
                                         colSpan={4}
                                         className="py-2 px-3 text-right text-[10px] uppercase text-slate-600 dark:text-slate-300"
                                       >
-                                        Total Descontado pelos Indicadores:
+                                        Saldo Líquido dos Indicadores (Bônus +{fmtPct(b.bonusAplicadoPct)} · Descontos -{fmtPct(b.penalidadeAplicadaPct)}):
                                       </td>
-                                      <td className="py-2 px-3 text-right tabular text-rose-600 dark:text-rose-400">
-                                        {b.penalidadeAplicadaPct > 0
-                                          ? `-${fmtPct(b.penalidadeAplicadaPct)}`
-                                          : "0,0%"}
+                                      <td
+                                        className={`py-2 px-3 text-right tabular ${
+                                          b.saldoIndicadoresPct > 0
+                                            ? "text-emerald-700 dark:text-emerald-400"
+                                            : b.saldoIndicadoresPct < 0
+                                              ? "text-rose-600 dark:text-rose-400"
+                                              : "text-slate-600 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {b.saldoIndicadoresPct > 0
+                                          ? `+${fmtPct(b.saldoIndicadoresPct)}`
+                                          : b.saldoIndicadoresPct < 0
+                                            ? `${fmtPct(b.saldoIndicadoresPct)}`
+                                            : "0,0%"}
                                       </td>
-                                      <td className="py-2 px-3 text-right tabular font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                                        {b.valorPenalidade > 0
-                                          ? `-${formatBRL(b.valorPenalidade)}`
-                                          : "R$ 0,00"}
+                                      <td
+                                        className={`py-2 px-3 text-right tabular font-black whitespace-nowrap ${
+                                          b.valorSaldoIndicadores > 0
+                                            ? "text-emerald-700 dark:text-emerald-400"
+                                            : b.valorSaldoIndicadores < 0
+                                              ? "text-rose-600 dark:text-rose-400"
+                                              : "text-slate-600 dark:text-slate-300"
+                                        }`}
+                                      >
+                                        {b.valorSaldoIndicadores > 0
+                                          ? `+${formatBRL(b.valorSaldoIndicadores)}`
+                                          : b.valorSaldoIndicadores < 0
+                                            ? `-${formatBRL(Math.abs(b.valorSaldoIndicadores))}`
+                                            : "R$ 0,00"}
                                       </td>
                                     </tr>
                                   </tfoot>
@@ -730,7 +838,13 @@ export function ResultadoConsolidadoView({
 
                             <div className="rounded-xl px-3.5 py-2.5 text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
                               <strong>3. Fechamento Monetário:</strong> Prêmio Base{" "}
-                              <strong>{formatBRL(b.premioBase)}</strong> − Descontos Progressivos{" "}
+                              <strong>{formatBRL(b.premioBase)}</strong> + Bônus{" "}
+                              <strong>
+                                {b.valorBonus > 0
+                                  ? `+${formatBRL(b.valorBonus)} (+${fmtPct(b.bonusAplicadoPct)})`
+                                  : "R$ 0,00 (0%)"}
+                              </strong>{" "}
+                              − Descontos{" "}
                               <strong>
                                 {b.valorPenalidade > 0
                                   ? `${formatBRL(b.valorPenalidade)} (-${fmtPct(b.penalidadeAplicadaPct)})`
@@ -757,10 +871,20 @@ export function ResultadoConsolidadoView({
                 <td className="py-3 px-3 text-right tabular font-black text-slate-900 dark:text-white whitespace-nowrap">
                   {formatBRL(totais.somaBase)}
                 </td>
-                <td className="ppr-print-rose py-3 px-3 text-right tabular font-black text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                  {totais.somaPenalidades > 0
-                    ? `-${formatBRL(totais.somaPenalidades)}`
-                    : "R$ 0,00"}
+                <td
+                  className={`py-3 px-3 text-right tabular font-black whitespace-nowrap ${
+                    totais.somaSaldo > 0
+                      ? "ppr-print-green text-[#007a36] dark:text-emerald-400"
+                      : totais.somaSaldo < 0
+                        ? "ppr-print-rose text-rose-600 dark:text-rose-400"
+                        : "text-slate-700 dark:text-slate-300"
+                  }`}
+                >
+                  {totais.somaSaldo > 0
+                    ? `+${formatBRL(totais.somaSaldo)}`
+                    : totais.somaSaldo < 0
+                      ? `-${formatBRL(Math.abs(totais.somaSaldo))}`
+                      : "R$ 0,00"}
                 </td>
                 <td className="ppr-print-green py-3 px-4 text-right tabular font-black text-base text-[#007a36] dark:text-emerald-300 whitespace-nowrap">
                   {formatBRL(totalFolhaMes)}

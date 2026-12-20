@@ -11,12 +11,18 @@ import React, {
 } from "react";
 import {
   AGF_SEED_STATE,
+  FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE,
+  FAIXAS_BONUS_QUALIDADE_AUDITORIAS,
+  FAIXAS_BONUS_QUALIDADE_PRODUCAO,
+  FAIXAS_BONUS_QUALIDADE_RECLAMACAO,
   FAIXAS_QUALIDADE_ASSIDUIDADE,
   FAIXAS_QUALIDADE_AUDITORIAS,
   FAIXAS_QUALIDADE_PRODUCAO,
   FAIXAS_QUALIDADE_RECLAMACAO,
   FONTES_PADRAO_AGF,
+  gerarFaixasBonusPadrao,
   gerarFaixasPenalidadePadrao,
+  recalcularLabelsFaixasBonus,
   recalcularLabelsFaixasPenalidade,
 } from "@/data/agfSeedData";
 import {
@@ -27,6 +33,7 @@ import {
   calcularLiderGeral,
   calcularLiderQualidade,
   calcularSetorLider,
+  obterBonusMaximoFonte,
   obterPenalidadeMaximaFonte,
   parseHoraParaMinutos,
   resolverTipoApontamento,
@@ -37,6 +44,7 @@ import type {
   AvaliacaoQualidadeSetor,
   ConfigLiderGeral,
   ConfigLiderQualidade,
+  FaixaBonusIndicador,
   FaixaPenalidadeIndicador,
   FechamentoMensal,
   FonteMeta,
@@ -52,7 +60,8 @@ import type {
   ValorFonteSetor,
 } from "@/types/ppr";
 
-const STORAGE_KEY = "gestao_ppr_agf_state_v5";
+const STORAGE_KEY = "gestao_ppr_agf_state_v6";
+const LEGACY_STORAGE_KEY_V5 = "gestao_ppr_agf_state_v5";
 const LEGACY_STORAGE_KEY_V4 = "gestao_ppr_agf_state_v4";
 const emptySubscribe = () => () => {};
 
@@ -77,6 +86,25 @@ function escalarFaixasParaTeto(
   }));
 }
 
+function escalarFaixasBonusParaTeto(
+  faixas: FaixaBonusIndicador[],
+  novoTetoPct: number
+): FaixaBonusIndicador[] {
+  if (faixas.length === 0) return faixas;
+  const teto = Math.max(0, Number(novoTetoPct.toFixed(1)));
+  if (faixas.length === 5) {
+    return faixas.map((fx, idx) => ({
+      ...fx,
+      bonusPct: Number((teto * PROPORCOES_FAIXAS_5[idx]).toFixed(1)),
+    }));
+  }
+  const maxAtual = Math.max(...faixas.map((f) => f.bonusPct), 1);
+  return faixas.map((fx) => ({
+    ...fx,
+    bonusPct: Number(((fx.bonusPct / maxAtual) * teto).toFixed(1)),
+  }));
+}
+
 function rebalancearPesosFontes(
   fontes: FonteMeta[],
   alvoTotalPct = 100
@@ -85,7 +113,6 @@ function rebalancearPesosFontes(
   const igual = Number((alvoTotalPct / fontes.length).toFixed(1));
   const pesos = fontes.map(() => igual);
 
-  // Ajusta décimo residual no primeiro indicador para fechar exatamente em alvoTotalPct
   const somaArred = Number(pesos.reduce((a, b) => a + b, 0).toFixed(1));
   const diff = Number((alvoTotalPct - somaArred).toFixed(1));
   if (diff !== 0) {
@@ -98,10 +125,16 @@ function rebalancearPesosFontes(
       f.faixasPenalidade && f.faixasPenalidade.length > 0
         ? f.faixasPenalidade
         : gerarFaixasPenalidadePadrao(f.direcao, f.metaAlvo, f.unidade);
+    const baseBonus =
+      f.faixasBonus && f.faixasBonus.length > 0
+        ? f.faixasBonus
+        : gerarFaixasBonusPadrao(f.direcao, f.metaAlvo, f.unidade);
     return {
       ...f,
       penalidadePct: novoTeto,
       faixasPenalidade: escalarFaixasParaTeto(baseFaixas, novoTeto),
+      bonusPct: novoTeto,
+      faixasBonus: escalarFaixasBonusParaTeto(baseBonus, novoTeto),
     };
   });
 }
@@ -144,6 +177,21 @@ function normalizarEstadoRestaurado(
         faixasPenalidade,
       });
 
+      const faixasBonus =
+        f.faixasBonus && f.faixasBonus.length > 0
+          ? f.faixasBonus
+          : padrao?.faixasBonus &&
+              Math.abs(metaAlvo - padrao.metaAlvo) < 1e-6 &&
+              direcao === padrao.direcao
+            ? padrao.faixasBonus.map((fx) => ({ ...fx }))
+            : gerarFaixasBonusPadrao(direcao, metaAlvo, unidade);
+
+      const bonusMax = obterBonusMaximoFonte({
+        bonusPct: f.bonusPct ?? penalidadeMax,
+        penalidadePct: penalidadeMax,
+        faixasBonus,
+      });
+
       return {
         id: f.id,
         nome: f.nome,
@@ -152,6 +200,8 @@ function normalizarEstadoRestaurado(
         metaAlvo,
         penalidadePct: penalidadeMax,
         faixasPenalidade,
+        bonusPct: bonusMax,
+        faixasBonus,
         origemDados: f.origemDados ?? padrao?.origemDados ?? "manual",
         fixa: f.fixa,
       };
@@ -190,45 +240,96 @@ function normalizarEstadoRestaurado(
 
   const lqRaw = (raw.liderQualidade ??
     AGF_SEED_STATE.liderQualidade) as Partial<ConfigLiderQualidade>;
+  const veioSemBonus = !lqRaw.faixasBonusProducao;
+  const metaAuditorias =
+    veioSemBonus && lqRaw.metaAuditoriasPct === 100
+      ? 90
+      : (lqRaw.metaAuditoriasPct ?? AGF_SEED_STATE.liderQualidade.metaAuditoriasPct);
+  const metaAssiduidade =
+    veioSemBonus && lqRaw.metaAssiduidadePct === 0
+      ? 1.0
+      : (lqRaw.metaAssiduidadePct ?? AGF_SEED_STATE.liderQualidade.metaAssiduidadePct);
+
   const faixasProducao =
     lqRaw.faixasProducao && lqRaw.faixasProducao.length > 0
       ? lqRaw.faixasProducao
       : FAIXAS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx }));
+  const faixasBonusProducao =
+    lqRaw.faixasBonusProducao && lqRaw.faixasBonusProducao.length > 0
+      ? lqRaw.faixasBonusProducao
+      : FAIXAS_BONUS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx }));
+
   const faixasReclamacao =
     lqRaw.faixasReclamacao && lqRaw.faixasReclamacao.length > 0
       ? lqRaw.faixasReclamacao
       : FAIXAS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx }));
+  const faixasBonusReclamacao =
+    lqRaw.faixasBonusReclamacao && lqRaw.faixasBonusReclamacao.length > 0
+      ? lqRaw.faixasBonusReclamacao
+      : FAIXAS_BONUS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx }));
+
   const faixasAuditorias =
-    lqRaw.faixasAuditorias && lqRaw.faixasAuditorias.length > 0
+    !veioSemBonus && lqRaw.faixasAuditorias && lqRaw.faixasAuditorias.length > 0
       ? lqRaw.faixasAuditorias
       : FAIXAS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx }));
+  const faixasBonusAuditorias =
+    lqRaw.faixasBonusAuditorias && lqRaw.faixasBonusAuditorias.length > 0
+      ? lqRaw.faixasBonusAuditorias
+      : FAIXAS_BONUS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx }));
+
   const faixasAssiduidade =
-    lqRaw.faixasAssiduidade && lqRaw.faixasAssiduidade.length > 0
+    !veioSemBonus && lqRaw.faixasAssiduidade && lqRaw.faixasAssiduidade.length > 0
       ? lqRaw.faixasAssiduidade
       : FAIXAS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx }));
+  const faixasBonusAssiduidade =
+    lqRaw.faixasBonusAssiduidade && lqRaw.faixasBonusAssiduidade.length > 0
+      ? lqRaw.faixasBonusAssiduidade
+      : FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx }));
 
   const liderQualidade: ConfigLiderQualidade = {
     ...AGF_SEED_STATE.liderQualidade,
     ...lqRaw,
+    metaAuditoriasPct: metaAuditorias,
+    metaAssiduidadePct: metaAssiduidade,
     faixasProducao,
     penalidadeProducaoPct: obterPenalidadeMaximaFonte({
       penalidadePct: 25,
       faixasPenalidade: faixasProducao,
+    }),
+    faixasBonusProducao,
+    bonusProducaoPct: obterBonusMaximoFonte({
+      bonusPct: 25,
+      faixasBonus: faixasBonusProducao,
     }),
     faixasReclamacao,
     penalidadeReclamacaoPct: obterPenalidadeMaximaFonte({
       penalidadePct: 25,
       faixasPenalidade: faixasReclamacao,
     }),
+    faixasBonusReclamacao,
+    bonusReclamacaoPct: obterBonusMaximoFonte({
+      bonusPct: 25,
+      faixasBonus: faixasBonusReclamacao,
+    }),
     faixasAuditorias,
     penalidadeAuditoriasPct: obterPenalidadeMaximaFonte({
       penalidadePct: 25,
       faixasPenalidade: faixasAuditorias,
     }),
+    faixasBonusAuditorias,
+    bonusAuditoriasPct: obterBonusMaximoFonte({
+      bonusPct: 25,
+      faixasBonus: faixasBonusAuditorias,
+    }),
     faixasAssiduidade,
     penalidadeAssiduidadePct: obterPenalidadeMaximaFonte({
       penalidadePct: 25,
       faixasPenalidade: faixasAssiduidade,
+    }),
+    faixasBonusAssiduidade,
+    bonusAssiduidadePct: obterBonusMaximoFonte({
+      bonusPct: 25,
+      faixasBonus: faixasBonusAssiduidade,
     }),
   };
 
@@ -284,6 +385,7 @@ interface PPRContextValue {
   resultadoGeral: ResultadoLiderGeral;
   totalFolhaMes: number;
   somaPesosIndicadoresPct: number;
+  somaBonusIndicadoresPct: number;
   fechamento100Ok: boolean;
   setCompetenciaAtual: (competencia: string) => void;
   setMetaPortasMes: (meta: number) => void;
@@ -373,6 +475,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       try {
         const raw =
           localStorage.getItem(STORAGE_KEY) ??
+          localStorage.getItem(LEGACY_STORAGE_KEY_V5) ??
           localStorage.getItem(LEGACY_STORAGE_KEY_V4);
         if (raw) {
           const parsed = JSON.parse(raw) as Partial<PPRDatabaseState>;
@@ -449,7 +552,17 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     );
   }, [state.fontes]);
 
-  const fechamento100Ok = Math.abs(somaPesosIndicadoresPct - 100) < 0.05;
+  const somaBonusIndicadoresPct = useMemo(() => {
+    return Number(
+      state.fontes
+        .reduce((acc, f) => acc + obterBonusMaximoFonte(f), 0)
+        .toFixed(1)
+    );
+  }, [state.fontes]);
+
+  const fechamento100Ok =
+    Math.abs(somaPesosIndicadoresPct - 100) < 0.05 &&
+    Math.abs(somaBonusIndicadoresPct - 100) < 0.05;
 
   const setCompetenciaAtual = (competenciaAtual: string) => {
     setState((prev) => ({ ...prev, competenciaAtual }));
@@ -521,7 +634,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       ...prev,
       fontes: rebalancearPesosFontes(prev.fontes, 100),
     }));
-    showToast("Escalas progressivas ajustadas para fechar teto de -100% no total.");
+    showToast("Escalas simétricas ajustadas para fechar -100% (zera) e +100% (dobra).");
   };
 
   const balancearIndicadoresQualidadePara20Pct = () => {
@@ -531,15 +644,25 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         ...prev.liderQualidade,
         penalidadeProducaoPct: 25,
         faixasProducao: FAIXAS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx })),
+        bonusProducaoPct: 25,
+        faixasBonusProducao: FAIXAS_BONUS_QUALIDADE_PRODUCAO.map((fx) => ({ ...fx })),
         penalidadeReclamacaoPct: 25,
         faixasReclamacao: FAIXAS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx })),
+        bonusReclamacaoPct: 25,
+        faixasBonusReclamacao: FAIXAS_BONUS_QUALIDADE_RECLAMACAO.map((fx) => ({ ...fx })),
+        metaAuditoriasPct: 90,
         penalidadeAuditoriasPct: 25,
         faixasAuditorias: FAIXAS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx })),
+        bonusAuditoriasPct: 25,
+        faixasBonusAuditorias: FAIXAS_BONUS_QUALIDADE_AUDITORIAS.map((fx) => ({ ...fx })),
+        metaAssiduidadePct: 1.0,
         penalidadeAssiduidadePct: 25,
         faixasAssiduidade: FAIXAS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx })),
+        bonusAssiduidadePct: 25,
+        faixasBonusAssiduidade: FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE.map((fx) => ({ ...fx })),
       },
     }));
-    showToast("Faixas progressivas da Qualidade restauradas (-5% a -25% cada, teto -100%).");
+    showToast("Faixas simétricas da Qualidade restauradas (-25% a +25% cada, teto -100%/+100%).");
   };
 
   const restaurarFaixasPadraoFonte = (fonteId: string) => {
@@ -551,6 +674,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         const faixas = padrao?.faixasPenalidade
           ? padrao.faixasPenalidade.map((fx) => ({ ...fx }))
           : gerarFaixasPenalidadePadrao(f.direcao, f.metaAlvo, f.unidade);
+        const faixasBonus = padrao?.faixasBonus
+          ? padrao.faixasBonus.map((fx) => ({ ...fx }))
+          : gerarFaixasBonusPadrao(f.direcao, f.metaAlvo, f.unidade);
         return {
           ...f,
           metaAlvo: padrao ? padrao.metaAlvo : f.metaAlvo,
@@ -559,10 +685,15 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
             faixasPenalidade: faixas,
           }),
           faixasPenalidade: faixas,
+          bonusPct: obterBonusMaximoFonte({
+            bonusPct: 20,
+            faixasBonus,
+          }),
+          faixasBonus,
         };
       }),
     }));
-    showToast("Faixas progressivas restauradas para o padrão AGF.");
+    showToast("Faixas progressivas (desconto e aumento) restauradas para o padrão AGF.");
   };
 
   const adicionarSetor = (
@@ -826,6 +957,26 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       fonteInput.faixasPenalidade && fonteInput.faixasPenalidade.length > 0
         ? faixasIniciais
         : escalarFaixasParaTeto(faixasIniciais, teto);
+    const tetoBonus = Math.max(
+      1,
+      Number(fonteInput.bonusPct ?? teto) ||
+        obterBonusMaximoFonte({
+          bonusPct: teto,
+          faixasBonus: fonteInput.faixasBonus,
+        })
+    );
+    const faixasBonusIniciais =
+      fonteInput.faixasBonus && fonteInput.faixasBonus.length > 0
+        ? fonteInput.faixasBonus
+        : gerarFaixasBonusPadrao(
+            fonteInput.direcao,
+            fonteInput.metaAlvo,
+            fonteInput.unidade
+          );
+    const faixasBonusEscaladas =
+      fonteInput.faixasBonus && fonteInput.faixasBonus.length > 0
+        ? faixasBonusIniciais
+        : escalarFaixasBonusParaTeto(faixasBonusIniciais, tetoBonus);
     const novaFonte: FonteMeta = {
       ...fonteInput,
       id,
@@ -834,6 +985,11 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         faixasPenalidade: faixasEscaladas,
       }),
       faixasPenalidade: faixasEscaladas,
+      bonusPct: obterBonusMaximoFonte({
+        bonusPct: tetoBonus,
+        faixasBonus: faixasBonusEscaladas,
+      }),
+      faixasBonus: faixasBonusEscaladas,
     };
     setState((prev) => {
       const bruto = [...prev.fontes, novaFonte];
@@ -870,8 +1026,8 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         if (f.id !== fonteId) return f;
         const atualizado: FonteMeta = { ...f, ...patch };
         let faixas = atualizado.faixasPenalidade;
+        let faixasBonus = atualizado.faixasBonus;
 
-        // Se o usuário mudou apenas o teto penalidadePct diretamente, escala as faixas proporcionalmente
         if (
           typeof patch.penalidadePct === "number" &&
           !patch.faixasPenalidade &&
@@ -881,7 +1037,15 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           faixas = escalarFaixasParaTeto(faixas, patch.penalidadePct);
         }
 
-        // Se mudou metaAlvo, direção, unidade ou faixas, recalcula rótulos legíveis
+        if (
+          typeof patch.bonusPct === "number" &&
+          !patch.faixasBonus &&
+          faixasBonus &&
+          faixasBonus.length > 0
+        ) {
+          faixasBonus = escalarFaixasBonusParaTeto(faixasBonus, patch.bonusPct);
+        }
+
         if (
           faixas &&
           faixas.length > 0 &&
@@ -898,13 +1062,38 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           );
         }
 
+        if (
+          faixasBonus &&
+          faixasBonus.length > 0 &&
+          (patch.faixasBonus !== undefined ||
+            patch.metaAlvo !== undefined ||
+            patch.direcao !== undefined ||
+            patch.unidade !== undefined)
+        ) {
+          faixasBonus = recalcularLabelsFaixasBonus(
+            faixasBonus,
+            atualizado.direcao,
+            atualizado.metaAlvo,
+            atualizado.unidade
+          );
+        }
+
+        const penMax = obterPenalidadeMaximaFonte({
+          penalidadePct: atualizado.penalidadePct,
+          faixasPenalidade: faixas,
+        });
+        const bonMax = obterBonusMaximoFonte({
+          bonusPct: atualizado.bonusPct ?? penMax,
+          penalidadePct: penMax,
+          faixasBonus,
+        });
+
         return {
           ...atualizado,
           faixasPenalidade: faixas,
-          penalidadePct: obterPenalidadeMaximaFonte({
-            penalidadePct: atualizado.penalidadePct,
-            faixasPenalidade: faixas,
-          }),
+          penalidadePct: penMax,
+          faixasBonus,
+          bonusPct: bonMax,
         };
       }),
     }));
@@ -956,6 +1145,10 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         premioBase: resultadoGeral.premioBaseProducao,
         penalidadeIndicadoresPct: resultadoGeral.penalidadeAplicadaPct,
         valorPenalidadeIndicadores: resultadoGeral.valorPenalidadeIndicadores,
+        bonusIndicadoresPct: resultadoGeral.bonusAplicadoPct,
+        valorBonusIndicadores: resultadoGeral.valorBonusIndicadores,
+        saldoIndicadoresPct: resultadoGeral.saldoIndicadoresPct,
+        valorSaldoIndicadores: resultadoGeral.valorSaldoIndicadores,
         premioFinal: resultadoGeral.premioFinal,
       },
       {
@@ -968,6 +1161,10 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         penalidadeIndicadoresPct: resultadoQualidade.penalidadeAplicadaPct,
         valorPenalidadeIndicadores:
           resultadoQualidade.valorPenalidadeIndicadores,
+        bonusIndicadoresPct: resultadoQualidade.bonusAplicadoPct,
+        valorBonusIndicadores: resultadoQualidade.valorBonusIndicadores,
+        saldoIndicadoresPct: resultadoQualidade.saldoIndicadoresPct,
+        valorSaldoIndicadores: resultadoQualidade.valorSaldoIndicadores,
         premioFinal: resultadoQualidade.premioFinal,
       },
       ...resultadosSetores.map((r) => ({
@@ -979,6 +1176,10 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         premioBase: r.premioBaseProducao,
         penalidadeIndicadoresPct: r.penalidadeAplicadaPct,
         valorPenalidadeIndicadores: r.valorPenalidadeIndicadores,
+        bonusIndicadoresPct: r.bonusAplicadoPct,
+        valorBonusIndicadores: r.valorBonusIndicadores,
+        saldoIndicadoresPct: r.saldoIndicadoresPct,
+        valorSaldoIndicadores: r.valorSaldoIndicadores,
         premioFinal: r.premioFinal,
       })),
     ];
@@ -1116,6 +1317,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   const restaurarDadosIniciais = () => {
     setState(AGF_SEED_STATE);
     localStorage.removeItem(STORAGE_KEY);
+    localStorage.removeItem(LEGACY_STORAGE_KEY_V5);
     localStorage.removeItem(LEGACY_STORAGE_KEY_V4);
     showToast("Dados padrão da AGF restaurados.");
   };
@@ -1130,6 +1332,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         resultadoGeral,
         totalFolhaMes,
         somaPesosIndicadoresPct,
+        somaBonusIndicadoresPct,
         fechamento100Ok,
         setCompetenciaAtual,
         setMetaPortasMes,

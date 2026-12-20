@@ -21,16 +21,22 @@ import {
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import {
+  FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE,
+  FAIXAS_BONUS_QUALIDADE_AUDITORIAS,
+  FAIXAS_BONUS_QUALIDADE_PRODUCAO,
+  FAIXAS_BONUS_QUALIDADE_RECLAMACAO,
   FAIXAS_QUALIDADE_ASSIDUIDADE,
   FAIXAS_QUALIDADE_AUDITORIAS,
   FAIXAS_QUALIDADE_PRODUCAO,
   FAIXAS_QUALIDADE_RECLAMACAO,
+  recalcularLabelsFaixasBonus,
   recalcularLabelsFaixasPenalidade,
 } from "@/data/agfSeedData";
 import {
   calcularCapacidadeMaximaPortas,
   formatPortasDecimais,
   formatPortasInt,
+  obterBonusMaximoFonte,
   obterPenalidadeMaximaFonte,
   portasNecessariasParaFaixa,
 } from "@/services/pprCalculator";
@@ -38,6 +44,7 @@ import { formatBRL } from "@/lib/utils";
 import type {
   ConfigLiderQualidade,
   DirecaoMeta,
+  FaixaBonusIndicador,
   FaixaPenalidadeIndicador,
   OrigemDadosFonte,
 } from "@/types/ppr";
@@ -81,6 +88,39 @@ const NIVEL_CORES_FAIXA = [
   },
 ] as const;
 
+const NIVEL_CORES_BONUS = [
+  {
+    nome: "Bom",
+    pill: "bg-emerald-50 text-emerald-900 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-200 dark:border-emerald-800",
+    card: "border-emerald-200 bg-emerald-50/60 dark:border-emerald-800/70 dark:bg-emerald-950/25",
+    txt: "text-emerald-800 dark:text-emerald-300",
+  },
+  {
+    nome: "Ótimo",
+    pill: "bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950/60 dark:text-teal-200 dark:border-teal-800",
+    card: "border-teal-300 bg-teal-50/70 dark:border-teal-800/70 dark:bg-teal-950/25",
+    txt: "text-teal-800 dark:text-teal-300",
+  },
+  {
+    nome: "Destaque",
+    pill: "bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950/60 dark:text-cyan-200 dark:border-cyan-800",
+    card: "border-cyan-300 bg-cyan-50/70 dark:border-cyan-800/70 dark:bg-cyan-950/25",
+    txt: "text-cyan-800 dark:text-cyan-300",
+  },
+  {
+    nome: "Excelente",
+    pill: "bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800",
+    card: "border-sky-300 bg-sky-50/70 dark:border-sky-800/70 dark:bg-sky-950/25",
+    txt: "text-sky-800 dark:text-sky-300",
+  },
+  {
+    nome: "Máximo",
+    pill: "bg-[#009944] text-white border-emerald-700 dark:bg-emerald-600 dark:text-white dark:border-emerald-500",
+    card: "border-emerald-500 bg-emerald-100/80 dark:border-emerald-600 dark:bg-emerald-950/50",
+    txt: "text-[#007a36] dark:text-emerald-300",
+  },
+] as const;
+
 function fmtPctCurto(v: number): string {
   return Number.isInteger(v) ? `${v}%` : `${v.toFixed(1).replace(".", ",")}%`;
 }
@@ -91,6 +131,7 @@ export function RegrasFontesView({
   const {
     state,
     somaPesosIndicadoresPct,
+    somaBonusIndicadoresPct,
     fechamento100Ok,
     setMetaPortasMes,
     setDiasUteisMes,
@@ -142,61 +183,76 @@ export function RegrasFontesView({
     metaField: keyof ConfigLiderQualidade;
     penalidadeField: keyof ConfigLiderQualidade;
     faixasField: keyof ConfigLiderQualidade;
+    bonusField: keyof ConfigLiderQualidade;
+    faixasBonusField: keyof ConfigLiderQualidade;
     metaVal: number;
     step: number;
     min: number;
     max?: number;
     faixas: FaixaPenalidadeIndicador[];
+    faixasBonus: FaixaBonusIndicador[];
   }> = [
     {
       key: "producao",
-      titulo: "1. Eficiência da Fábrica (≥)",
+      titulo: "1. Eficiência da Fábrica",
       direcao: "maior",
       metaField: "metaProducaoFabricaPct",
       penalidadeField: "penalidadeProducaoPct",
       faixasField: "faixasProducao",
+      bonusField: "bonusProducaoPct",
+      faixasBonusField: "faixasBonusProducao",
       metaVal: lq.metaProducaoFabricaPct,
       step: 1,
       min: 1,
       max: 100,
       faixas: lq.faixasProducao ?? FAIXAS_QUALIDADE_PRODUCAO,
+      faixasBonus: lq.faixasBonusProducao ?? FAIXAS_BONUS_QUALIDADE_PRODUCAO,
     },
     {
       key: "reclamacao",
-      titulo: "2. Reclamação Cliente (≤)",
+      titulo: "2. Reclamação Cliente",
       direcao: "menor",
       metaField: "metaReclamacaoPct",
       penalidadeField: "penalidadeReclamacaoPct",
       faixasField: "faixasReclamacao",
+      bonusField: "bonusReclamacaoPct",
+      faixasBonusField: "faixasBonusReclamacao",
       metaVal: lq.metaReclamacaoPct,
       step: 0.1,
       min: 0,
       faixas: lq.faixasReclamacao ?? FAIXAS_QUALIDADE_RECLAMACAO,
+      faixasBonus: lq.faixasBonusReclamacao ?? FAIXAS_BONUS_QUALIDADE_RECLAMACAO,
     },
     {
       key: "auditorias",
-      titulo: "3. Auditorias em Dia (≥)",
+      titulo: "3. Auditorias em Dia",
       direcao: "maior",
       metaField: "metaAuditoriasPct",
       penalidadeField: "penalidadeAuditoriasPct",
       faixasField: "faixasAuditorias",
+      bonusField: "bonusAuditoriasPct",
+      faixasBonusField: "faixasBonusAuditorias",
       metaVal: lq.metaAuditoriasPct,
-      step: 5,
+      step: 1,
       min: 0,
       max: 100,
       faixas: lq.faixasAuditorias ?? FAIXAS_QUALIDADE_AUDITORIAS,
+      faixasBonus: lq.faixasBonusAuditorias ?? FAIXAS_BONUS_QUALIDADE_AUDITORIAS,
     },
     {
       key: "assiduidade",
-      titulo: "4. Faltas / Atrasos Dele (≤)",
+      titulo: "4. Faltas / Atrasos Dele",
       direcao: "menor",
       metaField: "metaAssiduidadePct",
       penalidadeField: "penalidadeAssiduidadePct",
       faixasField: "faixasAssiduidade",
+      bonusField: "bonusAssiduidadePct",
+      faixasBonusField: "faixasBonusAssiduidade",
       metaVal: lq.metaAssiduidadePct,
-      step: 0.5,
+      step: 0.25,
       min: 0,
       faixas: lq.faixasAssiduidade ?? FAIXAS_QUALIDADE_ASSIDUIDADE,
+      faixasBonus: lq.faixasBonusAssiduidade ?? FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE,
     },
   ];
 
@@ -213,7 +269,22 @@ export function RegrasFontesView({
       )
       .toFixed(1)
   );
-  const qualidadeFecha100 = Math.abs(somaPesosQualidade - 100) < 0.05;
+  const somaBonusQualidade = Number(
+    itensQualidade
+      .reduce(
+        (acc, item) =>
+          acc +
+          obterBonusMaximoFonte({
+            bonusPct: 25,
+            faixasBonus: item.faixasBonus,
+          }),
+        0
+      )
+      .toFixed(1)
+  );
+  const qualidadeFecha100 =
+    Math.abs(somaPesosQualidade - 100) < 0.05 &&
+    Math.abs(somaBonusQualidade - 100) < 0.05;
 
   const atualizarFaixaFonte = (
     fonteId: string,
@@ -225,6 +296,18 @@ export function RegrasFontesView({
       i === idx ? { ...fx, ...patch } : fx
     );
     atualizarFonte(fonteId, { faixasPenalidade: novas });
+  };
+
+  const atualizarFaixaBonusFonte = (
+    fonteId: string,
+    faixasAtuais: FaixaBonusIndicador[],
+    idx: number,
+    patch: Partial<FaixaBonusIndicador>
+  ) => {
+    const novas = faixasAtuais.map((fx, i) =>
+      i === idx ? { ...fx, ...patch } : fx
+    );
+    atualizarFonte(fonteId, { faixasBonus: novas });
   };
 
   const atualizarFaixaQualidade = (
@@ -248,6 +331,30 @@ export function RegrasFontesView({
     atualizarLiderQualidade({
       [item.faixasField]: rotuladas,
       [item.penalidadeField]: maxPct,
+    } as Partial<ConfigLiderQualidade>);
+  };
+
+  const atualizarFaixaBonusQualidade = (
+    item: (typeof itensQualidade)[number],
+    idx: number,
+    patch: Partial<FaixaBonusIndicador>
+  ) => {
+    const brutas = item.faixasBonus.map((fx, i) =>
+      i === idx ? { ...fx, ...patch } : fx
+    );
+    const rotuladas = recalcularLabelsFaixasBonus(
+      brutas,
+      item.direcao,
+      item.metaVal,
+      "%"
+    );
+    const maxPct = obterBonusMaximoFonte({
+      bonusPct: 25,
+      faixasBonus: rotuladas,
+    });
+    atualizarLiderQualidade({
+      [item.faixasBonusField]: rotuladas,
+      [item.bonusField]: maxPct,
     } as Partial<ConfigLiderQualidade>);
   };
 
@@ -310,7 +417,7 @@ export function RegrasFontesView({
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
                 Configure a <strong>Meta de Portas (80% da capacidade)</strong>, a{" "}
                 <strong>Jornada Normal</strong>, as{" "}
-                <strong>Faixas Progressivas dos Indicadores (0% a -20% cada)</strong> e as{" "}
+                <strong>Faixas Simétricas dos Indicadores (-20% a +20% cada)</strong> e as{" "}
                 <strong>Tabelas de Prêmio</strong>. Depois avance para lançar o mês.
               </p>
             </div>
@@ -360,13 +467,13 @@ export function RegrasFontesView({
           >
             <div className="flex items-center gap-2 font-heading font-black text-indigo-700 dark:text-indigo-300">
               <Scale className="w-4 h-4 shrink-0" />
-              <span>3. Desconto Progressivo (0% a -20%)</span>
+              <span>3. Escala Simétrica (-20% a +20%)</span>
             </div>
             <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              Bater a meta mantém <strong>100% do prêmio (0% perda)</strong>.
-              Abaixo da meta, o desconto cresce por faixa (<strong>-5%</strong>{" "}
-              até <strong>-20%</strong>). Falhar criticamente nos 5 zera o prêmio (
-              <strong>-100%</strong>).
+              Na meta exata é <strong>0%</strong>. Abaixo da meta desconta (<strong>-5%</strong>{" "}
+              a <strong>-20%</strong>, zerando em <strong>-100%</strong>). Acima da meta
+              bonifica na mesma proporção (<strong>+5%</strong> a <strong>+20%</strong>,{" "}
+              <strong>dobrando o prêmio em +100%</strong>).
             </p>
           </div>
         </div>
@@ -559,10 +666,10 @@ export function RegrasFontesView({
         </div>
       </section>
 
-      {/* BLOCO 2: RÉGUA VISUAL DA ESCALA PROGRESSIVA DE DESCONTOS */}
+      {/* BLOCO 2: RÉGUA VISUAL DA ESCALA PROGRESSIVA SIMÉTRICA (-100% ZERA ATÉ +100% DOBRA) */}
       <section
         data-tour="regua-progressiva"
-        className={`glow-card p-5 space-y-3.5 border-2 ${
+        className={`glow-card p-5 space-y-4 border-2 ${
           fechamento100Ok
             ? "border-emerald-300 dark:border-emerald-700"
             : "border-amber-400 dark:border-amber-600"
@@ -577,22 +684,10 @@ export function RegrasFontesView({
             />
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                2. Escala Progressiva de Penalidades dos Indicadores (Justiça por Nota)
+                2. Escala Simétrica de Indicadores (Desconto -20% e Aumento +20% por Nota)
               </h3>
               <p className="text-xs text-slate-600 dark:text-slate-300 tabular">
-                Quem fica <strong>perto da meta</strong> perde pouco (<strong>-5%</strong>). Quanto pior a nota, maior o desconto (até{" "}
-                <strong>-20%</strong> por indicador). Soma máxima dos{" "}
-                <strong>{state.fontes.length} indicadores</strong> ={" "}
-                <strong
-                  className={
-                    fechamento100Ok
-                      ? "text-[#007a36] dark:text-emerald-300 text-sm"
-                      : "text-amber-700 dark:text-amber-300 text-sm"
-                  }
-                >
-                  -{somaPesosIndicadoresPct}%
-                </strong>{" "}
-                (teto global <strong>-100% = R$ 0,00</strong>).
+                Na meta exata = <strong>0%</strong>. Pior que a meta = desconto (<strong>-5%</strong> até <strong>-{somaPesosIndicadoresPct}%</strong> → zera em -100%). Melhor que a meta = aumento (<strong>+5%</strong> até <strong>+{somaBonusIndicadoresPct}%</strong> → dobra 2× em +100%).
               </p>
             </div>
           </div>
@@ -600,55 +695,75 @@ export function RegrasFontesView({
           {fechamento100Ok ? (
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200 text-xs font-heading font-extrabold">
               <CheckCircle2 className="w-4 h-4 text-[#009944]" />
-              5 × até -20% = -100% (Zera se crítico em todos)
+              5 × (-20% a +20%) = -100% Zera · +100% Dobra
             </span>
           ) : (
             <div className="flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 text-xs font-heading font-bold">
                 <AlertTriangle className="w-3.5 h-3.5" />
-                Soma dos tetos está em -{somaPesosIndicadoresPct}% (ideal: -100%)
+                Tetos atuais: -{somaPesosIndicadoresPct}% / +{somaBonusIndicadoresPct}% (ideal: -100% / +100%)
               </span>
               <button
                 type="button"
                 onClick={balancearIndicadoresPara20Pct}
                 className="h-9 px-4 rounded-full bg-[#009944] hover:bg-[#007d37] text-white text-xs font-heading font-bold cursor-pointer shadow-sm"
               >
-                Ajustar Tetos para Fechar -100%
+                Ajustar Tetos (-100% / +100%)
               </button>
             </div>
           )}
         </div>
 
-        {/* Barra visual das 6 faixas de severidade */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center text-[11px] font-heading tabular">
-          <div className="rounded-xl py-2 px-2 bg-emerald-100 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
-            <div className="font-black">0%</div>
-            <div className="text-[10px] font-semibold opacity-80">Meta OK</div>
+        {/* Barra visual das faixas simétricas: Descontos | Meta | Bônus */}
+        <div className="grid grid-cols-1 lg:grid-cols-11 gap-1.5 text-center text-[11px] font-heading tabular">
+          <div className="rounded-xl py-2 px-1.5 bg-red-600 text-white border border-red-700">
+            <div className="font-black">-20%</div>
+            <div className="text-[10px] font-semibold opacity-90">Crítico</div>
           </div>
-          <div className="rounded-xl py-2 px-2 bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
-            <div className="font-black">-5%</div>
-            <div className="text-[10px] font-semibold opacity-80">Leve</div>
-          </div>
-          <div className="rounded-xl py-2 px-2 bg-yellow-100 text-yellow-900 dark:bg-yellow-950/60 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-800">
-            <div className="font-black">-7,5%</div>
-            <div className="text-[10px] font-semibold opacity-80">Moderado</div>
-          </div>
-          <div className="rounded-xl py-2 px-2 bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 border border-orange-300 dark:border-orange-800">
-            <div className="font-black">-10%</div>
-            <div className="text-[10px] font-semibold opacity-80">Atenção</div>
-          </div>
-          <div className="rounded-xl py-2 px-2 bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200 border border-rose-300 dark:border-rose-800">
+          <div className="rounded-xl py-2 px-1.5 bg-rose-100 text-rose-900 dark:bg-rose-950/60 dark:text-rose-200 border border-rose-300 dark:border-rose-800">
             <div className="font-black">-15%</div>
             <div className="text-[10px] font-semibold opacity-80">Grave</div>
           </div>
-          <div className="rounded-xl py-2 px-2 bg-red-600 text-white border border-red-700">
-            <div className="font-black">-20%</div>
-            <div className="text-[10px] font-semibold opacity-90">Crítico</div>
+          <div className="rounded-xl py-2 px-1.5 bg-orange-100 text-orange-900 dark:bg-orange-950/60 dark:text-orange-200 border border-orange-300 dark:border-orange-800">
+            <div className="font-black">-10%</div>
+            <div className="text-[10px] font-semibold opacity-80">Atenção</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-yellow-100 text-yellow-900 dark:bg-yellow-950/60 dark:text-yellow-200 border border-yellow-300 dark:border-yellow-800">
+            <div className="font-black">-7,5%</div>
+            <div className="text-[10px] font-semibold opacity-80">Moderado</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 border border-amber-200 dark:border-amber-800">
+            <div className="font-black">-5%</div>
+            <div className="text-[10px] font-semibold opacity-80">Leve</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 border border-slate-700">
+            <div className="font-black">0%</div>
+            <div className="text-[10px] font-semibold opacity-85">Na Meta</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
+            <div className="font-black">+5%</div>
+            <div className="text-[10px] font-semibold opacity-80">Bom</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-teal-100 text-teal-900 dark:bg-teal-950/60 dark:text-teal-200 border border-teal-300 dark:border-teal-800">
+            <div className="font-black">+7,5%</div>
+            <div className="text-[10px] font-semibold opacity-80">Ótimo</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-cyan-100 text-cyan-900 dark:bg-cyan-950/60 dark:text-cyan-200 border border-cyan-300 dark:border-cyan-800">
+            <div className="font-black">+10%</div>
+            <div className="text-[10px] font-semibold opacity-80">Destaque</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-sky-100 text-sky-900 dark:bg-sky-950/60 dark:text-sky-200 border border-sky-300 dark:border-sky-800">
+            <div className="font-black">+15%</div>
+            <div className="text-[10px] font-semibold opacity-80">Excelente</div>
+          </div>
+          <div className="rounded-xl py-2 px-1.5 bg-[#009944] text-white border border-emerald-700">
+            <div className="font-black">+20%</div>
+            <div className="text-[10px] font-semibold opacity-90">Máximo</div>
           </div>
         </div>
       </section>
 
-      {/* CONFIGURAÇÃO E CRIAÇÃO DE INDICADORES COM FAIXAS PROGRESSIVAS */}
+      {/* CONFIGURAÇÃO E CRIAÇÃO DE INDICADORES COM FAIXAS SIMÉTRICAS */}
       <section
         data-tour="tabela-indicadores-regras"
         className="glow-card overflow-hidden"
@@ -658,10 +773,10 @@ export function RegrasFontesView({
             <Sliders className="w-4 h-4 text-violet-600 dark:text-violet-400" />
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                3. Indicadores de Penalização Progressiva — Setores e Líder Geral
+                3. Indicadores Progressivos (Desconto &amp; Bônus) — Setores e Líder Geral
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Clique em <strong>&ldquo;Ver / Editar Faixas&rdquo;</strong> em qualquer indicador para consultar ou ajustar cada degrau de desconto.
+                Clique em <strong>&ldquo;Faixas&rdquo;</strong> em qualquer indicador para editar os 5 degraus de desconto (-%) e os 5 degraus de aumento (+%).
               </p>
             </div>
           </div>
@@ -680,13 +795,13 @@ export function RegrasFontesView({
         </div>
 
         <div className="w-full overflow-x-auto custom-scrollbar">
-          <table className="w-full min-w-[860px] text-xs text-left">
+          <table className="w-full min-w-[920px] text-xs text-left">
             <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
               <tr>
                 <th className="py-3 px-4">Nome do Indicador</th>
                 <th className="py-3 px-3">Regra</th>
-                <th className="py-3 px-3">Meta (0% perda)</th>
-                <th className="py-3 px-3">Escala Progressiva (-%)</th>
+                <th className="py-3 px-3">Meta (0%)</th>
+                <th className="py-3 px-3">Desconto (-%) / Aumento (+%)</th>
                 <th className="py-3 px-3">Origem dos Dados</th>
                 <th className="py-3 px-3 text-right">Faixas / Ação</th>
               </tr>
@@ -694,6 +809,7 @@ export function RegrasFontesView({
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
               {state.fontes.map((fonte) => {
                 const faixas = fonte.faixasPenalidade ?? [];
+                const faixasBonus = fonte.faixasBonus ?? [];
                 const expandida = fonteExpandidaId === fonte.id;
                 return (
                   <React.Fragment key={fonte.id}>
@@ -746,22 +862,41 @@ export function RegrasFontesView({
                         </div>
                       </td>
                       <td className="py-2.5 px-3">
-                        <div className="flex flex-wrap items-center gap-1 tabular">
-                          {faixas.map((fx, idx) => {
-                            const cor =
-                              NIVEL_CORES_FAIXA[
-                                Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
-                              ];
-                            return (
-                              <span
-                                key={`${fonte.id}-pill-${idx}`}
-                                title={`${fx.label} → -${fmtPctCurto(fx.penalidadePct)}`}
-                                className={`px-1.5 py-0.5 rounded-md border text-[10px] font-heading font-extrabold ${cor.pill}`}
-                              >
-                                -{fmtPctCurto(fx.penalidadePct)}
-                              </span>
-                            );
-                          })}
+                        <div className="space-y-1 tabular">
+                          <div className="flex flex-wrap items-center gap-1">
+                            {faixas.map((fx, idx) => {
+                              const cor =
+                                NIVEL_CORES_FAIXA[
+                                  Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
+                                ];
+                              return (
+                                <span
+                                  key={`${fonte.id}-pill-${idx}`}
+                                  title={`Desconto ${fx.label} → -${fmtPctCurto(fx.penalidadePct)}`}
+                                  className={`px-1.5 py-0.5 rounded-md border text-[10px] font-heading font-extrabold ${cor.pill}`}
+                                >
+                                  -{fmtPctCurto(fx.penalidadePct)}
+                                </span>
+                              );
+                            })}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-1">
+                            {faixasBonus.map((fx, idx) => {
+                              const cor =
+                                NIVEL_CORES_BONUS[
+                                  Math.min(idx, NIVEL_CORES_BONUS.length - 1)
+                                ];
+                              return (
+                                <span
+                                  key={`${fonte.id}-bpill-${idx}`}
+                                  title={`Aumento ${fx.label} → +${fmtPctCurto(fx.bonusPct)}`}
+                                  className={`px-1.5 py-0.5 rounded-md border text-[10px] font-heading font-extrabold ${cor.pill}`}
+                                >
+                                  +{fmtPctCurto(fx.bonusPct)}
+                                </span>
+                              );
+                            })}
+                          </div>
                         </div>
                       </td>
                       <td className="py-2.5 px-3">
@@ -835,18 +970,16 @@ export function RegrasFontesView({
                         className="bg-slate-50/90 dark:bg-slate-950/70"
                       >
                         <td colSpan={6} className="px-4 py-4">
-                          <div className="space-y-3">
+                          <div className="space-y-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div className="text-xs font-heading font-bold text-slate-800 dark:text-slate-100">
-                                Tabela Progressiva de{" "}
+                                Escalas Progressivas de{" "}
                                 <span className="text-[#007a36] dark:text-emerald-300">
                                   {fonte.nome}
                                 </span>{" "}
-                                — Meta{" "}
-                                {fonte.direcao === "maior" ? "≥" : "≤"}{" "}
-                                {fonte.metaAlvo}
-                                {fonte.unidade === "pts" ? " pts" : fonte.unidade}{" "}
-                                = <span className="text-emerald-700 dark:text-emerald-400">0% de perda</span>
+                                — Na meta ({fonte.metaAlvo}
+                                {fonte.unidade === "pts" ? " pts" : fonte.unidade}) ={" "}
+                                <span className="text-slate-600 dark:text-slate-300">0%</span>
                               </div>
                               <button
                                 type="button"
@@ -858,101 +991,210 @@ export function RegrasFontesView({
                               </button>
                             </div>
 
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 tabular">
-                              {faixas.map((fx, idx) => {
-                                const cor =
-                                  NIVEL_CORES_FAIXA[
-                                    Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
-                                  ];
-                                return (
-                                  <div
-                                    key={`${fonte.id}-edit-${idx}`}
-                                    className={`rounded-xl border p-3 space-y-2 ${cor.card}`}
-                                  >
-                                    <div className="flex items-center justify-between">
-                                      <span
-                                        className={`text-[10px] font-heading font-black uppercase ${cor.txt}`}
-                                      >
-                                        {cor.nome}
-                                      </span>
-                                      <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                                        {fx.label}
-                                      </span>
-                                    </div>
+                            {/* AUMENTO PROGRESSIVO (+% BÔNUS) */}
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-heading font-extrabold text-[#007a36] dark:text-emerald-300 uppercase">
+                                Aumento Progressivo (Acima da Meta — até +{obterBonusMaximoFonte(fonte)}%)
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 tabular">
+                                {faixasBonus.map((fx, idx) => {
+                                  const cor =
+                                    NIVEL_CORES_BONUS[
+                                      Math.min(idx, NIVEL_CORES_BONUS.length - 1)
+                                    ];
+                                  return (
+                                    <div
+                                      key={`${fonte.id}-bedit-${idx}`}
+                                      className={`rounded-xl border p-3 space-y-2 ${cor.card}`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span
+                                          className={`text-[10px] font-heading font-black uppercase ${cor.txt}`}
+                                        >
+                                          {cor.nome}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                          {fx.label}
+                                        </span>
+                                      </div>
 
-                                    {fx.limite !== null ? (
+                                      {fx.limite !== null ? (
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <label className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold">
+                                            {fonte.direcao === "maior"
+                                              ? "Até:"
+                                              : "A partir de:"}
+                                          </label>
+                                          <div className="flex items-center gap-1">
+                                            <input
+                                              type="number"
+                                              step={fonte.unidade === "%" ? "0.05" : "1"}
+                                              value={fx.limite}
+                                              onChange={(e) =>
+                                                atualizarFaixaBonusFonte(
+                                                  fonte.id,
+                                                  faixasBonus,
+                                                  idx,
+                                                  {
+                                                    limite: Number(e.target.value),
+                                                  }
+                                                )
+                                              }
+                                              className="w-16 h-7 px-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold text-slate-900 dark:text-white"
+                                            />
+                                            <span className="text-[10px] text-slate-500 font-bold">
+                                              {fonte.unidade}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="h-7 flex items-center text-[11px] font-bold text-[#007a36] dark:text-emerald-300">
+                                          Topo máximo ({fx.label})
+                                        </div>
+                                      )}
+
                                       <div className="flex items-center justify-between gap-1.5">
-                                        <label className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold">
-                                          {fonte.direcao === "maior"
-                                            ? "A partir de:"
-                                            : "Até:"}
+                                        <label className="text-[10px] font-bold text-[#007a36] dark:text-emerald-300">
+                                          Bônus:
                                         </label>
                                         <div className="flex items-center gap-1">
+                                          <span className="font-black text-[#009944]">+</span>
                                           <input
                                             type="number"
-                                            step={fonte.unidade === "%" ? "0.1" : "1"}
-                                            value={fx.limite}
+                                            step="0.5"
+                                            min={0}
+                                            max={100}
+                                            value={fx.bonusPct}
+                                            onChange={(e) =>
+                                              atualizarFaixaBonusFonte(
+                                                fonte.id,
+                                                faixasBonus,
+                                                idx,
+                                                {
+                                                  bonusPct: Math.max(
+                                                    0,
+                                                    Math.min(
+                                                      100,
+                                                      Number(e.target.value) || 0
+                                                    )
+                                                  ),
+                                                }
+                                              )
+                                            }
+                                            className="w-16 h-7 px-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-right font-heading font-black text-[#007a36] dark:text-emerald-300"
+                                          />
+                                          <span className="text-[10px] font-bold text-slate-500">
+                                            %
+                                          </span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            {/* DESCONTO PROGRESSIVO (-% PENALIDADE) */}
+                            <div className="space-y-1.5">
+                              <div className="text-[11px] font-heading font-extrabold text-rose-700 dark:text-rose-300 uppercase">
+                                Desconto Progressivo (Abaixo da Meta — até -{obterPenalidadeMaximaFonte(fonte)}%)
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 tabular">
+                                {faixas.map((fx, idx) => {
+                                  const cor =
+                                    NIVEL_CORES_FAIXA[
+                                      Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
+                                    ];
+                                  return (
+                                    <div
+                                      key={`${fonte.id}-edit-${idx}`}
+                                      className={`rounded-xl border p-3 space-y-2 ${cor.card}`}
+                                    >
+                                      <div className="flex items-center justify-between">
+                                        <span
+                                          className={`text-[10px] font-heading font-black uppercase ${cor.txt}`}
+                                        >
+                                          {cor.nome}
+                                        </span>
+                                        <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300">
+                                          {fx.label}
+                                        </span>
+                                      </div>
+
+                                      {fx.limite !== null ? (
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <label className="text-[10px] text-slate-600 dark:text-slate-300 font-semibold">
+                                            {fonte.direcao === "maior"
+                                              ? "A partir de:"
+                                              : "Até:"}
+                                          </label>
+                                          <div className="flex items-center gap-1">
+                                            <input
+                                              type="number"
+                                              step={fonte.unidade === "%" ? "0.1" : "1"}
+                                              value={fx.limite}
+                                              onChange={(e) =>
+                                                atualizarFaixaFonte(
+                                                  fonte.id,
+                                                  faixas,
+                                                  idx,
+                                                  {
+                                                    limite: Number(e.target.value),
+                                                  }
+                                                )
+                                              }
+                                              className="w-16 h-7 px-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold text-slate-900 dark:text-white"
+                                            />
+                                            <span className="text-[10px] text-slate-500 font-bold">
+                                              {fonte.unidade}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ) : (
+                                        <div className="h-7 flex items-center text-[11px] font-bold text-red-700 dark:text-red-300">
+                                          Faixa crítica ({fx.label})
+                                        </div>
+                                      )}
+
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <label className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                                          Desconto:
+                                        </label>
+                                        <div className="flex items-center gap-1">
+                                          <span className="font-black text-rose-600">-</span>
+                                          <input
+                                            type="number"
+                                            step="0.5"
+                                            min={0}
+                                            max={100}
+                                            value={fx.penalidadePct}
                                             onChange={(e) =>
                                               atualizarFaixaFonte(
                                                 fonte.id,
                                                 faixas,
                                                 idx,
                                                 {
-                                                  limite: Number(e.target.value),
+                                                  penalidadePct: Math.max(
+                                                    0,
+                                                    Math.min(
+                                                      100,
+                                                      Number(e.target.value) || 0
+                                                    )
+                                                  ),
                                                 }
                                               )
                                             }
-                                            className="w-16 h-7 px-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold text-slate-900 dark:text-white"
+                                            className="w-16 h-7 px-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-right font-heading font-black text-rose-700 dark:text-rose-300"
                                           />
-                                          <span className="text-[10px] text-slate-500 font-bold">
-                                            {fonte.unidade}
+                                          <span className="text-[10px] font-bold text-slate-500">
+                                            %
                                           </span>
                                         </div>
                                       </div>
-                                    ) : (
-                                      <div className="h-7 flex items-center text-[11px] font-bold text-red-700 dark:text-red-300">
-                                        Faixa crítica ({fx.label})
-                                      </div>
-                                    )}
-
-                                    <div className="flex items-center justify-between gap-1.5">
-                                      <label className="text-[10px] font-bold text-rose-700 dark:text-rose-300">
-                                        Desconto:
-                                      </label>
-                                      <div className="flex items-center gap-1">
-                                        <span className="font-black text-rose-600">-</span>
-                                        <input
-                                          type="number"
-                                          step="0.5"
-                                          min={0}
-                                          max={100}
-                                          value={fx.penalidadePct}
-                                          onChange={(e) =>
-                                            atualizarFaixaFonte(
-                                              fonte.id,
-                                              faixas,
-                                              idx,
-                                              {
-                                                penalidadePct: Math.max(
-                                                  0,
-                                                  Math.min(
-                                                    100,
-                                                    Number(e.target.value) || 0
-                                                  )
-                                                ),
-                                              }
-                                            )
-                                          }
-                                          className="w-16 h-7 px-1.5 rounded-lg border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-right font-heading font-black text-rose-700 dark:text-rose-300"
-                                        />
-                                        <span className="text-[10px] font-bold text-slate-500">
-                                          %
-                                        </span>
-                                      </div>
                                     </div>
-                                  </div>
-                                );
-                              })}
+                                  );
+                                })}
+                              </div>
                             </div>
                           </div>
                         </td>
@@ -1070,15 +1312,15 @@ export function RegrasFontesView({
         </form>
       </section>
 
-      {/* FAIXAS PROGRESSIVAS DOS 4 INDICADORES DO LÍDER DE QUALIDADE (GABRIEL — ATÉ -25% CADA = -100%) */}
+      {/* FAIXAS SIMÉTRICAS DOS 4 INDICADORES DO LÍDER DE QUALIDADE (GABRIEL — -25% A +25% CADA = -100% / +100%) */}
       <section className="glow-card p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-              4. Indicadores Progressivos do Líder de Qualidade ({lq.liderNome}) — 4 × até -25% = -{somaPesosQualidade}%
+              4. Indicadores Simétricos do Líder de Qualidade ({lq.liderNome}) — 4 × (-{somaPesosQualidade / 4}% a +{somaBonusQualidade / 4}%) = -{somaPesosQualidade}% / +{somaBonusQualidade}%
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Escala progressiva (-5%, -10%, -15%, -20%, -25%) para cada um dos 4 indicadores próprios da Qualidade. Falhar criticamente nos 4 zera 100% do prêmio.
+              Escala progressiva (-5% a -25% abaixo da meta | +5% a +25% acima da meta). Zera se crítico nos 4 ou dobra o prêmio se atingir o topo nos 4.
             </p>
           </div>
           {!qualidadeFecha100 && (
@@ -1087,7 +1329,7 @@ export function RegrasFontesView({
               onClick={balancearIndicadoresQualidadePara20Pct}
               className="h-8 px-3.5 rounded-full bg-[#009944] text-white text-xs font-heading font-bold cursor-pointer"
             >
-              Restaurar Qualidade (-100%)
+              Restaurar Qualidade (-100% / +100%)
             </button>
           )}
         </div>
@@ -1101,11 +1343,11 @@ export function RegrasFontesView({
                 className="p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 space-y-2.5"
               >
                 <div className="font-heading font-bold text-slate-900 dark:text-white">
-                  {item.titulo}
+                  {item.titulo} ({item.direcao === "maior" ? "≥" : "≤"})
                 </div>
 
                 <div className="flex items-center justify-between gap-2">
-                  <label className="text-slate-500">Meta (0% perda):</label>
+                  <label className="text-slate-500">Meta (0%):</label>
                   <div className="flex items-center gap-1">
                     <input
                       type="number"
@@ -1119,15 +1361,22 @@ export function RegrasFontesView({
                           item.min,
                           item.max !== undefined ? Math.min(item.max, raw) : raw
                         );
-                        const rotuladas = recalcularLabelsFaixasPenalidade(
+                        const rotPen = recalcularLabelsFaixasPenalidade(
                           item.faixas,
+                          item.direcao,
+                          val,
+                          "%"
+                        );
+                        const rotBon = recalcularLabelsFaixasBonus(
+                          item.faixasBonus,
                           item.direcao,
                           val,
                           "%"
                         );
                         atualizarLiderQualidade({
                           [item.metaField]: val,
-                          [item.faixasField]: rotuladas,
+                          [item.faixasField]: rotPen,
+                          [item.faixasBonusField]: rotBon,
                         } as Partial<ConfigLiderQualidade>);
                       }}
                       className="w-18 h-8 px-2 rounded-lg border border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-800 text-right font-bold tabular"
@@ -1136,22 +1385,41 @@ export function RegrasFontesView({
                   </div>
                 </div>
 
-                <div className="flex flex-wrap gap-1 tabular">
-                  {item.faixas.map((fx, idx) => {
-                    const cor =
-                      NIVEL_CORES_FAIXA[
-                        Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
-                      ];
-                    return (
-                      <span
-                        key={`${item.key}-p-${idx}`}
-                        title={`${fx.label} → -${fmtPctCurto(fx.penalidadePct)}`}
-                        className={`px-1.5 py-0.5 rounded border text-[10px] font-heading font-extrabold ${cor.pill}`}
-                      >
-                        -{fmtPctCurto(fx.penalidadePct)}
-                      </span>
-                    );
-                  })}
+                <div className="space-y-1 tabular">
+                  <div className="flex flex-wrap gap-1">
+                    {item.faixasBonus.map((fx, idx) => {
+                      const cor =
+                        NIVEL_CORES_BONUS[
+                          Math.min(idx, NIVEL_CORES_BONUS.length - 1)
+                        ];
+                      return (
+                        <span
+                          key={`${item.key}-bp-${idx}`}
+                          title={`Bônus ${fx.label} → +${fmtPctCurto(fx.bonusPct)}`}
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-heading font-extrabold ${cor.pill}`}
+                        >
+                          +{fmtPctCurto(fx.bonusPct)}
+                        </span>
+                      );
+                    })}
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {item.faixas.map((fx, idx) => {
+                      const cor =
+                        NIVEL_CORES_FAIXA[
+                          Math.min(idx, NIVEL_CORES_FAIXA.length - 1)
+                        ];
+                      return (
+                        <span
+                          key={`${item.key}-p-${idx}`}
+                          title={`Desconto ${fx.label} → -${fmtPctCurto(fx.penalidadePct)}`}
+                          className={`px-1.5 py-0.5 rounded border text-[10px] font-heading font-extrabold ${cor.pill}`}
+                        >
+                          -{fmtPctCurto(fx.penalidadePct)}
+                        </span>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 <button
@@ -1161,7 +1429,7 @@ export function RegrasFontesView({
                   }
                   className="w-full h-7 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-heading font-bold text-slate-700 dark:text-slate-200 hover:border-[#009944] inline-flex items-center justify-center gap-1 cursor-pointer"
                 >
-                  <span>{aberto ? "Ocultar Faixas" : "Ver / Editar Faixas"}</span>
+                  <span>{aberto ? "Ocultar Faixas" : "Ver / Editar Faixas (+/-)"}</span>
                   {aberto ? (
                     <ChevronUp className="w-3 h-3" />
                   ) : (
@@ -1170,58 +1438,120 @@ export function RegrasFontesView({
                 </button>
 
                 {aberto && (
-                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-1.5 tabular">
-                    {item.faixas.map((fx, idx) => (
-                      <div
-                        key={`${item.key}-row-${idx}`}
-                        className="flex items-center justify-between gap-1 text-[11px]"
-                      >
-                        {fx.limite !== null ? (
-                          <div className="flex items-center gap-1">
-                            <span className="text-slate-500">
-                              {item.direcao === "maior" ? "≥" : "≤"}
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-700 space-y-2.5 tabular">
+                    <div className="space-y-1">
+                      <div className="text-[10px] font-heading font-extrabold uppercase text-[#007a36] dark:text-emerald-300">
+                        Bônus (+% acima da meta)
+                      </div>
+                      {item.faixasBonus.map((fx, idx) => (
+                        <div
+                          key={`${item.key}-brow-${idx}`}
+                          className="flex items-center justify-between gap-1 text-[11px]"
+                        >
+                          {fx.limite !== null ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-slate-500">
+                                {item.direcao === "maior" ? "≤" : "≥"}
+                              </span>
+                              <input
+                                type="number"
+                                step={item.step}
+                                value={fx.limite}
+                                onChange={(e) =>
+                                  atualizarFaixaBonusQualidade(item, idx, {
+                                    limite: Number(e.target.value),
+                                  })
+                                }
+                                className="w-14 h-6 px-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                              />
+                              <span className="text-slate-400">%</span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-[#007a36] dark:text-emerald-300">
+                              {fx.label}
                             </span>
+                          )}
+
+                          <div className="flex items-center gap-0.5">
+                            <span className="font-bold text-[#009944]">+</span>
                             <input
                               type="number"
-                              step={item.step}
-                              value={fx.limite}
+                              step="1"
+                              min={0}
+                              max={100}
+                              value={fx.bonusPct}
                               onChange={(e) =>
-                                atualizarFaixaQualidade(item, idx, {
-                                  limite: Number(e.target.value),
+                                atualizarFaixaBonusQualidade(item, idx, {
+                                  bonusPct: Math.max(
+                                    0,
+                                    Math.min(100, Number(e.target.value) || 0)
+                                  ),
                                 })
                               }
-                              className="w-14 h-6 px-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                              className="w-12 h-6 px-1 rounded border border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900 text-right font-black text-[#007a36] dark:text-emerald-300"
                             />
                             <span className="text-slate-400">%</span>
                           </div>
-                        ) : (
-                          <span className="font-bold text-red-600 dark:text-red-400">
-                            {fx.label}
-                          </span>
-                        )}
-
-                        <div className="flex items-center gap-0.5">
-                          <span className="font-bold text-rose-600">-</span>
-                          <input
-                            type="number"
-                            step="1"
-                            min={0}
-                            max={100}
-                            value={fx.penalidadePct}
-                            onChange={(e) =>
-                              atualizarFaixaQualidade(item, idx, {
-                                penalidadePct: Math.max(
-                                  0,
-                                  Math.min(100, Number(e.target.value) || 0)
-                                ),
-                              })
-                            }
-                            className="w-12 h-6 px-1 rounded border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-right font-black text-rose-700 dark:text-rose-300"
-                          />
-                          <span className="text-slate-400">%</span>
                         </div>
+                      ))}
+                    </div>
+
+                    <div className="space-y-1 pt-1.5 border-t border-slate-200/70 dark:border-slate-800">
+                      <div className="text-[10px] font-heading font-extrabold uppercase text-rose-700 dark:text-rose-300">
+                        Desconto (-% abaixo da meta)
                       </div>
-                    ))}
+                      {item.faixas.map((fx, idx) => (
+                        <div
+                          key={`${item.key}-row-${idx}`}
+                          className="flex items-center justify-between gap-1 text-[11px]"
+                        >
+                          {fx.limite !== null ? (
+                            <div className="flex items-center gap-1">
+                              <span className="text-slate-500">
+                                {item.direcao === "maior" ? "≥" : "≤"}
+                              </span>
+                              <input
+                                type="number"
+                                step={item.step}
+                                value={fx.limite}
+                                onChange={(e) =>
+                                  atualizarFaixaQualidade(item, idx, {
+                                    limite: Number(e.target.value),
+                                  })
+                                }
+                                className="w-14 h-6 px-1 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-right font-bold"
+                              />
+                              <span className="text-slate-400">%</span>
+                            </div>
+                          ) : (
+                            <span className="font-bold text-red-600 dark:text-red-400">
+                              {fx.label}
+                            </span>
+                          )}
+
+                          <div className="flex items-center gap-0.5">
+                            <span className="font-bold text-rose-600">-</span>
+                            <input
+                              type="number"
+                              step="1"
+                              min={0}
+                              max={100}
+                              value={fx.penalidadePct}
+                              onChange={(e) =>
+                                atualizarFaixaQualidade(item, idx, {
+                                  penalidadePct: Math.max(
+                                    0,
+                                    Math.min(100, Number(e.target.value) || 0)
+                                  ),
+                                })
+                              }
+                              className="w-12 h-6 px-1 rounded border border-rose-300 dark:border-rose-800 bg-white dark:bg-slate-900 text-right font-black text-rose-700 dark:text-rose-300"
+                            />
+                            <span className="text-slate-400">%</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

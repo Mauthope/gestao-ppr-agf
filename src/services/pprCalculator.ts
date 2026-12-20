@@ -1,4 +1,8 @@
 import {
+  FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE,
+  FAIXAS_BONUS_QUALIDADE_AUDITORIAS,
+  FAIXAS_BONUS_QUALIDADE_PRODUCAO,
+  FAIXAS_BONUS_QUALIDADE_RECLAMACAO,
   FAIXAS_QUALIDADE_ASSIDUIDADE,
   FAIXAS_QUALIDADE_AUDITORIAS,
   FAIXAS_QUALIDADE_PRODUCAO,
@@ -7,10 +11,12 @@ import {
 import type {
   ApontamentoFormularioHoras,
   AvaliacaoFonteResultado,
+  FaixaBonusIndicador,
   FaixaEficiencia,
   FaixaPenalidadeIndicador,
   FonteMeta,
   FunilPortasResumo,
+  NivelBonusIndicador,
   NivelSeveridadePenalidade,
   PPRDatabaseState,
   ResultadoLiderGeral,
@@ -312,6 +318,20 @@ export function obterPenalidadeMaximaFonte(fonte: Pick<FonteMeta, "penalidadePct
   return Number(Math.max(0, Number(fonte.penalidadePct) || 0).toFixed(2));
 }
 
+export function obterBonusMaximoFonte(
+  fonte: Pick<FonteMeta, "bonusPct" | "faixasBonus"> & { penalidadePct?: number }
+): number {
+  if (fonte.faixasBonus && fonte.faixasBonus.length > 0) {
+    const maxFaixa = Math.max(
+      ...fonte.faixasBonus.map((f) => Math.max(0, Number(f.bonusPct) || 0))
+    );
+    return Number(maxFaixa.toFixed(2));
+  }
+  return Number(
+    Math.max(0, Number(fonte.bonusPct ?? fonte.penalidadePct ?? 20) || 0).toFixed(2)
+  );
+}
+
 function severidadePorIndice(
   idx: number,
   total: number,
@@ -332,20 +352,43 @@ function severidadePorIndice(
   return "critico";
 }
 
+function nivelBonusPorIndice(
+  idx: number,
+  total: number,
+  bonusPct: number
+): NivelBonusIndicador {
+  if (bonusPct <= 0) return "neutro";
+  if (total >= 5) {
+    if (idx === 0) return "bom";
+    if (idx === 1) return "otimo";
+    if (idx === 2) return "destaque";
+    if (idx === 3) return "excelente";
+    return "maximo";
+  }
+  if (bonusPct <= 5) return "bom";
+  if (bonusPct <= 8) return "otimo";
+  if (bonusPct <= 12) return "destaque";
+  if (bonusPct <= 18) return "excelente";
+  return "maximo";
+}
+
 /**
- * Avalia um indicador na escala progressiva:
- * - Se atingiu metaAlvo: 0% de perda ("Meta atingida")
- * - Caso contrário, percorre faixasPenalidade da mais branda para a crítica (-5% -> -7,5% -> -10% -> -15% -> -20%)
- * - Se não houver faixas configuradas (legado), aplica fonte.penalidadePct fixo.
+ * Avalia um indicador na escala simétrica progressiva:
+ * - Na meta exata (valorApurado === metaAlvo): 0% de variação ("Na meta (0%)")
+ * - Pior que a meta: percorre faixasPenalidade da mais branda até a crítica (-5% -> -20% / -25%)
+ * - Melhor que a meta: percorre faixasBonus da inicial até a máxima (+5% -> +20% / +25%)
  */
-export function avaliarFaixaPenalidadeIndicador(
+export function avaliarIndicadorProgressivo(
   fonte: FonteMeta,
   valorApurado: number
 ): {
   atingiuMeta: boolean;
+  status: "bonificado" | "ok" | "penalizado";
   penalidadePct: number;
+  bonusPct: number;
   faixaAtingidaLabel: string;
   nivelSeveridade: NivelSeveridadePenalidade;
+  nivelBonus: NivelBonusIndicador;
 } {
   const eps = 1e-6;
   const atingiuMeta =
@@ -353,73 +396,145 @@ export function avaliarFaixaPenalidadeIndicador(
       ? valorApurado <= fonte.metaAlvo + eps
       : valorApurado >= fonte.metaAlvo - eps;
 
-  if (atingiuMeta) {
-    return {
-      atingiuMeta: true,
-      penalidadePct: 0,
-      faixaAtingidaLabel: "Meta atingida",
-      nivelSeveridade: "ok",
-    };
-  }
+  if (!atingiuMeta) {
+    const faixas = fonte.faixasPenalidade;
+    if (!faixas || faixas.length === 0) {
+      const pct = Math.max(0, Number(fonte.penalidadePct) || 0);
+      return {
+        atingiuMeta: false,
+        status: pct > 0 ? "penalizado" : "ok",
+        penalidadePct: pct,
+        bonusPct: 0,
+        faixaAtingidaLabel: pct > 0 ? "Fora da meta" : "Na meta (0%)",
+        nivelSeveridade: severidadePorIndice(0, 1, pct),
+        nivelBonus: "neutro",
+      };
+    }
 
-  const faixas = fonte.faixasPenalidade;
-  if (!faixas || faixas.length === 0) {
-    const pct = Math.max(0, Number(fonte.penalidadePct) || 0);
+    const comLimite: FaixaPenalidadeIndicador[] = faixas
+      .filter((f) => f.limite !== null)
+      .sort((a, b) =>
+        fonte.direcao === "maior"
+          ? (b.limite as number) - (a.limite as number)
+          : (a.limite as number) - (b.limite as number)
+      );
+    const semLimite = faixas.filter((f) => f.limite === null);
+    const ordenadas = [...comLimite, ...semLimite];
+
+    for (let idx = 0; idx < ordenadas.length; idx++) {
+      const fx = ordenadas[idx];
+      const entrou =
+        fx.limite === null
+          ? true
+          : fonte.direcao === "maior"
+            ? valorApurado >= fx.limite - eps
+            : valorApurado <= fx.limite + eps;
+
+      if (entrou) {
+        const pct = Math.max(0, Number(fx.penalidadePct) || 0);
+        return {
+          atingiuMeta: false,
+          status: pct > 0 ? "penalizado" : "ok",
+          penalidadePct: pct,
+          bonusPct: 0,
+          faixaAtingidaLabel: fx.label || "Fora da meta",
+          nivelSeveridade: severidadePorIndice(idx, ordenadas.length, pct),
+          nivelBonus: "neutro",
+        };
+      }
+    }
+
+    const ultima = ordenadas[ordenadas.length - 1];
+    const pct = Math.max(0, Number(ultima?.penalidadePct ?? fonte.penalidadePct) || 0);
     return {
       atingiuMeta: false,
+      status: pct > 0 ? "penalizado" : "ok",
       penalidadePct: pct,
-      faixaAtingidaLabel: "Fora da meta",
-      nivelSeveridade: severidadePorIndice(0, 1, pct),
+      bonusPct: 0,
+      faixaAtingidaLabel: ultima?.label || "Crítico",
+      nivelSeveridade: "critico",
+      nivelBonus: "neutro",
     };
   }
 
-  // Garante ordenação resiliente: faixas com limite da mais branda para a mais severa, e limite === null por último
-  const comLimite: FaixaPenalidadeIndicador[] = faixas
+  const superouMeta =
+    fonte.direcao === "maior"
+      ? valorApurado > fonte.metaAlvo + eps
+      : valorApurado < fonte.metaAlvo - eps;
+
+  if (!superouMeta || !fonte.faixasBonus || fonte.faixasBonus.length === 0) {
+    return {
+      atingiuMeta: true,
+      status: "ok",
+      penalidadePct: 0,
+      bonusPct: 0,
+      faixaAtingidaLabel: "Na meta (0%)",
+      nivelSeveridade: "ok",
+      nivelBonus: "neutro",
+    };
+  }
+
+  const comLimiteBonus: FaixaBonusIndicador[] = fonte.faixasBonus
     .filter((f) => f.limite !== null)
     .sort((a, b) =>
       fonte.direcao === "maior"
-        ? (b.limite as number) - (a.limite as number)
-        : (a.limite as number) - (b.limite as number)
+        ? (a.limite as number) - (b.limite as number)
+        : (b.limite as number) - (a.limite as number)
     );
-  const semLimite = faixas.filter((f) => f.limite === null);
-  const ordenadas = [...comLimite, ...semLimite];
+  const semLimiteBonus = fonte.faixasBonus.filter((f) => f.limite === null);
+  const ordenadasBonus = [...comLimiteBonus, ...semLimiteBonus];
 
-  for (let idx = 0; idx < ordenadas.length; idx++) {
-    const fx = ordenadas[idx];
+  for (let idx = 0; idx < ordenadasBonus.length; idx++) {
+    const fx = ordenadasBonus[idx];
     const entrou =
       fx.limite === null
         ? true
         : fonte.direcao === "maior"
-          ? valorApurado >= fx.limite - eps
-          : valorApurado <= fx.limite + eps;
+          ? valorApurado <= fx.limite + eps
+          : valorApurado >= fx.limite - eps;
 
     if (entrou) {
-      const pct = Math.max(0, Number(fx.penalidadePct) || 0);
+      const pct = Math.max(0, Number(fx.bonusPct) || 0);
       return {
-        atingiuMeta: false,
-        penalidadePct: pct,
-        faixaAtingidaLabel: fx.label || "Fora da meta",
-        nivelSeveridade: severidadePorIndice(idx, ordenadas.length, pct),
+        atingiuMeta: true,
+        status: pct > 0 ? "bonificado" : "ok",
+        penalidadePct: 0,
+        bonusPct: pct,
+        faixaAtingidaLabel: fx.label || "Acima da meta",
+        nivelSeveridade: "ok",
+        nivelBonus: nivelBonusPorIndice(idx, ordenadasBonus.length, pct),
       };
     }
   }
 
-  // Fallback para a última faixa (caso todas tenham limite e o valor ultrapasse todas)
-  const ultima = ordenadas[ordenadas.length - 1];
-  const pct = Math.max(0, Number(ultima?.penalidadePct ?? fonte.penalidadePct) || 0);
+  const ultimaBonus = ordenadasBonus[ordenadasBonus.length - 1];
+  const pctBonus = Math.max(
+    0,
+    Number(ultimaBonus?.bonusPct ?? fonte.bonusPct ?? 0) || 0
+  );
   return {
-    atingiuMeta: false,
-    penalidadePct: pct,
-    faixaAtingidaLabel: ultima?.label || "Crítico",
-    nivelSeveridade: "critico",
+    atingiuMeta: true,
+    status: pctBonus > 0 ? "bonificado" : "ok",
+    penalidadePct: 0,
+    bonusPct: pctBonus,
+    faixaAtingidaLabel: ultimaBonus?.label || "Máximo",
+    nivelSeveridade: "ok",
+    nivelBonus: pctBonus > 0 ? "maximo" : "neutro",
   };
 }
 
+export function avaliarFaixaPenalidadeIndicador(
+  fonte: FonteMeta,
+  valorApurado: number
+) {
+  return avaliarIndicadorProgressivo(fonte, valorApurado);
+}
+
 /**
- * Avalia os indicadores complementares com escala progressiva:
- * - Se bater a metaAlvo: 0% de perda (não acrescenta nem tira valor)
- * - Se NÃO bater a metaAlvo: aplica o desconto da faixa atingida (ex: -5%, -7,5%, -10%, -15%, -20%)
- * - Soma todas as perdas com teto global de 100% (5 × -20% = -100% -> prêmio zerado em R$ 0,00).
+ * Avalia o conjunto de indicadores na escala simétrica progressiva (-100% zera até +100% dobra):
+ * - Meta exata: 0%
+ * - Pior que a meta: soma descontos com teto global (padrão -100% -> R$ 0,00)
+ * - Melhor que a meta: soma bônus com teto global (padrão +100% -> 2 × Prêmio Base)
  */
 export function avaliarConjuntoIndicadores(params: {
   entradas: Array<{
@@ -429,29 +544,40 @@ export function avaliarConjuntoIndicadores(params: {
   }>;
   premioBase: number;
   tetoPenalidadePct: number;
+  tetoBonusPct?: number;
 }): {
   avaliacoes: AvaliacaoFonteResultado[];
   somaBrutaPenalidadePct: number;
   penalidadeAplicadaPct: number;
   tetoPenalidadeAtingido: boolean;
   valorPenalidadeTotal: number;
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  tetoBonusAtingido: boolean;
+  valorBonusTotal: number;
+  saldoIndicadoresPct: number;
+  valorSaldoIndicadores: number;
   premioFinal: number;
 } {
-  const { entradas, premioBase, tetoPenalidadePct } = params;
+  const { entradas, premioBase, tetoPenalidadePct, tetoBonusPct = 100 } = params;
   const eps = 1e-6;
-  const teto = Math.max(0, Math.min(100, tetoPenalidadePct));
+  const tetoPen = Math.max(0, Math.min(100, tetoPenalidadePct));
+  const tetoBon = Math.max(0, Math.min(100, tetoBonusPct));
 
   const preliminares = entradas.map(({ fonte, valorApurado, usandoAutomatico }) => {
     const valorArred = Number(valorApurado.toFixed(2));
-    const resFaixa = avaliarFaixaPenalidadeIndicador(fonte, valorArred);
+    const resFaixa = avaliarIndicadorProgressivo(fonte, valorArred);
     return {
       fonte,
       valorApurado: valorArred,
       usandoAutomatico,
       atingiuMeta: resFaixa.atingiuMeta,
+      status: resFaixa.status,
       faixaAtingidaLabel: resFaixa.faixaAtingidaLabel,
       nivelSeveridade: resFaixa.nivelSeveridade,
+      nivelBonus: resFaixa.nivelBonus,
       penalidadeBrutaPct: resFaixa.penalidadePct,
+      bonusBrutoPct: resFaixa.bonusPct,
     };
   });
 
@@ -460,28 +586,56 @@ export function avaliarConjuntoIndicadores(params: {
       .reduce((acc, item) => acc + item.penalidadeBrutaPct, 0)
       .toFixed(2)
   );
-  const penalidadeAplicadaPct = Math.min(teto, somaBrutaPenalidadePct);
-  const tetoPenalidadeAtingido = somaBrutaPenalidadePct > teto + eps;
-  const fatorTeto =
+  const penalidadeAplicadaPct = Math.min(tetoPen, somaBrutaPenalidadePct);
+  const tetoPenalidadeAtingido = somaBrutaPenalidadePct > tetoPen + eps;
+  const fatorTetoPen =
     somaBrutaPenalidadePct > 0 && tetoPenalidadeAtingido
       ? penalidadeAplicadaPct / somaBrutaPenalidadePct
       : 1;
-
   const valorPenalidadeTotal = Number(
     (premioBase * (penalidadeAplicadaPct / 100)).toFixed(2)
   );
 
+  const somaBrutaBonusPct = Number(
+    preliminares
+      .reduce((acc, item) => acc + item.bonusBrutoPct, 0)
+      .toFixed(2)
+  );
+  const bonusAplicadoPct = Math.min(tetoBon, somaBrutaBonusPct);
+  const tetoBonusAtingido = somaBrutaBonusPct > tetoBon + eps;
+  const fatorTetoBon =
+    somaBrutaBonusPct > 0 && tetoBonusAtingido
+      ? bonusAplicadoPct / somaBrutaBonusPct
+      : 1;
+  const valorBonusTotal = Number(
+    (premioBase * (bonusAplicadoPct / 100)).toFixed(2)
+  );
+
   const avaliacoes: AvaliacaoFonteResultado[] = preliminares.map((item) => {
-    const pctEfetivo =
+    const penPctEfetivo =
       item.penalidadeBrutaPct > 0
-        ? Number((item.penalidadeBrutaPct * fatorTeto).toFixed(2))
+        ? Number((item.penalidadeBrutaPct * fatorTetoPen).toFixed(2))
         : 0;
-    const valReais =
-      pctEfetivo > 0 && premioBase > 0
+    const penValReais =
+      penPctEfetivo > 0 && premioBase > 0
         ? Number(
-            (premioBase * ((item.penalidadeBrutaPct * fatorTeto) / 100)).toFixed(2)
+            (premioBase * ((item.penalidadeBrutaPct * fatorTetoPen) / 100)).toFixed(2)
           )
         : 0;
+
+    const bonPctEfetivo =
+      item.bonusBrutoPct > 0
+        ? Number((item.bonusBrutoPct * fatorTetoBon).toFixed(2))
+        : 0;
+    const bonValReais =
+      bonPctEfetivo > 0 && premioBase > 0
+        ? Number(
+            (premioBase * ((item.bonusBrutoPct * fatorTetoBon) / 100)).toFixed(2)
+          )
+        : 0;
+
+    const variacaoLiquidaPct = Number((bonPctEfetivo - penPctEfetivo).toFixed(2));
+    const valorVariacaoLiquidaReais = Number((bonValReais - penValReais).toFixed(2));
 
     return {
       fonte: item.fonte,
@@ -490,14 +644,19 @@ export function avaliarConjuntoIndicadores(params: {
       atingiuMeta: item.atingiuMeta,
       faixaAtingidaLabel: item.faixaAtingidaLabel,
       nivelSeveridade: item.nivelSeveridade,
+      nivelBonus: item.nivelBonus,
       penalidadeBrutaPct: item.penalidadeBrutaPct,
-      penalidadeAplicadaPct: pctEfetivo,
-      valorPenalidadeReais: valReais,
-      status: item.atingiuMeta ? "ok" : "penalizado",
+      penalidadeAplicadaPct: penPctEfetivo,
+      valorPenalidadeReais: penValReais,
+      bonusBrutoPct: item.bonusBrutoPct,
+      bonusAplicadoPct: bonPctEfetivo,
+      valorBonusReais: bonValReais,
+      variacaoLiquidaPct,
+      valorVariacaoLiquidaReais,
+      status: item.status,
     };
   });
 
-  // Ajuste de centavo residual para a soma das notas fechar exatamente com valorPenalidadeTotal
   if (valorPenalidadeTotal > 0) {
     const somaNotas = Number(
       avaliacoes.reduce((acc, a) => acc + a.valorPenalidadeReais, 0).toFixed(2)
@@ -513,18 +672,53 @@ export function avaliarConjuntoIndicadores(params: {
         }
       });
       if (idxMaior >= 0) {
+        const novoPen = Number((avaliacoes[idxMaior].valorPenalidadeReais + diff).toFixed(2));
         avaliacoes[idxMaior] = {
           ...avaliacoes[idxMaior],
-          valorPenalidadeReais: Number(
-            (avaliacoes[idxMaior].valorPenalidadeReais + diff).toFixed(2)
+          valorPenalidadeReais: novoPen,
+          valorVariacaoLiquidaReais: Number(
+            (avaliacoes[idxMaior].valorBonusReais - novoPen).toFixed(2)
           ),
         };
       }
     }
   }
 
+  if (valorBonusTotal > 0) {
+    const somaBonus = Number(
+      avaliacoes.reduce((acc, a) => acc + a.valorBonusReais, 0).toFixed(2)
+    );
+    const diff = Number((valorBonusTotal - somaBonus).toFixed(2));
+    if (diff !== 0 && Math.abs(diff) <= 0.1) {
+      let idxMaior = -1;
+      let maior = -1;
+      avaliacoes.forEach((a, idx) => {
+        if (a.valorBonusReais > maior) {
+          maior = a.valorBonusReais;
+          idxMaior = idx;
+        }
+      });
+      if (idxMaior >= 0) {
+        const novoBon = Number((avaliacoes[idxMaior].valorBonusReais + diff).toFixed(2));
+        avaliacoes[idxMaior] = {
+          ...avaliacoes[idxMaior],
+          valorBonusReais: novoBon,
+          valorVariacaoLiquidaReais: Number(
+            (novoBon - avaliacoes[idxMaior].valorPenalidadeReais).toFixed(2)
+          ),
+        };
+      }
+    }
+  }
+
+  const saldoIndicadoresPct = Number(
+    (bonusAplicadoPct - penalidadeAplicadaPct).toFixed(2)
+  );
+  const valorSaldoIndicadores = Number(
+    (valorBonusTotal - valorPenalidadeTotal).toFixed(2)
+  );
   const premioFinal = Number(
-    Math.max(0, premioBase - valorPenalidadeTotal).toFixed(2)
+    Math.max(0, premioBase + valorBonusTotal - valorPenalidadeTotal).toFixed(2)
   );
 
   return {
@@ -533,6 +727,12 @@ export function avaliarConjuntoIndicadores(params: {
     penalidadeAplicadaPct,
     tetoPenalidadeAtingido,
     valorPenalidadeTotal,
+    somaBrutaBonusPct,
+    bonusAplicadoPct,
+    tetoBonusAtingido,
+    valorBonusTotal,
+    saldoIndicadoresPct,
+    valorSaldoIndicadores,
     premioFinal,
   };
 }
@@ -673,11 +873,12 @@ export function calcularSetorLider(
     return { fonte, valorApurado, usandoAutomatico: usarAuto };
   });
 
-  // Na escala progressiva (0% a -20% por indicador), o desconto pode chegar até -100% (prêmio zerado)
+  // Na escala simétrica progressiva (-20% a +20% por indicador), pode zerar (-100%) ou dobrar (+100%)
   const resInd = avaliarConjuntoIndicadores({
     entradas: entradasIndicadores,
     premioBase: premioBaseProducao,
     tetoPenalidadePct: 100,
+    tetoBonusPct: 100,
   });
 
   return {
@@ -698,6 +899,12 @@ export function calcularSetorLider(
     penalidadeAplicadaPct: resInd.penalidadeAplicadaPct,
     tetoPenalidadeAtingido: resInd.tetoPenalidadeAtingido,
     valorPenalidadeIndicadores: resInd.valorPenalidadeTotal,
+    somaBrutaBonusPct: resInd.somaBrutaBonusPct,
+    bonusAplicadoPct: resInd.bonusAplicadoPct,
+    tetoBonusAtingido: resInd.tetoBonusAtingido,
+    valorBonusIndicadores: resInd.valorBonusTotal,
+    saldoIndicadoresPct: resInd.saldoIndicadoresPct,
+    valorSaldoIndicadores: resInd.valorSaldoIndicadores,
     premioFinal: resInd.premioFinal,
   };
 }
@@ -813,6 +1020,8 @@ export function calcularLiderQualidade(
         metaAlvo: cfg.metaProducaoFabricaPct,
         penalidadePct: cfg.penalidadeProducaoPct,
         faixasPenalidade: cfg.faixasProducao ?? FAIXAS_QUALIDADE_PRODUCAO,
+        bonusPct: cfg.bonusProducaoPct ?? 25,
+        faixasBonus: cfg.faixasBonusProducao ?? FAIXAS_BONUS_QUALIDADE_PRODUCAO,
         origemDados: "manual",
       },
       valorApurado: eficienciaLiquidaPlantaPct,
@@ -827,6 +1036,8 @@ export function calcularLiderQualidade(
         metaAlvo: cfg.metaReclamacaoPct,
         penalidadePct: cfg.penalidadeReclamacaoPct,
         faixasPenalidade: cfg.faixasReclamacao ?? FAIXAS_QUALIDADE_RECLAMACAO,
+        bonusPct: cfg.bonusReclamacaoPct ?? 25,
+        faixasBonus: cfg.faixasBonusReclamacao ?? FAIXAS_BONUS_QUALIDADE_RECLAMACAO,
         origemDados: "manual",
       },
       valorApurado: cfg.reclamacaoClientePct,
@@ -841,6 +1052,8 @@ export function calcularLiderQualidade(
         metaAlvo: cfg.metaAuditoriasPct,
         penalidadePct: cfg.penalidadeAuditoriasPct,
         faixasPenalidade: cfg.faixasAuditorias ?? FAIXAS_QUALIDADE_AUDITORIAS,
+        bonusPct: cfg.bonusAuditoriasPct ?? 25,
+        faixasBonus: cfg.faixasBonusAuditorias ?? FAIXAS_BONUS_QUALIDADE_AUDITORIAS,
         origemDados: "manual",
       },
       valorApurado: cfg.auditoriasRncPct,
@@ -855,6 +1068,8 @@ export function calcularLiderQualidade(
         metaAlvo: cfg.metaAssiduidadePct,
         penalidadePct: cfg.penalidadeAssiduidadePct,
         faixasPenalidade: cfg.faixasAssiduidade ?? FAIXAS_QUALIDADE_ASSIDUIDADE,
+        bonusPct: cfg.bonusAssiduidadePct ?? 25,
+        faixasBonus: cfg.faixasBonusAssiduidade ?? FAIXAS_BONUS_QUALIDADE_ASSIDUIDADE,
         origemDados: "manual",
       },
       valorApurado: cfg.faltasAtrasosPessoalPct,
@@ -866,6 +1081,7 @@ export function calcularLiderQualidade(
     entradas: entradasQualidade,
     premioBase: premioBaseQualidade,
     tetoPenalidadePct: 100,
+    tetoBonusPct: 100,
   });
 
   return {
@@ -885,6 +1101,12 @@ export function calcularLiderQualidade(
     penalidadeAplicadaPct: resInd.penalidadeAplicadaPct,
     tetoPenalidadeAtingido: resInd.tetoPenalidadeAtingido,
     valorPenalidadeIndicadores: resInd.valorPenalidadeTotal,
+    somaBrutaBonusPct: resInd.somaBrutaBonusPct,
+    bonusAplicadoPct: resInd.bonusAplicadoPct,
+    tetoBonusAtingido: resInd.tetoBonusAtingido,
+    valorBonusIndicadores: resInd.valorBonusTotal,
+    saldoIndicadoresPct: resInd.saldoIndicadoresPct,
+    valorSaldoIndicadores: resInd.valorSaldoIndicadores,
     premioFinal: resInd.premioFinal,
   };
 }
@@ -962,6 +1184,7 @@ export function calcularLiderGeral(
     entradas: entradasPlanta,
     premioBase: premioBaseProducao,
     tetoPenalidadePct: 100,
+    tetoBonusPct: 100,
   });
 
   return {
@@ -975,6 +1198,12 @@ export function calcularLiderGeral(
     penalidadeAplicadaPct: resInd.penalidadeAplicadaPct,
     tetoPenalidadeAtingido: resInd.tetoPenalidadeAtingido,
     valorPenalidadeIndicadores: resInd.valorPenalidadeTotal,
+    somaBrutaBonusPct: resInd.somaBrutaBonusPct,
+    bonusAplicadoPct: resInd.bonusAplicadoPct,
+    tetoBonusAtingido: resInd.tetoBonusAtingido,
+    valorBonusIndicadores: resInd.valorBonusTotal,
+    saldoIndicadoresPct: resInd.saldoIndicadoresPct,
+    valorSaldoIndicadores: resInd.valorSaldoIndicadores,
     premioFinal: resInd.premioFinal,
   };
 }

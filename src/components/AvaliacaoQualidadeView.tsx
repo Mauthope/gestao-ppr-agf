@@ -11,7 +11,12 @@ import {
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
 import { formatBRL } from "@/lib/utils";
-import type { FonteMeta, NivelSeveridadePenalidade } from "@/types/ppr";
+import type {
+  AvaliacaoFonteResultado,
+  FonteMeta,
+  NivelBonusIndicador,
+  NivelSeveridadePenalidade,
+} from "@/types/ppr";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
 import { InfoTooltip } from "./ui/info-tooltip";
 
@@ -29,9 +34,9 @@ function estiloSeveridade(nivel: NivelSeveridadePenalidade): {
     case "ok":
       return {
         input:
-          "border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30 text-slate-900 dark:text-white",
+          "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900 text-slate-900 dark:text-white",
         badge:
-          "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+          "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
       };
     case "leve":
       return {
@@ -71,20 +76,82 @@ function estiloSeveridade(nivel: NivelSeveridadePenalidade): {
   }
 }
 
+function estiloBonus(nivel: NivelBonusIndicador): {
+  input: string;
+  badge: string;
+} {
+  switch (nivel) {
+    case "neutro":
+      return {
+        input:
+          "border-slate-300 bg-white dark:border-slate-700 dark:bg-slate-900 text-slate-900 dark:text-white",
+        badge:
+          "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
+      };
+    case "bom":
+      return {
+        input:
+          "border-emerald-300 bg-emerald-50/70 dark:border-emerald-700 dark:bg-emerald-950/30 text-emerald-950 dark:text-emerald-200",
+        badge:
+          "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
+      };
+    case "otimo":
+      return {
+        input:
+          "border-teal-400 bg-teal-50/80 dark:border-teal-700 dark:bg-teal-950/35 text-teal-950 dark:text-teal-200",
+        badge:
+          "bg-teal-100 text-teal-900 dark:bg-teal-950 dark:text-teal-200",
+      };
+    case "destaque":
+      return {
+        input:
+          "border-cyan-400 bg-cyan-50/80 dark:border-cyan-700 dark:bg-cyan-950/35 text-cyan-950 dark:text-cyan-200",
+        badge:
+          "bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200",
+      };
+    case "excelente":
+      return {
+        input:
+          "border-sky-400 bg-sky-50/80 dark:border-sky-700 dark:bg-sky-950/35 text-sky-950 dark:text-sky-200",
+        badge:
+          "bg-sky-100 text-sky-900 dark:bg-sky-950 dark:text-sky-200",
+      };
+    case "maximo":
+      return {
+        input:
+          "border-emerald-500 bg-emerald-100/80 dark:border-emerald-600 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100",
+        badge:
+          "bg-[#009944] text-white dark:bg-emerald-600 dark:text-white",
+      };
+  }
+}
+
+function resolverEstiloCelula(av?: AvaliacaoFonteResultado) {
+  if (!av) return estiloSeveridade("ok");
+  if (av.status === "bonificado") return estiloBonus(av.nivelBonus);
+  return estiloSeveridade(av.nivelSeveridade);
+}
+
 function fmtPct(v: number): string {
   return Number.isInteger(v) ? `${v}%` : `${v.toFixed(1).replace(".", ",")}%`;
 }
 
 function resumoTabelaFaixasTexto(fonte: FonteMeta): string {
   const op = fonte.direcao === "menor" ? "≤" : "≥";
-  const base = `Meta ${op} ${fonte.metaAlvo}${fonte.unidade} = 0% de perda.`;
-  if (!fonte.faixasPenalidade || fonte.faixasPenalidade.length === 0) {
-    return `${base} Fora da meta: -${fonte.penalidadePct}%.`;
-  }
-  const partes = fonte.faixasPenalidade.map(
-    (fx) => `${fx.label}: -${fmtPct(fx.penalidadePct)}`
-  );
-  return `${base} Faixas: ${partes.join(" | ")}.`;
+  const base = `Na meta ${op} ${fonte.metaAlvo}${fonte.unidade} = 0%.`;
+  const bonusStr =
+    fonte.faixasBonus && fonte.faixasBonus.length > 0
+      ? ` Acima (Bônus): ${fonte.faixasBonus
+          .map((fx) => `${fx.label}: +${fmtPct(fx.bonusPct)}`)
+          .join(" | ")}.`
+      : "";
+  const penStr =
+    fonte.faixasPenalidade && fonte.faixasPenalidade.length > 0
+      ? ` Abaixo (Desconto): ${fonte.faixasPenalidade
+          .map((fx) => `${fx.label}: -${fmtPct(fx.penalidadePct)}`)
+          .join(" | ")}.`
+      : ` Fora da meta: -${fonte.penalidadePct}%.`;
+  return `${base}${bonusStr}${penStr}`;
 }
 
 export function AvaliacaoQualidadeView({
@@ -147,17 +214,17 @@ export function AvaliacaoQualidadeView({
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
-                  Passo 3: Notas dos Indicadores Progressivos &amp; Qualidade ({cfg.liderNome})
+                  Passo 3: Notas dos Indicadores Simétricos &amp; Qualidade ({cfg.liderNome})
                 </h2>
                 <InfoTooltip
-                  title="Como funciona o Desconto Progressivo?"
-                  text="Se o setor BATER a meta do indicador = 0% de perda. Se ficar um pouco abaixo, perde pouco (-5%). Quanto mais baixa a nota, maior o degrau (-7,5%, -10%, -15% até -20%). Se atingir -20% nos 5 indicadores (-100%), o prêmio zera (R$ 0,00)."
+                  title="Desconto (-20%) e Aumento (+20%) Progressivos"
+                  text="Na meta exata = 0%. Abaixo da meta desconta (-5% até -20%, zerando em -100%). Acima da meta bonifica (+5% até +20%, dobrando o prêmio em +100%)."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
-                Preencha ou confira as notas abaixo. <strong>Verde = 0%</strong> •{" "}
-                <strong>Amarelo/Laranja = perda leve a moderada (-5% a -10%)</strong> •{" "}
-                <strong>Vermelho = perda grave/crítica (-15% a -20%)</strong>.
+                <strong>Na meta = 0%</strong> •{" "}
+                <strong className="text-[#007a36] dark:text-emerald-300">Acima da meta = Bônus (+5% a +20%, pode dobrar 2×)</strong> •{" "}
+                <strong className="text-rose-700 dark:text-rose-300">Abaixo da meta = Desconto (-5% a -20%, pode zerar)</strong>.
               </p>
             </div>
           </div>
@@ -196,10 +263,10 @@ export function AvaliacaoQualidadeView({
             </div>
             <div>
               <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
-                Notas dos Indicadores por Setor (Escala Progressiva: 0% até -20% por indicador)
+                Notas dos Indicadores por Setor (Escala Simétrica: -20% a +20% por indicador)
               </h3>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Altere qualquer nota para ver o degrau de desconto atualizar na hora. Passe o mouse no ícone (i) da coluna para ver a tabela completa de faixas.
+                Altere qualquer nota para ver o degrau de bônus (+%) ou desconto (-%) atualizar na hora. Passe o mouse no ícone (i) da coluna para ver todas as faixas.
               </p>
             </div>
           </div>
@@ -226,8 +293,12 @@ export function AvaliacaoQualidadeView({
                       <div className="text-[9.5px] font-normal text-slate-300 mt-0.5 tabular">
                         Meta {op} {fonte.metaAlvo}
                         {fonte.unidade} •{" "}
-                        <span className="text-amber-300 font-bold">
-                          -{fmtPct(minPen)} a -{fmtPct(maxPen)}
+                        <span className="text-rose-300 font-bold">
+                          -{fmtPct(maxPen)}
+                        </span>
+                        {" / "}
+                        <span className="text-emerald-300 font-bold">
+                          +{fmtPct(fonte.bonusPct ?? maxPen)}
                         </span>
                       </div>
                     </th>
@@ -239,13 +310,18 @@ export function AvaliacaoQualidadeView({
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
               {resultadosSetores.map((r) => {
                 const { setor } = r;
-                const zerado = r.penalidadeAplicadaPct >= 100 - 1e-6;
+                const zerado = r.premioFinal <= 0.005 && r.penalidadeAplicadaPct >= 100 - 1e-6;
+                const dobrado = r.saldoIndicadoresPct >= 100 - 1e-6;
                 return (
                   <tr
                     key={setor.id}
                     data-tour={`linha-setor-${setor.id}`}
                     className={`bg-white dark:bg-slate-900/60 hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
-                      zerado ? "bg-red-50/50 dark:bg-red-950/20" : ""
+                      zerado
+                        ? "bg-red-50/50 dark:bg-red-950/20"
+                        : dobrado
+                          ? "bg-emerald-50/60 dark:bg-emerald-950/20"
+                          : ""
                     }`}
                   >
                     <td className="py-3 px-4">
@@ -268,7 +344,7 @@ export function AvaliacaoQualidadeView({
                         isQualidadeDireta ||
                         fonte.origemDados === "manual" ||
                         !av.usandoAutomatico;
-                      const estilo = estiloSeveridade(av.nivelSeveridade);
+                      const estilo = resolverEstiloCelula(av);
 
                       return (
                         <td
@@ -306,11 +382,19 @@ export function AvaliacaoQualidadeView({
 
                             <div className="flex flex-col gap-0.5">
                               <div className="flex items-center justify-between gap-1">
-                                {av.atingiuMeta ? (
+                                {av.status === "bonificado" ? (
+                                  <span
+                                    title={`Faixa bônus: ${av.faixaAtingidaLabel}`}
+                                    className={`px-2 py-0.5 rounded-full text-[10px] font-heading font-extrabold tabular ${estilo.badge}`}
+                                  >
+                                    +{fmtPct(av.bonusAplicadoPct)} (+
+                                    {formatBRL(av.valorBonusReais)})
+                                  </span>
+                                ) : av.status === "ok" ? (
                                   <span
                                     className={`px-2 py-0.5 rounded-full text-[10px] font-heading font-bold ${estilo.badge}`}
                                   >
-                                    OK (0%)
+                                    Na meta (0%)
                                   </span>
                                 ) : (
                                   <span
@@ -343,7 +427,7 @@ export function AvaliacaoQualidadeView({
                                   )}
                               </div>
 
-                              {!av.atingiuMeta && (
+                              {av.status !== "ok" && (
                                 <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular">
                                   Faixa: {av.faixaAtingidaLabel}
                                 </span>
@@ -367,11 +451,30 @@ export function AvaliacaoQualidadeView({
                             Final: R$ 0,00
                           </span>
                         </div>
-                      ) : r.penalidadeAplicadaPct > 0 ? (
+                      ) : dobrado ? (
+                        <div>
+                          <span className="inline-block px-2 py-0.5 rounded-full bg-[#009944] text-white text-[10px] font-heading font-black uppercase">
+                            Dobrado (+100%)
+                          </span>
+                          <span className="block font-heading font-black text-[#007a36] dark:text-emerald-300 mt-1">
+                            Final: {formatBRL(r.premioFinal)}
+                          </span>
+                        </div>
+                      ) : r.valorSaldoIndicadores > 0 ? (
+                        <div>
+                          <span className="font-heading font-black text-[#007a36] dark:text-emerald-300">
+                            +{fmtPct(r.saldoIndicadoresPct)} (+
+                            {formatBRL(r.valorSaldoIndicadores)})
+                          </span>
+                          <span className="block text-[11px] text-slate-700 dark:text-slate-200 font-bold mt-0.5">
+                            Final: {formatBRL(r.premioFinal)}
+                          </span>
+                        </div>
+                      ) : r.valorSaldoIndicadores < 0 ? (
                         <div>
                           <span className="font-heading font-black text-rose-600 dark:text-rose-400">
-                            -{fmtPct(r.penalidadeAplicadaPct)} (-
-                            {formatBRL(r.valorPenalidadeIndicadores)})
+                            {fmtPct(r.saldoIndicadoresPct)} (
+                            {formatBRL(r.valorSaldoIndicadores)})
                           </span>
                           <span className="block text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-0.5">
                             Final: {formatBRL(r.premioFinal)}
@@ -379,8 +482,8 @@ export function AvaliacaoQualidadeView({
                         </div>
                       ) : (
                         <div>
-                          <span className="font-heading font-black text-emerald-700 dark:text-emerald-300">
-                            0% de perda
+                          <span className="font-heading font-black text-slate-600 dark:text-slate-300">
+                            0% (Neutro)
                           </span>
                           <span className="block text-[11px] text-slate-600 dark:text-slate-300 font-bold mt-0.5">
                             Final: {formatBRL(r.premioFinal)}
@@ -405,7 +508,7 @@ export function AvaliacaoQualidadeView({
           <div className="lg:col-span-4 space-y-1.5">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
               <ShieldCheck className="w-3.5 h-3.5" />
-              LÍDER DA QUALIDADE • ESCALA PROGRESSIVA (ATÉ -25% CADA)
+              LÍDER DA QUALIDADE • ESCALA SIMÉTRICA (-25% A +25% CADA)
             </div>
             <div className="flex items-center gap-2">
               <h3 className="font-heading font-black text-lg text-slate-900 dark:text-white">
@@ -443,31 +546,40 @@ export function AvaliacaoQualidadeView({
 
           <div
             className={`lg:col-span-3 rounded-2xl border p-3.5 flex items-center justify-between gap-2 ${
-              kq.penalidadeAplicadaPct > 0
-                ? "bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
-                : "bg-emerald-50/60 dark:bg-emerald-950/30 border-emerald-200 dark:border-emerald-800/70"
+              kq.valorSaldoIndicadores > 0
+                ? "bg-emerald-50/75 dark:bg-emerald-950/35 border-emerald-300 dark:border-emerald-700"
+                : kq.valorSaldoIndicadores < 0
+                  ? "bg-rose-50/80 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800"
+                  : "bg-slate-50 dark:bg-slate-950/60 border-slate-200 dark:border-slate-800"
             }`}
           >
             <div>
               <div className="text-[11px] font-heading font-bold text-slate-600 dark:text-slate-300">
-                Desconto Progressivo
+                Saldo Progressivo (+/-)
               </div>
               <div className="text-xs tabular mt-1 font-bold">
-                {kq.penalidadeAplicadaPct > 0 ? (
+                {kq.saldoIndicadoresPct > 0 ? (
+                  <span className="text-[#007a36] dark:text-emerald-300">
+                    +{fmtPct(kq.saldoIndicadoresPct)}
+                    {kq.saldoIndicadoresPct >= 100 - 1e-6 ? " · Dobrado" : ""}
+                  </span>
+                ) : kq.saldoIndicadoresPct < 0 ? (
                   <span className="text-rose-700 dark:text-rose-300">
-                    -{fmtPct(kq.penalidadeAplicadaPct)}
+                    {fmtPct(kq.saldoIndicadoresPct)}
                   </span>
                 ) : (
-                  <span className="text-emerald-700 dark:text-emerald-400">
-                    0% (Todos em dia)
+                  <span className="text-slate-600 dark:text-slate-300">
+                    0% (Neutro)
                   </span>
                 )}
               </div>
             </div>
             <div className="font-heading font-black text-base tabular text-slate-900 dark:text-white">
-              {kq.valorPenalidadeIndicadores > 0
-                ? `-${formatBRL(kq.valorPenalidadeIndicadores)}`
-                : "R$ 0,00"}
+              {kq.valorSaldoIndicadores > 0
+                ? `+${formatBRL(kq.valorSaldoIndicadores)}`
+                : kq.valorSaldoIndicadores < 0
+                  ? `${formatBRL(kq.valorSaldoIndicadores)}`
+                  : "R$ 0,00"}
             </div>
           </div>
 
@@ -482,35 +594,37 @@ export function AvaliacaoQualidadeView({
           </div>
         </div>
 
-        {/* OS 4 INDICADORES PROGRESSIVOS (-5% A -25% CADA) DO GABRIEL */}
+        {/* OS 4 INDICADORES SIMÉTRICOS (-25% A +25% CADA) DO GABRIEL */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
           {/* 1. Eficiência Líquida da Fábrica (Auto) */}
           {(() => {
             const av0 = kq.avaliacoesFontes[0];
-            const est0 = estiloSeveridade(av0?.nivelSeveridade ?? "ok");
+            const est0 = resolverEstiloCelula(av0);
             return (
               <div className="rounded-2xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/30 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-heading font-extrabold text-slate-900 dark:text-white">
                     Eficiência da Fábrica
                   </span>
-                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                    -5% a -{cfg.penalidadeProducaoPct}%
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    -{cfg.penalidadeProducaoPct}% / +{cfg.bonusProducaoPct ?? 25}%
                   </span>
                 </div>
                 <div className="h-9 px-3 rounded-xl border border-cyan-200 dark:border-cyan-800 bg-white/80 dark:bg-slate-900 flex items-center justify-between font-heading font-black tabular">
                   <span>{kq.eficienciaLiquidaPlantaPct.toFixed(1).replace(".", ",")}%</span>
                   <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${est0.badge}`}>
-                    {av0?.atingiuMeta
-                      ? "OK (0%)"
-                      : `-${fmtPct(av0?.penalidadeAplicadaPct ?? 0)}`}
+                    {av0?.status === "bonificado"
+                      ? `+${fmtPct(av0.bonusAplicadoPct)}`
+                      : av0?.status === "penalizado"
+                        ? `-${fmtPct(av0.penalidadeAplicadaPct)}`
+                        : "Meta (0%)"}
                   </span>
                 </div>
                 <div className="flex items-center justify-between text-[10px] text-slate-500 tabular">
-                  <span>Meta ≥ {cfg.metaProducaoFabricaPct}% (auto)</span>
-                  {!av0?.atingiuMeta && (
+                  <span>Meta {cfg.metaProducaoFabricaPct}% (auto)</span>
+                  {av0 && av0.status !== "ok" && (
                     <span className="font-bold text-slate-600 dark:text-slate-300">
-                      {av0?.faixaAtingidaLabel}
+                      {av0.faixaAtingidaLabel}
                     </span>
                   )}
                 </div>
@@ -521,15 +635,15 @@ export function AvaliacaoQualidadeView({
           {/* 2. Reclamação Cliente */}
           {(() => {
             const av1 = kq.avaliacoesFontes[1];
-            const est1 = estiloSeveridade(av1?.nivelSeveridade ?? "ok");
+            const est1 = resolverEstiloCelula(av1);
             return (
               <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-heading font-extrabold text-slate-900 dark:text-white">
                     Reclamação Cliente
                   </span>
-                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                    -5% a -{cfg.penalidadeReclamacaoPct}%
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    -{cfg.penalidadeReclamacaoPct}% / +{cfg.bonusReclamacaoPct ?? 25}%
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -551,11 +665,13 @@ export function AvaliacaoQualidadeView({
                   <span className="font-bold text-slate-500">%</span>
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 tabular">
-                  <span>Meta ≤ {cfg.metaReclamacaoPct}%</span>
+                  <span>Meta {cfg.metaReclamacaoPct}%</span>
                   <span className={`px-1.5 py-0.5 rounded-full font-extrabold ${est1.badge}`}>
-                    {av1?.atingiuMeta
-                      ? "OK (0%)"
-                      : `-${fmtPct(av1?.penalidadeAplicadaPct ?? 0)}`}
+                    {av1?.status === "bonificado"
+                      ? `+${fmtPct(av1.bonusAplicadoPct)} (${av1.faixaAtingidaLabel})`
+                      : av1?.status === "penalizado"
+                        ? `-${fmtPct(av1.penalidadeAplicadaPct)}`
+                        : "Meta (0%)"}
                   </span>
                 </div>
               </div>
@@ -565,21 +681,21 @@ export function AvaliacaoQualidadeView({
           {/* 3. Auditorias em Dia */}
           {(() => {
             const av2 = kq.avaliacoesFontes[2];
-            const est2 = estiloSeveridade(av2?.nivelSeveridade ?? "ok");
+            const est2 = resolverEstiloCelula(av2);
             return (
               <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-heading font-extrabold text-slate-900 dark:text-white">
                     Auditorias em Dia
                   </span>
-                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                    -5% a -{cfg.penalidadeAuditoriasPct}%
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    -{cfg.penalidadeAuditoriasPct}% / +{cfg.bonusAuditoriasPct ?? 25}%
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
-                    step="5"
+                    step="1"
                     min={0}
                     max={100}
                     value={cfg.auditoriasRncPct}
@@ -596,11 +712,13 @@ export function AvaliacaoQualidadeView({
                   <span className="font-bold text-slate-500">%</span>
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 tabular">
-                  <span>Meta ≥ {cfg.metaAuditoriasPct}%</span>
+                  <span>Meta {cfg.metaAuditoriasPct}%</span>
                   <span className={`px-1.5 py-0.5 rounded-full font-extrabold ${est2.badge}`}>
-                    {av2?.atingiuMeta
-                      ? "OK (0%)"
-                      : `-${fmtPct(av2?.penalidadeAplicadaPct ?? 0)}`}
+                    {av2?.status === "bonificado"
+                      ? `+${fmtPct(av2.bonusAplicadoPct)} (${av2.faixaAtingidaLabel})`
+                      : av2?.status === "penalizado"
+                        ? `-${fmtPct(av2.penalidadeAplicadaPct)}`
+                        : "Meta (0%)"}
                   </span>
                 </div>
               </div>
@@ -610,21 +728,21 @@ export function AvaliacaoQualidadeView({
           {/* 4. Assiduidade Pessoal */}
           {(() => {
             const av3 = kq.avaliacoesFontes[3];
-            const est3 = estiloSeveridade(av3?.nivelSeveridade ?? "ok");
+            const est3 = resolverEstiloCelula(av3);
             return (
               <div className="rounded-2xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/40 dark:bg-slate-900/70 p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-1">
                   <span className="font-heading font-extrabold text-slate-900 dark:text-white">
                     Faltas / Atrasos Dele
                   </span>
-                  <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400">
-                    -5% a -{cfg.penalidadeAssiduidadePct}%
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    -{cfg.penalidadeAssiduidadePct}% / +{cfg.bonusAssiduidadePct ?? 25}%
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.25"
                     min={0}
                     value={cfg.faltasAtrasosPessoalPct}
                     onChange={(e) => {
@@ -640,11 +758,13 @@ export function AvaliacaoQualidadeView({
                   <span className="font-bold text-slate-500">%</span>
                 </div>
                 <div className="flex items-center justify-between gap-1 text-[10px] text-slate-500 tabular">
-                  <span>Meta ≤ {cfg.metaAssiduidadePct}%</span>
+                  <span>Meta {cfg.metaAssiduidadePct}%</span>
                   <span className={`px-1.5 py-0.5 rounded-full font-extrabold ${est3.badge}`}>
-                    {av3?.atingiuMeta
-                      ? "OK (0%)"
-                      : `-${fmtPct(av3?.penalidadeAplicadaPct ?? 0)}`}
+                    {av3?.status === "bonificado"
+                      ? `+${fmtPct(av3.bonusAplicadoPct)} (${av3.faixaAtingidaLabel})`
+                      : av3?.status === "penalizado"
+                        ? `-${fmtPct(av3.penalidadeAplicadaPct)}`
+                        : "Meta (0%)"}
                   </span>
                 </div>
               </div>

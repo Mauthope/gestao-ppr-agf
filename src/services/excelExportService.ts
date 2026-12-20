@@ -84,7 +84,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
 
   wsResumo.mergeCells("A2:O2");
   const subCell = wsResumo.getCell("A2");
-  subCell.value = `Meta Padrão (80%): ${state.metaPortasMes} portas  |  Capacidade Máxima (100%): ${capMax} portas  |  Produção Real: ${state.portasProduzidasMes} portas  |  Descontos Progressivos: 0% na meta até -20% por indicador (teto -100% = R$ 0,00)`;
+  subCell.value = `Meta Padrão (80%): ${state.metaPortasMes} portas  |  Capacidade Máxima (100%): ${capMax} portas  |  Produção Real: ${state.portasProduzidasMes} portas  |  Indicadores Progressivos: -20% até +20% cada (-100% zera · +100% dobra)`;
   subCell.font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
   subCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF1F5F9" } };
   subCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -106,7 +106,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "Eficiência (≤100%)",
     "Faixa",
     "Prêmio Base (R$)",
-    "Perda Indic. (R$)",
+    "Saldo Indic. (R$)",
     "PPR Final a Pagar (R$)",
   ];
 
@@ -133,8 +133,8 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     eficienciaPct: number;
     faixa: string;
     premioBase: number;
-    penalidadePct: number;
-    valorPenalidade: number;
+    saldoPct: number;
+    valorSaldoIndicadores: number;
     premioFinal: number;
     avaliacoes: AvaliacaoFonteResultado[];
   }
@@ -154,8 +154,8 @@ export async function gerarWorkbookConsolidadoPPR(params: {
       eficienciaPct: resultadoGeral.eficienciaPlantaPct / 100,
       faixa: resultadoGeral.faixaAtingidaLabel,
       premioBase: resultadoGeral.premioBaseProducao,
-      penalidadePct: resultadoGeral.penalidadeAplicadaPct,
-      valorPenalidade: -resultadoGeral.valorPenalidadeIndicadores,
+      saldoPct: resultadoGeral.saldoIndicadoresPct,
+      valorSaldoIndicadores: resultadoGeral.valorSaldoIndicadores,
       premioFinal: resultadoGeral.premioFinal,
       avaliacoes: resultadoGeral.avaliacoesFontes,
     },
@@ -172,8 +172,8 @@ export async function gerarWorkbookConsolidadoPPR(params: {
       eficienciaPct: resultadoQualidade.indiceQualidadePct / 100,
       faixa: resultadoQualidade.faixaAtingidaLabel,
       premioBase: resultadoQualidade.premioBaseQualidade,
-      penalidadePct: resultadoQualidade.penalidadeAplicadaPct,
-      valorPenalidade: -resultadoQualidade.valorPenalidadeIndicadores,
+      saldoPct: resultadoQualidade.saldoIndicadoresPct,
+      valorSaldoIndicadores: resultadoQualidade.valorSaldoIndicadores,
       premioFinal: resultadoQualidade.premioFinal,
       avaliacoes: resultadoQualidade.avaliacoesFontes,
     },
@@ -190,19 +190,19 @@ export async function gerarWorkbookConsolidadoPPR(params: {
       eficienciaPct: r.eficienciaPct / 100,
       faixa: r.faixaAtingidaLabel,
       premioBase: r.premioBaseProducao,
-      penalidadePct: r.penalidadeAplicadaPct,
-      valorPenalidade: -r.valorPenalidadeIndicadores,
+      saldoPct: r.saldoIndicadoresPct,
+      valorSaldoIndicadores: r.valorSaldoIndicadores,
       premioFinal: r.premioFinal,
       avaliacoes: r.avaliacoesFontes,
     })),
   ];
 
   let somaBase = 0;
-  let somaDesc = 0;
+  let somaSaldo = 0;
 
   lideresDados.forEach((item, idx) => {
     somaBase += item.premioBase;
-    somaDesc += item.valorPenalidade;
+    somaSaldo += item.valorSaldoIndicadores;
     const row = wsResumo.addRow([
       state.competenciaAtual,
       item.perfil,
@@ -217,7 +217,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
       item.eficienciaPct,
       item.faixa,
       item.premioBase,
-      item.valorPenalidade,
+      item.valorSaldoIndicadores,
       item.premioFinal,
     ]);
     row.height = 22;
@@ -259,8 +259,10 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     row.getCell(12).font = { name: "Calibri", size: 10, bold: true };
     row.getCell(13).numFmt = '"R$ "#,##0.00';
     row.getCell(14).numFmt = '"R$ "#,##0.00';
-    if (item.valorPenalidade < 0) {
+    if (item.valorSaldoIndicadores < 0) {
       row.getCell(14).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
+    } else if (item.valorSaldoIndicadores > 0) {
+      row.getCell(14).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
     }
     row.getCell(15).numFmt = '"R$ "#,##0.00';
     row.getCell(15).font = { name: "Calibri", size: 11, bold: true, color: { argb: GREEN_TEXT } };
@@ -280,7 +282,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "",
     "",
     Number(somaBase.toFixed(2)),
-    Number(somaDesc.toFixed(2)),
+    Number(somaSaldo.toFixed(2)),
     totalFolhaMes,
   ]);
   totalRow.height = 26;
@@ -295,9 +297,11 @@ export async function gerarWorkbookConsolidadoPPR(params: {
         argb:
           colNum === 15
             ? GREEN_TEXT
-            : colNum === 14 && somaDesc < 0
+            : colNum === 14 && somaSaldo < 0
               ? ROSE_TEXT
-              : "FF0F172A",
+              : colNum === 14 && somaSaldo > 0
+                ? GREEN_TEXT
+                : "FF0F172A",
       },
     };
     cell.alignment = {
@@ -336,7 +340,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
 
   wsInd.mergeCells("A1:I1");
   const indTitle = wsInd.getCell("A1");
-  indTitle.value = `DETALHAMENTO DOS INDICADORES PROGRESSIVOS (0% A -20% CADA) — ${state.competenciaAtual}`;
+  indTitle.value = `DETALHAMENTO DOS INDICADORES PROGRESSIVOS (-20% A +20% CADA) — ${state.competenciaAtual}`;
   indTitle.font = { name: "Calibri", size: 12, bold: true, color: { argb: "FFFFFFFF" } };
   indTitle.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AGF_GREEN } };
   indTitle.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -344,7 +348,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
 
   wsInd.mergeCells("A2:I2");
   wsInd.getCell("A2").value =
-    "Regra Progressiva: Meta Batida = 0% de perda  |  Abaixo da Meta = desconto por faixa (-5%, -7,5%, -10%, -15% até -20% nos setores; até -25% na Qualidade)  |  Teto Global: -100% (Prêmio Zerado).";
+    "Regra Progressiva Simétrica: Meta Exata = 0%  |  Acima da Meta = bônus (+5% até +20% nos setores; +25% na Qualidade · teto +100% dobra)  |  Abaixo = desconto (-5% até -20%/-25% · teto -100% zera).";
   wsInd.getCell("A2").font = { name: "Calibri", size: 10, italic: true, color: { argb: "FF334155" } };
   wsInd.getRow(2).height = 18;
 
@@ -357,8 +361,8 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "Meta Esperada",
     "Situação",
     "Faixa Atingida",
-    "% Penalidade",
-    "Desconto (R$)",
+    "% Variação (+/-)",
+    "Impacto (R$)",
   ];
   indHeader.height = 24;
   indHeader.eachCell((cell) => {
@@ -371,16 +375,34 @@ export async function gerarWorkbookConsolidadoPPR(params: {
   lideresDados.forEach((item) => {
     item.avaliacoes.forEach((av) => {
       const op = av.fonte.direcao === "menor" ? "≤" : "≥";
+      const situacaoLabel =
+        av.status === "bonificado"
+          ? "Bonificado (Progressivo)"
+          : av.status === "ok"
+            ? "Na Meta (0%)"
+            : "Penalizado (Progressivo)";
+      const variacaoPct =
+        av.status === "bonificado"
+          ? av.bonusAplicadoPct / 100
+          : av.status === "ok"
+            ? 0
+            : -(av.penalidadeAplicadaPct / 100);
+      const impactoReais =
+        av.status === "bonificado"
+          ? av.valorBonusReais
+          : av.status === "ok"
+            ? 0
+            : -av.valorPenalidadeReais;
       const row = wsInd.addRow([
         item.lider,
         item.area,
         av.fonte.nome,
         `${av.valorApurado}${av.fonte.unidade}`,
         `${op} ${av.fonte.metaAlvo}${av.fonte.unidade}`,
-        av.atingiuMeta ? "Meta Batida (OK)" : "Penalizado (Progressivo)",
+        situacaoLabel,
         av.faixaAtingidaLabel,
-        av.atingiuMeta ? 0 : -(av.penalidadeAplicadaPct / 100),
-        av.atingiuMeta ? 0 : -av.valorPenalidadeReais,
+        variacaoPct,
+        impactoReais,
       ]);
       row.height = 20;
       row.eachCell((cell, colNum) => {
@@ -396,15 +418,20 @@ export async function gerarWorkbookConsolidadoPPR(params: {
                 : "right",
         };
       });
-      row.getCell(8).numFmt = "0.0%";
+      row.getCell(8).numFmt = "+0.0%;-0.0%;0.0%";
       row.getCell(9).numFmt = '"R$ "#,##0.00';
-      if (!av.atingiuMeta) {
+      if (av.status === "penalizado") {
         row.getCell(6).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
         row.getCell(7).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
         row.getCell(8).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
         row.getCell(9).font = { name: "Calibri", size: 10, bold: true, color: { argb: ROSE_TEXT } };
-      } else {
+      } else if (av.status === "bonificado") {
         row.getCell(6).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
+        row.getCell(7).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
+        row.getCell(8).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
+        row.getCell(9).font = { name: "Calibri", size: 10, bold: true, color: { argb: GREEN_TEXT } };
+      } else {
+        row.getCell(6).font = { name: "Calibri", size: 10, bold: true, color: { argb: "FF334155" } };
       }
     });
   });

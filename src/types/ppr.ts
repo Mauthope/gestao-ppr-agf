@@ -23,6 +23,14 @@ export type NivelSeveridadePenalidade =
   | "grave"
   | "critico";
 
+export type NivelBonusIndicador =
+  | "neutro"
+  | "bom"
+  | "otimo"
+  | "destaque"
+  | "excelente"
+  | "maximo";
+
 export interface FaixaPenalidadeIndicador {
   /**
    * Limite da faixa:
@@ -35,20 +43,33 @@ export interface FaixaPenalidadeIndicador {
   label: string; // Ex: "85 a 89 pts" ou "≤ 68 pts"
 }
 
+export interface FaixaBonusIndicador {
+  /**
+   * Limite da faixa de aumento progressivo (ordenada do mais próximo da meta até o topo):
+   * - Para direcao "maior" (ex: 5S meta 90): valorApurado > metaAlvo e <= limite entra nesta faixa.
+   * - Para direcao "menor" (ex: Retrabalho meta 2,2%): valorApurado < metaAlvo e >= limite entra nesta faixa.
+   * - null representa a faixa máxima final (excelência total, ex: 99 a 100 pts ou <= 0,39%).
+   */
+  limite: number | null;
+  bonusPct: number; // Ex: 5, 7.5, 10, 15, 20 (ou 5, 10, 15, 20, 25 na Qualidade)
+  label: string;
+}
+
 export interface FonteMeta {
   id: string;
   nome: string;
   unidade: "%" | "pts" | "un";
   direcao: DirecaoMeta;
-  metaAlvo: number; // Se atingir a meta = 0% de perda (mantém 100% do prêmio)
+  metaAlvo: number; // Na meta exata = 0% de variação (mantém 100% do prêmio)
   penalidadePct: number; // Penalidade máxima (faixa crítica) — ex: 20% por indicador
   faixasPenalidade?: FaixaPenalidadeIndicador[]; // Escala progressiva ordenada da perda leve até crítica
+  bonusPct?: number; // Bônus máximo (faixa máxima) — ex: 20% por indicador
+  faixasBonus?: FaixaBonusIndicador[]; // Escala progressiva ordenada do bônus inicial até o máximo
   origemDados: OrigemDadosFonte;
   fixa?: boolean;
   // Campos legados opcionais para migração automática de dados antigos
   minimoAceitavel?: number;
   metaBonus?: number;
-  bonusPct?: number;
 }
 
 export interface ValorFonteSetor {
@@ -92,17 +113,25 @@ export interface ConfigLiderQualidade {
   auditoriasRncPct: number;
   faltasAtrasosPessoalPct: number;
   metaProducaoFabricaPct: number; // Padrão 80% (100% da meta líquida de portas)
-  penalidadeProducaoPct: number; // Teto do indicador (padrão 25% na faixa crítica)
+  penalidadeProducaoPct: number; // Teto desconto do indicador (padrão 25% na faixa crítica)
   faixasProducao?: FaixaPenalidadeIndicador[];
+  bonusProducaoPct?: number; // Teto bônus do indicador (padrão 25%)
+  faixasBonusProducao?: FaixaBonusIndicador[];
   metaReclamacaoPct: number; // Padrão <= 0.5%
-  penalidadeReclamacaoPct: number; // Teto do indicador (padrão 25%)
+  penalidadeReclamacaoPct: number; // Teto desconto do indicador (padrão 25%)
   faixasReclamacao?: FaixaPenalidadeIndicador[];
-  metaAuditoriasPct: number; // Padrão >= 100%
-  penalidadeAuditoriasPct: number; // Teto do indicador (padrão 25%)
+  bonusReclamacaoPct?: number;
+  faixasBonusReclamacao?: FaixaBonusIndicador[];
+  metaAuditoriasPct: number; // Padrão 90%
+  penalidadeAuditoriasPct: number; // Teto desconto do indicador (padrão 25%)
   faixasAuditorias?: FaixaPenalidadeIndicador[];
-  metaAssiduidadePct: number; // Padrão <= 0%
-  penalidadeAssiduidadePct: number; // Teto do indicador (padrão 25%)
+  bonusAuditoriasPct?: number;
+  faixasBonusAuditorias?: FaixaBonusIndicador[];
+  metaAssiduidadePct: number; // Padrão 1.0%
+  penalidadeAssiduidadePct: number; // Teto desconto do indicador (padrão 25%)
   faixasAssiduidade?: FaixaPenalidadeIndicador[];
+  bonusAssiduidadePct?: number;
+  faixasBonusAssiduidade?: FaixaBonusIndicador[];
 }
 
 export interface ConfigLiderGeral {
@@ -158,6 +187,10 @@ export interface ResumoLiderFechamento {
   premioBase: number;
   penalidadeIndicadoresPct: number;
   valorPenalidadeIndicadores: number;
+  bonusIndicadoresPct?: number;
+  valorBonusIndicadores?: number;
+  saldoIndicadoresPct?: number;
+  valorSaldoIndicadores?: number;
   premioFinal: number;
 }
 
@@ -197,12 +230,18 @@ export interface AvaliacaoFonteResultado {
   valorApurado: number;
   usandoAutomatico: boolean;
   atingiuMeta: boolean;
-  faixaAtingidaLabel: string; // Ex: "Meta atingida", "85 a 89 pts", "≤ 68 pts"
+  faixaAtingidaLabel: string; // Ex: "Na meta (0%)", "85 a 89 pts", "99 a 100 pts"
   nivelSeveridade: NivelSeveridadePenalidade;
-  penalidadeBrutaPct: number; // 0 se bateu meta, ou faixa atingida (-5%, -7,5%, -10%, -15%, -20%)
+  nivelBonus: NivelBonusIndicador;
+  penalidadeBrutaPct: number; // 0 se bateu/superou meta, ou faixa de desconto (-5%..-20%)
   penalidadeAplicadaPct: number; // Ajustada caso a soma ultrapasse teto global (100%)
   valorPenalidadeReais: number; // Desconto exato em R$ no prêmio base
-  status: "ok" | "penalizado";
+  bonusBrutoPct: number; // 0 se não superou meta, ou faixa de bônus (+5%..+20%)
+  bonusAplicadoPct: number; // Ajustado caso a soma ultrapasse teto global (+100%)
+  valorBonusReais: number; // Acréscimo exato em R$ no prêmio base
+  variacaoLiquidaPct: number; // +bonusAplicadoPct | -penalidadeAplicadaPct | 0
+  valorVariacaoLiquidaReais: number; // +valorBonusReais | -valorPenalidadeReais | 0
+  status: "bonificado" | "ok" | "penalizado";
 }
 
 export interface FunilPortasResumo {
@@ -240,6 +279,12 @@ export interface ResultadoSetorLider {
   penalidadeAplicadaPct: number;
   tetoPenalidadeAtingido: boolean;
   valorPenalidadeIndicadores: number;
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  tetoBonusAtingido: boolean;
+  valorBonusIndicadores: number;
+  saldoIndicadoresPct: number;
+  valorSaldoIndicadores: number;
   premioFinal: number;
 }
 
@@ -260,6 +305,12 @@ export interface ResultadoLiderQualidade {
   penalidadeAplicadaPct: number;
   tetoPenalidadeAtingido: boolean;
   valorPenalidadeIndicadores: number;
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  tetoBonusAtingido: boolean;
+  valorBonusIndicadores: number;
+  saldoIndicadoresPct: number;
+  valorSaldoIndicadores: number;
   premioFinal: number;
 }
 
@@ -274,5 +325,11 @@ export interface ResultadoLiderGeral {
   penalidadeAplicadaPct: number;
   tetoPenalidadeAtingido: boolean;
   valorPenalidadeIndicadores: number;
+  somaBrutaBonusPct: number;
+  bonusAplicadoPct: number;
+  tetoBonusAtingido: boolean;
+  valorBonusIndicadores: number;
+  saldoIndicadoresPct: number;
+  valorSaldoIndicadores: number;
   premioFinal: number;
 }

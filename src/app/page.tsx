@@ -42,10 +42,10 @@ function DashboardContent() {
   const fp = resultadoGeral.funilPlanta;
   const totalLideres = state.setores.length + 2;
 
-  const lideresSemPerda = [
-    resultadoGeral.penalidadeAplicadaPct <= 0,
-    resultadoQualidade.penalidadeAplicadaPct <= 0,
-    ...resultadosSetores.map((r) => r.penalidadeAplicadaPct <= 0),
+  const lideresComBonusOuOk = [
+    resultadoGeral.saldoIndicadoresPct >= 0,
+    resultadoQualidade.saldoIndicadoresPct >= 0,
+    ...resultadosSetores.map((r) => r.saldoIndicadoresPct >= 0),
   ].filter(Boolean).length;
 
   const steps: Array<{
@@ -123,9 +123,9 @@ function DashboardContent() {
           <SquircleKpiCard
             badgeNumber={3}
             title="Indicadores Progressivos"
-            value={`${lideresSemPerda} / ${totalLideres} sem perda`}
-            subtitle="0% na meta · -5% a -20% por item (teto -100%)"
-            tooltip="Escala progressiva: bater a meta mantém 100% do prêmio (0% perda). Abaixo da meta, o desconto cresce por faixa (-5%, -7,5%, -10%, -15% até -20%)."
+            value={`${lideresComBonusOuOk} / ${totalLideres} sem perda`}
+            subtitle="-20% a +20% por item (-100% zera · +100% dobra)"
+            tooltip="Escala simétrica progressiva: na meta exata = 0%. Abaixo da meta desconta (-5% até -20%, zera em -100%). Acima da meta bonifica (+5% até +20%, dobra em +100%)."
             icon={ClipboardCheck}
             color="violet"
             active={activeStep === "indicadores"}
@@ -136,7 +136,7 @@ function DashboardContent() {
             title="Folha PPR Liderança"
             value={formatBRL(totalFolhaMes)}
             subtitle={`Soma dos ${totalLideres} líderes — ver demonstrativo`}
-            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) já considerando as portas líquidas e os descontos progressivos dos indicadores."
+            tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) considerando portas líquidas e o saldo progressivo (descontos e bônus) dos indicadores."
             icon={Scale}
             color="emerald"
             active={activeStep === "consolidado"}
