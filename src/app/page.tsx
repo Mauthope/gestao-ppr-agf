@@ -19,6 +19,7 @@ import {
 import { formatBRL } from "@/lib/utils";
 import { Navbar } from "@/components/Navbar";
 import { SquircleKpiCard } from "@/components/ui/squircle-kpi-card";
+import { AppFooter } from "@/components/ui/footer";
 import { ProducaoEHorasView } from "@/components/ProducaoEHorasView";
 import { AvaliacaoQualidadeView } from "@/components/AvaliacaoQualidadeView";
 import { ResultadoConsolidadoView } from "@/components/ResultadoConsolidadoView";
@@ -52,47 +53,38 @@ function DashboardContent() {
     id: ActiveStep;
     label: string;
     icon: React.ReactNode;
-    accent: string;
   }> = [
     {
       id: "regras",
       label: "1. Configuração & Regras",
-      icon: <SlidersHorizontal className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-violet-500 via-purple-600 to-indigo-700 text-white shadow-[0_10px_22px_-4px_rgba(139,92,246,0.6)] border-violet-300/60",
+      icon: <SlidersHorizontal className="w-4 h-4 shrink-0 relative z-10" />,
     },
     {
       id: "producao",
       label: "2. Produção & Horas",
-      icon: <DoorOpen className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-cyan-400 via-sky-500 to-blue-600 text-white shadow-[0_10px_22px_-4px_rgba(14,165,233,0.6)] border-cyan-300/60",
+      icon: <DoorOpen className="w-4 h-4 shrink-0 relative z-10" />,
     },
     {
       id: "indicadores",
       label: "3. Notas & Indicadores",
-      icon: <ClipboardCheck className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-[0_10px_22px_-4px_rgba(245,158,11,0.55)] border-amber-200/80",
+      icon: <ClipboardCheck className="w-4 h-4 shrink-0 relative z-10" />,
     },
     {
       id: "consolidado",
-      label: "4. Resultado Consolidado (6 Líderes)",
-      icon: <FileSpreadsheet className="w-4 h-4" />,
-      accent:
-        "bg-gradient-to-b from-[#00b050] via-[#009944] to-emerald-800 text-white shadow-[0_10px_22px_-4px_rgba(0,153,68,0.55)] border-emerald-300/60",
+      label: `4. Resultado Consolidado (${totalLideres} Líderes)`,
+      icon: <FileSpreadsheet className="w-4 h-4 shrink-0 relative z-10" />,
     },
   ];
 
   return (
-    <div className="ppr-print-root min-h-screen w-full max-w-full overflow-x-hidden print:overflow-visible flex flex-col">
+    <div className="ppr-print-root min-h-screen w-full max-w-full overflow-x-clip print:overflow-visible flex flex-col">
       <Navbar onOpenFechamento={() => setFechamentoOpen(true)} />
 
-      <main className="ppr-print-main flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* 4 SQUIRCLE KPI CARDS GUIADOS */}
+      <main className="ppr-print-main flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* 4 EXECUTIVE METRIC CARDS GUIADOS */}
         <section
           data-tour="kpi-strip"
-          className="print:hidden grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"
+          className="print:hidden grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 sm:gap-5"
         >
           <SquircleKpiCard
             badgeNumber={1}
@@ -144,12 +136,12 @@ function DashboardContent() {
           />
         </section>
 
-        {/* STEPPER GUIADO (4 ETAPAS PRÁTICAS) */}
-        <div className="print:hidden flex flex-wrap items-center justify-between gap-3">
+        {/* STEPPER GUIADO (CÁPSULAS GLOSSY 3D) */}
+        <div className="print:hidden flex flex-wrap items-center justify-between gap-2.5">
           <div
             role="tablist"
             data-tour="stepper-tabs"
-            className="flex flex-wrap items-center gap-2 p-2 rounded-3xl bg-white/75 dark:bg-slate-900/75 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800/80 shadow-sm"
+            className="glass-panel p-1.5 rounded-3xl xl:rounded-full flex flex-wrap items-center gap-1.5"
           >
             {steps.map((step) => {
               const isActive = activeStep === step.id;
@@ -161,14 +153,12 @@ function DashboardContent() {
                   type="button"
                   aria-selected={isActive}
                   onClick={() => setActiveStep(step.id)}
-                  className={`min-h-[44px] px-4 sm:px-5 py-2 rounded-full font-heading font-bold text-xs sm:text-sm transition-all duration-300 flex items-center gap-2 cursor-pointer border ${
-                    isActive
-                      ? step.accent
-                      : "border-transparent bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                  className={`glossy-pill min-h-[40px] px-3.5 sm:px-4 py-1.5 text-xs gap-1.5 whitespace-nowrap ${
+                    isActive ? "glossy-pill-navy" : "glossy-pill-white"
                   }`}
                 >
                   {step.icon}
-                  <span>{step.label}</span>
+                  <span className="relative z-10">{step.label}</span>
                 </button>
               );
             })}
@@ -177,10 +167,12 @@ function DashboardContent() {
           <button
             type="button"
             onClick={() => setFechamentoOpen(true)}
-            className="text-xs px-4 py-2 rounded-full bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200 font-heading font-bold flex items-center gap-1.5 hover:border-emerald-500 cursor-pointer transition-colors"
+            className="glossy-pill glossy-pill-emerald px-3.5 py-1.5 text-xs gap-1.5 min-h-[40px] whitespace-nowrap shrink-0"
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Siga 1 → 2 → 3 → 4 e finalize em Fechar Mês</span>
+            <CheckCircle2 className="w-3.5 h-3.5 shrink-0 relative z-10" />
+            <span className="relative z-10">
+              Siga 1 → 2 → 3 → 4 · Fechar Mês
+            </span>
           </button>
         </div>
 
@@ -211,13 +203,15 @@ function DashboardContent() {
         )}
       </main>
 
+      <AppFooter />
+
       <FechamentoPPRModal
         open={fechamentoOpen}
         onClose={() => setFechamentoOpen(false)}
       />
 
       {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl bg-slate-900 text-white border border-cyan-500/40 shadow-2xl text-xs font-heading font-bold">
+        <div className="glass-navy fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl text-white border border-sky-300/35 shadow-2xl text-xs font-heading font-bold">
           {toastMessage}
         </div>
       )}

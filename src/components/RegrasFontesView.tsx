@@ -115,7 +115,7 @@ const NIVEL_CORES_BONUS = [
   },
   {
     nome: "Máximo",
-    pill: "bg-[#009944] text-white border-emerald-700 dark:bg-emerald-600 dark:text-white dark:border-emerald-500",
+    pill: "bg-gradient-to-r from-[#0F766E] to-[#14B8A6] text-white border-teal-400/60",
     card: "border-emerald-500 bg-emerald-100/80 dark:border-emerald-600 dark:bg-emerald-950/50",
     txt: "text-[#007a36] dark:text-emerald-300",
   },
@@ -398,15 +398,15 @@ export function RegrasFontesView({
   return (
     <div className="space-y-6">
       {/* GUIA VISUAL DE AMBIENTAÇÃO — PASSO 1 */}
-      <section className="glow-card p-5 sm:p-6 bg-gradient-to-r from-emerald-50/90 via-white to-cyan-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-emerald-950/35 border-emerald-200 dark:border-emerald-800/60 space-y-5">
+      <section className="glow-card p-5 sm:p-6 space-y-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#009944] to-emerald-700 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0F2B7B] via-[#2563EB] to-[#00D2FF] text-white font-heading font-extrabold text-sm flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(15,43,123,0.45)] ring-2 ring-white/80 shrink-0">
               1
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white">
+                <h2 className="font-heading font-extrabold text-base sm:text-lg text-[#081940]">
                   Passo 1: Ambientação &amp; Configuração Completa do PPR AGF
                 </h2>
                 <InfoTooltip
@@ -426,54 +426,55 @@ export function RegrasFontesView({
           <GlassCapsuleButton
             variant="emerald"
             size="sm"
+            className="shrink-0"
             icon={<ArrowRight className="w-4 h-4" />}
             onClick={onAvancarParaProducao}
           >
-            Avançar para Passo 2 (Lançar Mês)
+            Avançar para Passo 2
           </GlassCapsuleButton>
         </div>
 
         {/* 3 PILARES AUTOEXPLICATIVOS DO PPR AGF */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-          <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-emerald-200/80 dark:border-emerald-800/60 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 font-heading font-black text-[#007a36] dark:text-emerald-300">
+          <div className="glass-cell rounded-2xl p-4 space-y-1.5">
+            <div className="flex items-center gap-2 font-heading font-extrabold text-[#0F766E]">
               <DoorOpen className="w-4 h-4 shrink-0" />
               <span>1. Meta = 80% • Margem até 100%</span>
             </div>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+            <p className="text-[#4B5D82] leading-relaxed">
               A Meta Padrão ({formatPortasInt(state.metaPortasMes)} portas) vale{" "}
-              <strong>80% da capacidade</strong> (prêmio de meta). Produzir acima
+              <strong className="text-[#081940]">80% da capacidade</strong> (prêmio de meta). Produzir acima
               aumenta a faixa de ganho até o teto de{" "}
-              <strong>100% ({formatPortasInt(capacidadeMaxima100)} portas)</strong>{" "}
+              <strong className="text-[#081940]">100% ({formatPortasInt(capacidadeMaxima100)} portas)</strong>{" "}
               — o percentual nunca ultrapassa 100%.
             </p>
           </div>
 
-          <div className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-rose-200/80 dark:border-rose-800/60 p-4 space-y-1.5">
-            <div className="flex items-center gap-2 font-heading font-black text-rose-700 dark:text-rose-300">
+          <div className="glass-cell rounded-2xl p-4 space-y-1.5">
+            <div className="flex items-center gap-2 font-heading font-extrabold text-[#BE123C]">
               <Clock className="w-4 h-4 shrink-0" />
               <span>2. Hora Extra Desconta Portas</span>
             </div>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              Hora extra não gera bônus — é <strong>penalidade de eficiência</strong>.
+            <p className="text-[#4B5D82] leading-relaxed">
+              Hora extra não gera bônus — é <strong className="text-[#081940]">penalidade de eficiência</strong>.
               Cada hora extra desconta as portas equivalentes ao ritmo normal do
-              setor (<code>HE × Portas/Hora</code>), reduzindo a faixa.
+              setor (<code className="font-mono text-[#0F2B7B]">HE × Portas/Hora</code>), reduzindo a faixa.
             </p>
           </div>
 
           <div
             data-tour="pilar-progressivo"
-            className="rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-indigo-200/80 dark:border-indigo-800/60 p-4 space-y-1.5"
+            className="glass-cell rounded-2xl p-4 space-y-1.5"
           >
-            <div className="flex items-center gap-2 font-heading font-black text-indigo-700 dark:text-indigo-300">
+            <div className="flex items-center gap-2 font-heading font-extrabold text-[#3730A3]">
               <Scale className="w-4 h-4 shrink-0" />
               <span>3. Escala Simétrica (-20% a +20%)</span>
             </div>
-            <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-              Na meta exata é <strong>0%</strong>. Abaixo da meta desconta (<strong>-5%</strong>{" "}
-              a <strong>-20%</strong>, zerando em <strong>-100%</strong>). Acima da meta
-              bonifica na mesma proporção (<strong>+5%</strong> a <strong>+20%</strong>,{" "}
-              <strong>dobrando o prêmio em +100%</strong>).
+            <p className="text-[#4B5D82] leading-relaxed">
+              Na meta exata é <strong className="text-[#081940]">0%</strong>. Abaixo da meta desconta (<strong className="text-[#BE123C]">-5%</strong>{" "}
+              a <strong className="text-[#BE123C]">-20%</strong>, zerando em <strong className="text-[#BE123C]">-100%</strong>). Acima da meta
+              bonifica na mesma proporção (<strong className="text-[#0F766E]">+5%</strong> a <strong className="text-[#0F766E]">+20%</strong>,{" "}
+              <strong className="text-[#0F766E]">dobrando o prêmio em +100%</strong>).
             </p>
           </div>
         </div>
@@ -636,29 +637,29 @@ export function RegrasFontesView({
         </div>
 
         {/* EXEMPLO PRÁTICO AUTOEXPLICATIVO COM OS VALORES ATUAIS */}
-        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs">
-          <div className="flex items-center gap-2 font-heading font-extrabold text-slate-900 dark:text-white">
-            <Calculator className="w-4 h-4 text-[#009944]" />
+        <div className="glass-navy rounded-2xl p-4 space-y-2 text-xs text-white">
+          <div className="flex items-center gap-2 font-heading font-extrabold text-sky-200">
+            <Calculator className="w-4 h-4 text-[#00D2FF]" />
             <span>
-              Exemplo prático na prática (usando a Meta atual de{" "}
+              Exemplo prático (usando a Meta atual de{" "}
               {formatPortasInt(state.metaPortasMes)} portas):
             </span>
           </div>
-          <p className="text-slate-600 dark:text-slate-300 leading-relaxed tabular">
-            Imagine um setor com <strong>10 funcionários × 100h = 1.000h normais</strong>{" "}
+          <p className="text-slate-100/90 leading-relaxed tabular-nums">
+            Imagine um setor com <strong className="text-white">10 funcionários × 100h = 1.000h normais</strong>{" "}
             para entregar a meta de{" "}
-            <strong>{formatPortasInt(state.metaPortasMes)} portas</strong> → Ritmo padrão ={" "}
-            <strong>{exRitmo.toFixed(2).replace(".", ",")} portas/hora</strong>. Se o
+            <strong className="text-white">{formatPortasInt(state.metaPortasMes)} portas</strong> → Ritmo padrão ={" "}
+            <strong className="text-sky-200">{exRitmo.toFixed(2).replace(".", ",")} portas/hora</strong>. Se o
             setor produziu {formatPortasInt(state.metaPortasMes)} portas, porém
-            precisou de <strong className="text-rose-600 dark:text-rose-400">20h extras</strong>,
+            precisou de <strong className="text-amber-200">20h extras</strong>,
             ele recebe uma penalidade de{" "}
-            <strong className="text-rose-600 dark:text-rose-400">
+            <strong className="text-amber-200">
               -{formatPortasDecimais(exPenalidadePortas)} portas
             </strong>{" "}
             (20h × {exRitmo.toFixed(2).replace(".", ",")}), ficando com{" "}
-            <strong>{formatPortasDecimais(exPortasLiquidas)} portas líquidas</strong>{" "}
+            <strong className="text-white">{formatPortasDecimais(exPortasLiquidas)} portas líquidas</strong>{" "}
             →{" "}
-            <strong className="text-[#007a36] dark:text-emerald-300">
+            <strong className="text-teal-300">
               {exEficienciaPct.toFixed(1).replace(".", ",")}% da capacidade
             </strong>{" "}
             (em vez de 80,0%).
@@ -706,9 +707,9 @@ export function RegrasFontesView({
               <button
                 type="button"
                 onClick={balancearIndicadoresPara20Pct}
-                className="h-9 px-4 rounded-full bg-[#009944] hover:bg-[#007d37] text-white text-xs font-heading font-bold cursor-pointer shadow-sm"
+                className="glossy-pill glossy-pill-emerald px-4 py-2 text-xs min-h-[38px]"
               >
-                Ajustar Tetos (-100% / +100%)
+                <span className="relative z-10">Ajustar Tetos (-100% / +100%)</span>
               </button>
             </div>
           )}
@@ -736,9 +737,9 @@ export function RegrasFontesView({
             <div className="font-black">-5%</div>
             <div className="text-[10px] font-semibold opacity-80">Leve</div>
           </div>
-          <div className="rounded-xl py-2 px-1.5 bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950 border border-slate-700">
-            <div className="font-black">0%</div>
-            <div className="text-[10px] font-semibold opacity-85">Na Meta</div>
+          <div className="rounded-xl py-2 px-1.5 glass-cell-highlight text-white">
+            <div className="font-extrabold">0%</div>
+            <div className="text-[10px] font-semibold text-sky-100">Na Meta</div>
           </div>
           <div className="rounded-xl py-2 px-1.5 bg-emerald-50 text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200 border border-emerald-200 dark:border-emerald-800">
             <div className="font-black">+5%</div>
@@ -756,9 +757,9 @@ export function RegrasFontesView({
             <div className="font-black">+15%</div>
             <div className="text-[10px] font-semibold opacity-80">Excelente</div>
           </div>
-          <div className="rounded-xl py-2 px-1.5 bg-[#009944] text-white border border-emerald-700">
-            <div className="font-black">+20%</div>
-            <div className="text-[10px] font-semibold opacity-90">Máximo</div>
+          <div className="rounded-xl py-2 px-1.5 bg-gradient-to-br from-[#0F766E] to-[#14B8A6] text-white border border-teal-300/60 shadow-xs">
+            <div className="font-extrabold">+20%</div>
+            <div className="text-[10px] font-semibold opacity-95">Máximo</div>
           </div>
         </div>
       </section>
@@ -796,7 +797,7 @@ export function RegrasFontesView({
 
         <div className="w-full overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[920px] text-xs text-left">
-            <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+            <thead className="bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Nome do Indicador</th>
                 <th className="py-3 px-3">Regra</th>
@@ -935,8 +936,8 @@ export function RegrasFontesView({
                             }
                             className={`h-8 px-2.5 rounded-lg border text-[11px] font-heading font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
                               expandida
-                                ? "bg-slate-900 text-white border-slate-900 dark:bg-emerald-600 dark:border-emerald-600"
-                                : "bg-slate-50 hover:bg-emerald-50 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-700"
+                                ? "bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#1D4ED8] text-white border-sky-300/40"
+                                : "glass-cell hover:border-[#2563EB]/45 text-[#081940]"
                             }`}
                           >
                             <span>{expandida ? "Ocultar" : "Faixas"}</span>
@@ -1327,7 +1328,7 @@ export function RegrasFontesView({
             <button
               type="button"
               onClick={balancearIndicadoresQualidadePara20Pct}
-              className="h-8 px-3.5 rounded-full bg-[#009944] text-white text-xs font-heading font-bold cursor-pointer"
+              className="glossy-pill glossy-pill-emerald px-3.5 py-1.5 text-xs min-h-[34px]"
             >
               Restaurar Qualidade (-100% / +100%)
             </button>
@@ -1579,7 +1580,7 @@ export function RegrasFontesView({
             onClick={() => setEditandoTabela((v) => !v)}
             className={`h-9 px-4 rounded-full text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer transition-all ${
               editandoTabela
-                ? "bg-[#009944] hover:bg-[#007d37] text-white shadow-sm"
+                ? "glossy-pill glossy-pill-emerald"
                 : "border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-[#009944]"
             }`}
           >
@@ -1764,7 +1765,7 @@ export function RegrasFontesView({
 
           {/* COLUNA DIREITA: META (80%) E SUPERAÇÃO (ATÉ 100%) */}
           <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800/80 overflow-hidden bg-white dark:bg-slate-900/70">
-            <div className="px-4 py-2.5 bg-[#009944] text-white flex items-center justify-between">
+            <div className="px-4 py-2.5 bg-gradient-to-r from-[#0F766E] via-[#0D9488] to-[#14B8A6] text-white flex items-center justify-between">
               <span className="font-heading font-black text-xs">
                 Meta (80%) &amp; Superação (até 100%)
               </span>

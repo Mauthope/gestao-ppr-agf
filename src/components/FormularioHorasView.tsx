@@ -489,15 +489,15 @@ export function FormularioHorasView({
 
       {/* GUIA VISUAL DO PASSO 1 */}
       {!embedded && (
-        <div className="print:hidden glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-blue-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/40 border-cyan-200 dark:border-cyan-800/60">
+        <div className="print:hidden glow-card p-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+              <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0F2B7B] via-[#2563EB] to-[#00D2FF] text-white font-heading font-extrabold text-sm flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(15,43,123,0.45)] ring-2 ring-white/80 shrink-0">
                 1
               </div>
               <div>
                 <div className="flex items-center gap-1.5">
-                  <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                  <h2 className="font-heading font-extrabold text-base text-[#081940]">
                     Diário Detalhado de Horas Extras, Faltas e Ocorrências
                   </h2>
                   <InfoTooltip
@@ -547,7 +547,7 @@ export function FormularioHorasView({
               onClick={() => setModo("individual")}
               className={`px-3.5 py-1.5 rounded-full font-heading font-bold transition-all cursor-pointer ${
                 modo === "individual"
-                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950 shadow-sm"
+                  ? "glossy-pill glossy-pill-navy shadow-sm"
                   : "text-slate-600 dark:text-slate-300"
               }`}
             >
@@ -558,7 +558,7 @@ export function FormularioHorasView({
               onClick={() => setModo("lote")}
               className={`px-3.5 py-1.5 rounded-full font-heading font-bold flex items-center gap-1.5 transition-all cursor-pointer ${
                 modo === "lote"
-                  ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950 shadow-sm"
+                  ? "glossy-pill glossy-pill-navy shadow-sm"
                   : "text-slate-600 dark:text-slate-300"
               }`}
             >
@@ -1157,7 +1157,7 @@ export function FormularioHorasView({
         {modoTabela === "detalhado" ? (
           <div className="w-full overflow-x-auto custom-scrollbar">
             <table className="w-full min-w-[820px] text-xs text-left">
-              <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
+              <thead className="ppr-print-keep-white bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Data</th>
                   <th className="py-3 px-3">Setor</th>
@@ -1408,7 +1408,7 @@ export function FormularioHorasView({
         ) : (
           <div className="w-full overflow-x-auto custom-scrollbar">
             <table className="w-full min-w-[780px] text-xs text-left">
-              <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
+              <thead className="ppr-print-keep-white bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
                 <tr>
                   <th className="py-3 px-4">Colaborador</th>
                   <th className="py-3 px-3">Setor</th>

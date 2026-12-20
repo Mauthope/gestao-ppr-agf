@@ -22,6 +22,32 @@ interface SquircleKpiCardProps {
   className?: string;
 }
 
+const ACCENT_THEMES: Record<
+  SquircleColor,
+  { iconGrad: string; glow: string; badgeClass: string }
+> = {
+  blue: {
+    iconGrad: "linear-gradient(135deg, #0F2B7B 0%, #2563EB 55%, #00D2FF 100%)",
+    glow: "rgba(0, 210, 255, 0.22)",
+    badgeClass: "bg-[#0F2B7B] text-white border-white",
+  },
+  emerald: {
+    iconGrad: "linear-gradient(135deg, #0F766E 0%, #0D9488 55%, #2DD4BF 100%)",
+    glow: "rgba(45, 212, 191, 0.24)",
+    badgeClass: "bg-[#0F766E] text-white border-white",
+  },
+  amber: {
+    iconGrad: "linear-gradient(135deg, #B45309 0%, #D97706 55%, #F59E0B 100%)",
+    glow: "rgba(245, 158, 11, 0.2)",
+    badgeClass: "bg-[#B45309] text-white border-white",
+  },
+  violet: {
+    iconGrad: "linear-gradient(135deg, #0A2463 0%, #3730A3 55%, #818CF8 100%)",
+    glow: "rgba(99, 102, 241, 0.22)",
+    badgeClass: "bg-[#3730A3] text-white border-white",
+  },
+};
+
 export function SquircleKpiCard({
   badgeNumber,
   title,
@@ -35,26 +61,7 @@ export function SquircleKpiCard({
   onClick,
   className,
 }: SquircleKpiCardProps) {
-  const squircleStyles: Record<SquircleColor, { box: string; pill: string }> = {
-    blue: {
-      box: "bg-gradient-to-br from-blue-500 via-indigo-500 to-cyan-500 shadow-[0_14px_28px_-6px_rgba(59,130,246,0.55),inset_0_2px_3px_rgba(255,255,255,0.55)]",
-      pill: "bg-indigo-600 text-white border-2 border-white dark:border-slate-900",
-    },
-    emerald: {
-      box: "bg-gradient-to-br from-emerald-400 via-emerald-500 to-teal-600 shadow-[0_14px_28px_-6px_rgba(16,185,129,0.55),inset_0_2px_3px_rgba(255,255,255,0.55)]",
-      pill: "bg-emerald-600 text-white border-2 border-white dark:border-slate-900",
-    },
-    amber: {
-      box: "bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-[0_14px_28px_-6px_rgba(249,115,22,0.55),inset_0_2px_3px_rgba(255,255,255,0.55)]",
-      pill: "bg-orange-600 text-white border-2 border-white dark:border-slate-900",
-    },
-    violet: {
-      box: "bg-gradient-to-br from-violet-500 via-purple-600 to-fuchsia-500 shadow-[0_14px_28px_-6px_rgba(139,92,246,0.55),inset_0_2px_3px_rgba(255,255,255,0.55)]",
-      pill: "bg-purple-700 text-white border-2 border-white dark:border-slate-900",
-    },
-  };
-
-  const style = squircleStyles[color];
+  const theme = ACCENT_THEMES[color];
 
   return (
     <div
@@ -72,62 +79,71 @@ export function SquircleKpiCard({
           : undefined
       }
       className={cn(
-        "glow-card p-4 sm:p-5 flex flex-col justify-between relative group min-w-0",
+        "glass-panel glass-panel-hover relative overflow-hidden h-full p-4 sm:p-5 flex flex-col justify-between group min-w-0",
         onClick && "cursor-pointer",
-        active && "ring-2 ring-cyan-500 border-cyan-400 dark:border-cyan-500",
+        active &&
+          "ring-2 ring-[#2563EB]/55 border-white shadow-[0_26px_64px_-14px_rgba(37,99,235,0.22),inset_0_1px_1px_rgba(255,255,255,1)]",
         className
       )}
     >
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="font-heading font-bold text-xs sm:text-sm text-slate-900 dark:text-slate-100 truncate">
+      {/* Auroras suaves de vidro fosco (padrao MetricCard orcamento-industrial) */}
+      <div
+        aria-hidden="true"
+        style={{ background: theme.glow }}
+        className="pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full blur-[48px]"
+      />
+      <div
+        aria-hidden="true"
+        style={{ background: theme.glow }}
+        className="pointer-events-none absolute -bottom-12 left-8 h-28 w-44 rounded-full opacity-55 blur-[56px]"
+      />
+
+      <div className="relative z-10 flex items-center justify-between gap-2.5 mb-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <span
+            className={cn(
+              "w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-heading font-extrabold border shrink-0 shadow-xs",
+              theme.badgeClass
+            )}
+          >
+            {badgeNumber}
+          </span>
+          <span className="uppercase font-extrabold text-[10.5px] leading-tight tracking-[0.06em] text-[#4B5D82]">
             {title}
           </span>
           {tooltip && <InfoTooltip text={tooltip} title={title} />}
         </div>
-        <div className="flex items-center gap-1 text-slate-400 dark:text-slate-500 group-hover:text-cyan-500 transition-colors shrink-0">
-          <Icon className="w-4 h-4" />
-          <ChevronRight className="w-3.5 h-3.5 opacity-60 group-hover:translate-x-0.5 transition-transform" />
+
+        <div
+          style={{ background: theme.iconGrad }}
+          className="w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 text-white shadow-[0_10px_22px_-6px_rgba(15,43,123,0.45)] ring-2 ring-white/80"
+        >
+          <Icon className="w-4 h-4 stroke-[2.3]" />
         </div>
       </div>
 
-      <div className="flex items-center gap-3.5">
-        <div className="relative shrink-0">
-          <div
-            className={cn(
-              "w-12 h-12 sm:w-14 sm:h-14 rounded-[1.1rem] flex items-center justify-center text-white",
-              style.box
-            )}
-          >
-            <Icon className="w-6 h-6 stroke-[2.1]" />
-          </div>
-          <div
-            className={cn(
-              "absolute -top-1.5 -left-1.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-heading font-black shadow-md",
-              style.pill
-            )}
-          >
-            {badgeNumber}
-          </div>
-        </div>
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-1.5">
-            <span className="font-heading font-black text-xl sm:text-2xl text-slate-900 dark:text-white tracking-tight truncate tabular">
-              {value}
+      <div className="relative z-10 min-w-0">
+        <div className="flex items-baseline gap-1.5 mb-1">
+          <span className="font-heading font-extrabold text-xl sm:text-2xl text-[#081940] tracking-tight tabular-nums lining-nums truncate">
+            {value}
+          </span>
+          {unit && (
+            <span className="text-xs font-bold text-[#52658B] shrink-0">
+              {unit}
             </span>
-            {unit && (
-              <span className="text-xs font-heading font-bold text-slate-500 dark:text-slate-400">
-                {unit}
-              </span>
-            )}
-          </div>
-          {subtitle && (
-            <p className="text-[11px] text-slate-600 dark:text-slate-300 font-medium truncate mt-0.5">
-              {subtitle}
-            </p>
           )}
         </div>
+
+        {subtitle && (
+          <div className="flex items-center justify-between gap-2 pt-0.5">
+            <span className="text-xs font-semibold text-[#52658B] leading-snug line-clamp-2">
+              {subtitle}
+            </span>
+            {onClick && (
+              <ChevronRight className="w-4 h-4 text-[#4B5D82]/60 group-hover:text-[#2563EB] group-hover:translate-x-0.5 transition-all shrink-0" />
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

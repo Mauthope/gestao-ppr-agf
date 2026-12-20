@@ -121,7 +121,7 @@ function estiloBonus(nivel: NivelBonusIndicador): {
         input:
           "border-emerald-500 bg-emerald-100/80 dark:border-emerald-600 dark:bg-emerald-950/50 text-emerald-950 dark:text-emerald-100",
         badge:
-          "bg-[#009944] text-white dark:bg-emerald-600 dark:text-white",
+          "bg-gradient-to-r from-[#0F766E] to-[#14B8A6] text-white",
       };
   }
 }
@@ -205,15 +205,15 @@ export function AvaliacaoQualidadeView({
   return (
     <div className="space-y-6">
       {/* GUIA VISUAL DO PASSO 3 */}
-      <div className="glow-card p-5 bg-gradient-to-r from-amber-50/90 via-white to-cyan-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-amber-950/30 border-amber-200 dark:border-amber-800/60">
+      <div className="glow-card p-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-500 text-slate-950 font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#B45309] via-[#D97706] to-[#F59E0B] text-white font-heading font-extrabold text-sm flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(180,83,9,0.45)] ring-2 ring-white/80 shrink-0">
               3
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                <h2 className="font-heading font-extrabold text-base text-[#081940]">
                   Passo 3: Notas dos Indicadores Simétricos &amp; Qualidade ({cfg.liderNome})
                 </h2>
                 <InfoTooltip
@@ -233,10 +233,10 @@ export function AvaliacaoQualidadeView({
             <button
               type="button"
               onClick={onAbrirRegrasIndicadores}
-              className="h-9 px-3.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-violet-500 flex items-center gap-1.5 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[38px]"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-violet-600" />
-              <span>Ver / Editar Faixas Progressivas</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#3730A3] relative z-10" />
+              <span className="relative z-10">Ver / Editar Faixas Progressivas</span>
             </button>
 
             <GlassCapsuleButton
@@ -274,7 +274,7 @@ export function AvaliacaoQualidadeView({
 
         <div className="w-full overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[860px] text-xs text-left border-collapse">
-            <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+            <thead className="bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Setor · Líder</th>
                 {state.fontes.map((fonte) => {
@@ -293,7 +293,7 @@ export function AvaliacaoQualidadeView({
                       <div className="text-[9.5px] font-normal text-slate-300 mt-0.5 tabular">
                         Meta {op} {fonte.metaAlvo}
                         {fonte.unidade} •{" "}
-                        <span className="text-rose-300 font-bold">
+                        <span className="text-amber-200 font-bold">
                           -{fmtPct(maxPen)}
                         </span>
                         {" / "}

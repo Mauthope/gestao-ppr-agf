@@ -1,15 +1,24 @@
 "use client";
 
-import React from "react";
+import React, { useState, useSyncExternalStore } from "react";
+import Image from "next/image";
 import {
   CheckCircle2,
   Download,
   FileText,
+  Menu,
   RotateCcw,
+  Volume2,
+  VolumeX,
+  X,
 } from "lucide-react";
 import { usePPR } from "@/context/PPRContext";
+import {
+  isTactileSoundEnabled,
+  playExecutiveClick,
+  setTactileSoundEnabled,
+} from "@/lib/tactileSound";
 import { GlassCapsuleButton } from "./ui/glass-capsule-button";
-import { ThemeToggle } from "./ui/theme-toggle";
 import { InfoTooltip } from "./ui/info-tooltip";
 
 interface NavbarProps {
@@ -23,34 +32,63 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
     exportarExcel,
     restaurarDadosIniciais,
   } = usePPR();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [soundVersion, setSoundVersion] = useState(0);
+
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
+  const soundEnabled =
+    isClient && soundVersion >= 0 ? isTactileSoundEnabled() : true;
+
+  const handleToggleSound = () => {
+    const next = !soundEnabled;
+    setTactileSoundEnabled(next);
+    setSoundVersion((v) => v + 1);
+    if (next) {
+      playExecutiveClick("down");
+    }
+  };
 
   return (
-    <header className="print:hidden sticky top-0 z-40 w-full border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-xl shadow-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-cyan-500 via-sky-500 to-blue-600 text-white flex items-center justify-center font-heading font-black text-xs tracking-tight shadow-[0_10px_24px_-6px_rgba(6,182,212,0.55)] shrink-0">
-            AGF
+    <header className="glass-panel sticky top-0 z-40 print:hidden">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-6 lg:px-8 min-h-[72px] py-2 flex items-center justify-between gap-2">
+        {/* Marca e Identidade Visual Icy Daylight Executive */}
+        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0 min-w-0">
+          <div className="bg-white/95 rounded-2xl px-2.5 py-1.5 border border-[#C4D5F2]/80 shadow-[0_6px_16px_-6px_rgba(15,43,123,0.18)] ring-1 ring-white shrink-0">
+            <Image
+              src="/agf-logo.png"
+              alt="AGF Portas e Rodapés"
+              width={213}
+              height={122}
+              unoptimized
+              className="h-7 sm:h-8 w-auto object-contain block"
+            />
           </div>
           <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="font-heading font-black text-base sm:text-lg text-slate-900 dark:text-white truncate">
-                Gestão PPR
-              </h1>
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-300 border border-cyan-300 dark:border-cyan-800">
-                Setores • Qualidade • Geral
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-              1. Configuração &amp; Regras → 2. Produção &amp; Horas → 3. Notas &amp; Indicadores Progressivos → 4. Resultado Consolidado
+            <h1 className="font-heading font-extrabold text-sm sm:text-lg tracking-tight text-[#081940] truncate">
+              Gestão <span className="text-[#2563EB]">PPR</span>
+            </h1>
+            <p className="text-[11px] font-semibold text-[#52658B] truncate">
+              Desenvolvido por Akiom.AI
             </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 px-3 py-1 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 min-h-[44px]">
+        {/* Navegação Desktop (Acrílico Óptico 3D + Som Tátil Executivo) */}
+        <nav
+          className="hidden md:flex items-center gap-2 shrink-0"
+          aria-label="Ações Principais"
+        >
+          <div
+            data-no-tactile="true"
+            className="glossy-pill glossy-pill-white px-3.5 py-1.5 min-h-[42px] gap-1.5 cursor-default overflow-visible"
+          >
             <label
               htmlFor="competencia-mes"
-              className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400 hidden sm:inline"
+              className="relative z-10 text-[11px] font-bold text-[#4B5D82] hidden sm:inline"
             >
               Mês:
             </label>
@@ -61,43 +99,70 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
               onChange={(e) => {
                 if (e.target.value) setCompetenciaAtual(e.target.value);
               }}
-              className="bg-transparent text-xs font-heading font-bold text-slate-800 dark:text-slate-100 focus:outline-none cursor-pointer tabular"
+              className="relative z-10 bg-transparent text-xs font-heading font-extrabold text-[#081940] focus:outline-none cursor-pointer tabular-nums"
             />
-            <InfoTooltip
-              title="Mês de Apuração"
-              text="Escolha o mês que você está calculando. Todos os lançamentos do formulário e os valores dos líderes ficam salvos para este mês."
-              align="right"
-            />
+            <div className="relative z-10">
+              <InfoTooltip
+                title="Mês de Apuração"
+                text="Escolha o mês que você está calculando. Todos os lançamentos do formulário e os valores dos líderes ficam salvos para este mês."
+                align="right"
+              />
+            </div>
           </div>
 
           <a
             href="/Manual_Passo_a_Passo_PPR_AGF.pdf"
             target="_blank"
             rel="noopener noreferrer"
-            className="min-h-[44px] px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 transition-all"
+            className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[42px]"
             title="Abrir Manual Passo a Passo em PDF"
           >
-            <FileText className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            <span className="hidden md:inline">Manual PDF</span>
+            <FileText className="w-4 h-4 text-[#0F2B7B] shrink-0 relative z-10" />
+            <span className="hidden lg:inline relative z-10">Manual PDF</span>
           </a>
 
           <button
             type="button"
             onClick={exportarExcel}
-            className="min-h-[44px] px-3.5 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer transition-all"
+            className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[42px]"
             title="Baixar planilha Excel (.xlsx) com o resultado consolidado dos líderes"
           >
-            <Download className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-            <span className="hidden sm:inline">Excel (.xlsx)</span>
+            <Download className="w-4 h-4 text-sky-700 shrink-0 relative z-10" />
+            <span className="hidden sm:inline relative z-10">Excel (.xlsx)</span>
           </button>
 
           <button
             type="button"
             onClick={restaurarDadosIniciais}
-            className="min-h-[44px] px-3 py-2 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-heading font-bold text-slate-600 dark:text-slate-300 hover:border-amber-500 flex items-center gap-1.5 cursor-pointer transition-all"
+            className="glossy-pill glossy-pill-white px-3 py-2 text-xs gap-1.5 min-h-[42px]"
             title="Restaurar dados de exemplo"
+            aria-label="Restaurar dados de exemplo"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-4 h-4 text-[#4B5D82] shrink-0 relative z-10" />
+          </button>
+
+          <button
+            type="button"
+            data-no-tactile="true"
+            onClick={handleToggleSound}
+            className="glossy-pill glossy-pill-white px-3 py-2 text-xs gap-1.5 min-h-[42px]"
+            title={
+              soundEnabled
+                ? "Desativar som tátil dos botões"
+                : "Ativar som tátil dos botões"
+            }
+            aria-label={
+              soundEnabled
+                ? "Desativar som tátil dos botões"
+                : "Ativar som tátil dos botões"
+            }
+            aria-pressed={soundEnabled}
+          >
+            {soundEnabled ? (
+              <Volume2 className="w-4 h-4 text-[#0F766E] shrink-0 relative z-10" />
+            ) : (
+              <VolumeX className="w-4 h-4 text-[#64748B] shrink-0 relative z-10" />
+            )}
           </button>
 
           <GlassCapsuleButton
@@ -108,10 +173,109 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
           >
             Fechar Mês
           </GlassCapsuleButton>
+        </nav>
 
-          <ThemeToggle />
+        {/* Ações Mobile (Touch target 44px) */}
+        <div className="flex md:hidden items-center gap-1.5 shrink-0">
+          <GlassCapsuleButton
+            variant="emerald"
+            size="sm"
+            icon={<CheckCircle2 className="w-4 h-4" />}
+            onClick={onOpenFechamento}
+          >
+            Fechar
+          </GlassCapsuleButton>
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="glossy-pill glossy-pill-white w-11 h-11 min-h-[44px] min-w-[44px] flex items-center justify-center"
+            aria-label={mobileMenuOpen ? "Fechar menu" : "Abrir menu"}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? (
+              <X className="w-5 h-5 relative z-10" />
+            ) : (
+              <Menu className="w-5 h-5 relative z-10" />
+            )}
+          </button>
         </div>
       </div>
+
+      {/* Drawer Mobile */}
+      {mobileMenuOpen && (
+        <div className="md:hidden border-t border-slate-200 bg-white/95 backdrop-blur-xl px-4 py-4 space-y-2.5 shadow-lg">
+          <div className="flex items-center justify-between gap-2 glass-cell rounded-2xl px-3.5 py-2.5 min-h-[44px]">
+            <label
+              htmlFor="competencia-mes-mobile"
+              className="text-xs font-extrabold text-[#4B5D82]"
+            >
+              Mês de Apuração
+            </label>
+            <input
+              id="competencia-mes-mobile"
+              type="month"
+              value={state.competenciaAtual}
+              onChange={(e) => {
+                if (e.target.value) setCompetenciaAtual(e.target.value);
+              }}
+              className="bg-transparent text-xs font-heading font-extrabold text-[#081940] focus:outline-none tabular-nums"
+            />
+          </div>
+
+          <a
+            href="/Manual_Passo_a_Passo_PPR_AGF.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setMobileMenuOpen(false)}
+            className="glossy-pill glossy-pill-white w-full py-2.5 px-4 text-xs gap-2 min-h-[44px]"
+          >
+            <FileText className="w-4 h-4 text-[#0F2B7B] relative z-10" />
+            <span className="relative z-10">Manual Passo a Passo (PDF)</span>
+          </a>
+
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                exportarExcel();
+              }}
+              className="glossy-pill glossy-pill-white w-full py-2.5 px-3 text-xs gap-1.5 min-h-[44px]"
+            >
+              <Download className="w-4 h-4 text-sky-700 relative z-10" />
+              <span className="relative z-10">Excel</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                restaurarDadosIniciais();
+              }}
+              className="glossy-pill glossy-pill-white w-full py-2.5 px-3 text-xs gap-1.5 min-h-[44px]"
+            >
+              <RotateCcw className="w-4 h-4 text-[#4B5D82] relative z-10" />
+              <span className="relative z-10">Restaurar</span>
+            </button>
+
+            <button
+              type="button"
+              data-no-tactile="true"
+              onClick={handleToggleSound}
+              className="glossy-pill glossy-pill-white w-full py-2.5 px-3 text-xs gap-1.5 min-h-[44px]"
+            >
+              {soundEnabled ? (
+                <Volume2 className="w-4 h-4 text-[#0F766E] relative z-10" />
+              ) : (
+                <VolumeX className="w-4 h-4 text-[#64748B] relative z-10" />
+              )}
+              <span className="relative z-10">
+                {soundEnabled ? "Som" : "Mudo"}
+              </span>
+            </button>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

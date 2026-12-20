@@ -31,7 +31,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       id: "geral",
       badge: "Líder Geral",
       badgeClass:
-        "bg-violet-100 text-violet-900 dark:bg-violet-950 dark:text-violet-200",
+        "bg-indigo-600/12 text-[#3730A3] border border-indigo-400/40",
       area: `Geral (${resultadoGeral.funilPlanta.qtdFuncionarios} func.)`,
       lider: resultadoGeral.config.liderNome,
       indice: resultadoGeral.eficienciaPlantaPct,
@@ -44,7 +44,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       id: "qualidade",
       badge: "Qualidade",
       badgeClass:
-        "bg-cyan-100 text-cyan-900 dark:bg-cyan-950 dark:text-cyan-200",
+        "bg-blue-600/12 text-[#1D4ED8] border border-blue-400/40",
       area: resultadoQualidade.config.setorNome,
       lider: resultadoQualidade.config.liderNome,
       indice: resultadoQualidade.indiceQualidadePct,
@@ -57,7 +57,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
       id: r.setor.id,
       badge: "Setor",
       badgeClass:
-        "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+        "bg-amber-500/15 text-amber-900 border border-amber-400/45",
       area: `${r.setor.nome} (${r.qtdFuncionarios})`,
       lider: r.setor.liderNome,
       indice: r.eficienciaPct,
@@ -69,26 +69,31 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-3xl glow-card p-6 bg-white dark:bg-slate-900 space-y-5 max-h-[90vh] overflow-y-auto custom-scrollbar">
-        <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+    <div
+      className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Fechamento do Mês"
+    >
+      <div className="chrome-card w-full max-w-3xl rounded-t-3xl sm:rounded-[1.625rem] p-5 sm:p-6 bg-white/95 space-y-5 max-h-[92vh] overflow-y-auto custom-scrollbar">
+        <div className="flex items-start justify-between gap-3 pb-3 border-b border-[#0B1B3F]/10">
           <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white flex items-center justify-center shadow-lg">
+            <div className="w-11 h-11 rounded-2xl glossy-pill-navy text-white flex items-center justify-center shadow-lg shrink-0">
               <Lock className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-heading font-black text-lg text-slate-900 dark:text-white">
+              <h3 className="font-heading font-extrabold text-lg text-[#081940]">
                 Fechamento do Mês · {state.competenciaAtual}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs font-semibold text-[#52658B]">
                 Meta:{" "}
-                <strong>{formatPortasDecimais(state.metaPortasMes)} portas</strong>{" "}
+                <strong className="text-[#081940]">{formatPortasDecimais(state.metaPortasMes)} portas</strong>{" "}
                 • Produzido:{" "}
-                <strong>
+                <strong className="text-[#081940]">
                   {formatPortasDecimais(state.portasProduzidasMes)} portas
                 </strong>{" "}
                 • Líquido Planta:{" "}
-                <strong>
+                <strong className="text-[#081940]">
                   {formatPortasDecimais(
                     resultadoGeral.funilPlanta.portasLiquidasPPR
                   )}{" "}
@@ -101,15 +106,15 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="p-2 rounded-xl text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#4B5D82] hover:bg-blue-50/80 hover:text-[#081940] cursor-pointer transition-colors"
           >
-            <X className="w-4 h-4" />
+            <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+        <div className="glass-cell rounded-2xl overflow-x-auto">
           <table className="w-full min-w-[620px] text-xs text-left">
-            <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+            <thead className="bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-3">Perfil</th>
                 <th className="py-3 px-3">Área · Líder</th>
@@ -119,60 +124,60 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 <th className="py-3 px-3 text-right">PPR Final</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-[#0B1B3F]/[0.08]">
               {linhas.map((l) => (
-                <tr key={l.id} className="bg-white dark:bg-slate-900/60">
-                  <td className="py-3 px-3">
+                <tr key={l.id} className="bg-white/65 hover:bg-sky-50/60 transition-colors">
+                  <td className="py-3 px-3 whitespace-nowrap">
                     <span
-                      className={`px-2 py-0.5 rounded-full text-[10px] font-heading font-extrabold ${l.badgeClass}`}
+                      className={`inline-block whitespace-nowrap px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold ${l.badgeClass}`}
                     >
                       {l.badge}
                     </span>
                   </td>
                   <td className="py-3 px-3">
-                    <div className="font-heading font-bold text-slate-900 dark:text-white">
+                    <div className="font-heading font-extrabold text-[#081940]">
                       {l.lider}
                     </div>
-                    <div className="text-[11px] text-slate-500">{l.area}</div>
+                    <div className="text-[11px] font-semibold text-[#52658B]">{l.area}</div>
                   </td>
-                  <td className="py-3 px-3 text-right tabular text-slate-600 dark:text-slate-300 font-semibold">
+                  <td className="py-3 px-3 text-right tabular-nums text-[#4B5D82] font-bold">
                     {l.indice.toFixed(1).replace(".", ",")}%
                   </td>
-                  <td className="py-3 px-3 text-right tabular text-slate-600 dark:text-slate-300">
+                  <td className="py-3 px-3 text-right tabular-nums font-semibold text-[#0B1B3F]">
                     {formatBRL(l.base)}
                   </td>
-                  <td className="py-3 px-3 text-right tabular">
+                  <td className="py-3 px-3 text-right tabular-nums">
                     {l.saldoReais > 0 ? (
-                      <span className="text-emerald-700 dark:text-emerald-400 font-bold">
+                      <span className="text-[#0F766E] font-bold">
                         +{l.saldoPct.toFixed(1).replace(".", ",")}% (+
                         {formatBRL(l.saldoReais)})
                       </span>
                     ) : l.saldoReais < 0 ? (
-                      <span className="text-rose-600 dark:text-rose-400 font-bold">
+                      <span className="text-[#BE123C] font-bold">
                         {l.saldoPct.toFixed(1).replace(".", ",")}% (-
                         {formatBRL(Math.abs(l.saldoReais))})
                       </span>
                     ) : (
-                      <span className="text-slate-600 dark:text-slate-300 font-bold">
+                      <span className="text-[#4B5D82] font-bold">
                         0% (R$ 0,00)
                       </span>
                     )}
                   </td>
-                  <td className="py-3 px-3 text-right tabular font-heading font-black text-sm text-emerald-700 dark:text-emerald-300">
+                  <td className="py-3 px-3 text-right tabular-nums font-heading font-extrabold text-sm text-[#0F766E]">
                     {formatBRL(l.final)}
                   </td>
                 </tr>
               ))}
             </tbody>
-            <tfoot className="bg-slate-50 dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800">
+            <tfoot className="bg-gradient-to-r from-[#2563EB]/[0.08] via-[#00D2FF]/[0.06] to-white/60 border-t-2 border-[#0B1B3F]/12">
               <tr>
                 <td
                   colSpan={5}
-                  className="py-3 px-3 text-right font-heading font-bold text-slate-700 dark:text-slate-300"
+                  className="py-3 px-3 text-right font-heading font-extrabold text-[#081940]"
                 >
                   TOTAL GERAL DA FOLHA PPR NO MÊS ({linhas.length} LÍDERES):
                 </td>
-                <td className="py-3 px-3 text-right font-heading font-black text-base tabular text-emerald-700 dark:text-emerald-300">
+                <td className="py-3 px-3 text-right font-heading font-extrabold text-base tabular-nums text-[#0F766E]">
                   {formatBRL(totalFolhaMes)}
                 </td>
               </tr>
@@ -181,21 +186,21 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={exportarConsolidadoXlsx}
-              className="h-10 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[42px]"
             >
-              <Download className="w-3.5 h-3.5 text-cyan-600" />
-              Excel Consolidado (.xlsx)
+              <Download className="w-3.5 h-3.5 text-sky-700 relative z-10" />
+              <span className="relative z-10">Excel Consolidado (.xlsx)</span>
             </button>
             <button
               type="button"
               onClick={exportarJSON}
-              className="h-10 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-600 dark:text-slate-300 hover:border-cyan-500 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[42px]"
             >
-              Backup (.json)
+              <span className="relative z-10">Backup (.json)</span>
             </button>
           </div>
 
@@ -203,9 +208,9 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-full text-xs font-heading font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-4 py-2 text-xs min-h-[42px]"
             >
-              Voltar
+              <span className="relative z-10">Voltar</span>
             </button>
             <GlassCapsuleButton
               variant="emerald"

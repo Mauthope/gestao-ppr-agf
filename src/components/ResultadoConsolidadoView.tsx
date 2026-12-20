@@ -264,11 +264,11 @@ export function ResultadoConsolidadoView({
   return (
     <div className="ppr-print-sheet space-y-6">
       {/* CABECALHO EXECUTIVO DO DEMONSTRATIVO CONSOLIDADO */}
-      <section className="glow-card overflow-hidden border border-slate-200 dark:border-slate-800">
-        <div className="h-1.5 w-full bg-[#009944]" />
+      <section className="glow-card overflow-hidden">
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#0F2B7B] via-[#2563EB] to-[#00D2FF]" />
         <div className="p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center gap-4 min-w-0">
-            <div className="bg-white rounded-xl px-3 py-1.5 border border-slate-200 shrink-0">
+            <div className="bg-white rounded-2xl px-3 py-1.5 border border-[#C4D5F2]/80 shadow-xs shrink-0">
               <Image
                 src="/agf-logo.png"
                 alt="AGF Portas e Rodapés"
@@ -280,17 +280,17 @@ export function ResultadoConsolidadoView({
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="ppr-print-chip-ok px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold uppercase tracking-wider bg-emerald-50 text-[#007a36] border border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800">
+                <span className="ppr-print-chip-ok px-2.5 py-0.5 rounded-full text-[10px] font-heading font-extrabold uppercase tracking-wider bg-blue-600/10 text-[#1D4ED8] border border-blue-500/25">
                   Demonstrativo de Pagamento · Liderança · {state.competenciaAtual}
                 </span>
-                <span className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
+                <span className="ppr-print-muted text-[11px] font-semibold text-[#52658B]">
                   Emitido em {hojeStr}
                 </span>
               </div>
-              <h2 className="font-heading font-black text-lg sm:text-xl text-slate-900 dark:text-white mt-1">
+              <h2 className="font-heading font-extrabold text-lg sm:text-xl text-[#081940] mt-1">
                 Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores Progressivos
               </h2>
-              <p className="ppr-print-muted text-xs text-slate-600 dark:text-slate-300">
+              <p className="ppr-print-muted text-xs font-medium text-[#4B5D82]">
                 Prêmio Base (Portas Produzidas − Penalidade HE) somado ao Saldo dos Indicadores Progressivos (-20% até +20% cada · -100% zera · +100% dobra).
               </p>
             </div>
@@ -300,21 +300,19 @@ export function ResultadoConsolidadoView({
             <button
               type="button"
               onClick={() => setMostrarNotas20((v) => !v)}
-              className={`h-10 px-3.5 rounded-full border text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
-                mostrarNotas20
-                  ? "border-emerald-300 bg-emerald-50 text-[#007a36] dark:border-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
-                  : "border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+              className={`glossy-pill px-3.5 py-2 text-xs gap-1.5 min-h-[40px] ${
+                mostrarNotas20 ? "glossy-pill-blue" : "glossy-pill-white"
               }`}
             >
               {mostrarNotas20 ? (
                 <>
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Indicadores: Visível</span>
+                  <Eye className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">Indicadores: Visível</span>
                 </>
               ) : (
                 <>
-                  <EyeOff className="w-3.5 h-3.5" />
-                  <span>Mostrar Indicadores</span>
+                  <EyeOff className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">Mostrar Indicadores</span>
                 </>
               )}
             </button>
@@ -322,55 +320,55 @@ export function ResultadoConsolidadoView({
             <button
               type="button"
               onClick={toggleExpandirTodos}
-              className="h-10 px-3.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[40px]"
             >
               {todosExpandidos ? (
                 <>
-                  <ChevronUp className="w-3.5 h-3.5" />
-                  <span>Recolher Memoriais</span>
+                  <ChevronUp className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">Recolher Memoriais</span>
                 </>
               ) : (
                 <>
-                  <ChevronDown className="w-3.5 h-3.5" />
-                  <span>Expandir Todos Memoriais</span>
+                  <ChevronDown className="w-3.5 h-3.5 relative z-10" />
+                  <span className="relative z-10">Expandir Todos Memoriais</span>
                 </>
               )}
             </button>
 
-            <button
-              type="button"
+            <GlassCapsuleButton
+              variant="emerald"
+              size="sm"
+              icon={<Download className="w-3.5 h-3.5" />}
               onClick={exportarConsolidadoXlsx}
-              className="h-10 px-4 rounded-full bg-[#009944] hover:bg-[#007d37] text-white text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer shadow-sm"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Baixar Excel (.xlsx)</span>
-            </button>
+              Baixar Excel (.xlsx)
+            </GlassCapsuleButton>
 
-            <button
-              type="button"
+            <GlassCapsuleButton
+              variant="navy"
+              size="sm"
+              icon={<Printer className="w-3.5 h-3.5" />}
               onClick={() => window.print()}
-              className="h-10 px-4 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-xs font-heading font-bold flex items-center gap-1.5 hover:opacity-90 cursor-pointer shadow-sm"
             >
-              <Printer className="w-3.5 h-3.5" />
-              <span>Imprimir / PDF</span>
-            </button>
+              Imprimir / PDF
+            </GlassCapsuleButton>
           </div>
         </div>
 
         {/* FAIXA DE TOTALIZADORES EXECUTIVOS (LIDERES) */}
         <div
           data-tour="consolidado-kpis"
-          className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular"
+          className="px-5 sm:px-6 pb-5 grid grid-cols-2 lg:grid-cols-4 print:grid-cols-4 gap-3 text-xs tabular-nums"
         >
-          <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
-            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
+          <div className="ppr-print-card glass-cell rounded-2xl p-3.5">
+            <span className="ppr-print-muted block text-[10px] font-heading font-extrabold uppercase tracking-wider text-[#4B5D82]">
               Produção Fábrica vs. Meta
             </span>
-            <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
+            <strong className="font-heading font-extrabold text-lg text-[#081940]">
               {formatPortasDecimais(state.portasProduzidasMes)} /{" "}
               {formatPortasDecimais(state.metaPortasMes)}
             </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-500">
+            <span className="ppr-print-muted block text-[11px] font-semibold text-[#52658B]">
               Líquido planta:{" "}
               {formatPortasDecimais(
                 resultadoGeral.funilPlanta.portasLiquidasPPR
@@ -379,33 +377,33 @@ export function ResultadoConsolidadoView({
             </span>
           </div>
 
-          <div className="ppr-print-card rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/50 p-3.5">
-            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-500 dark:text-slate-400">
+          <div className="ppr-print-card glass-cell rounded-2xl p-3.5">
+            <span className="ppr-print-muted block text-[10px] font-heading font-extrabold uppercase tracking-wider text-[#4B5D82]">
               Soma Prêmios Base (Tabela)
             </span>
-            <strong className="font-heading font-black text-lg text-slate-900 dark:text-white">
+            <strong className="font-heading font-extrabold text-lg text-[#081940]">
               {formatBRL(totais.somaBase)}
             </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-500">
+            <span className="ppr-print-muted block text-[11px] font-semibold text-[#52658B]">
               Após desconto de HE em portas
             </span>
           </div>
 
           <div
-            className={`ppr-print-card rounded-2xl border p-3.5 ${
+            className={`ppr-print-card glass-cell rounded-2xl p-3.5 ${
               totais.somaSaldo < 0
-                ? "border-rose-200 bg-rose-50/70 dark:border-rose-800/70 dark:bg-rose-950/30"
-                : "border-emerald-200 bg-emerald-50/70 dark:border-emerald-800/70 dark:bg-emerald-950/30"
+                ? "border-rose-300/80"
+                : "border-teal-300/80"
             }`}
           >
-            <span className="ppr-print-muted block text-[10px] font-heading font-bold uppercase text-slate-600 dark:text-slate-300">
+            <span className="ppr-print-muted block text-[10px] font-heading font-extrabold uppercase tracking-wider text-[#4B5D82]">
               Saldo Indicadores (Bônus / Desc.)
             </span>
             <strong
-              className={`font-heading font-black text-lg ${
+              className={`font-heading font-extrabold text-lg ${
                 totais.somaSaldo < 0
-                  ? "ppr-print-rose text-rose-700 dark:text-rose-300"
-                  : "ppr-print-green text-emerald-700 dark:text-emerald-300"
+                  ? "ppr-print-rose text-[#BE123C]"
+                  : "ppr-print-green text-[#0F766E]"
               }`}
             >
               {totais.somaSaldo > 0
@@ -414,19 +412,19 @@ export function ResultadoConsolidadoView({
                   ? `-${formatBRL(Math.abs(totais.somaSaldo))}`
                   : "R$ 0,00"}
             </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-500">
+            <span className="ppr-print-muted block text-[11px] font-semibold text-[#52658B]">
               {totais.positivos} de {beneficiarios.length} líderes em 0% ou com bônus
             </span>
           </div>
 
-          <div className="ppr-print-card-emerald rounded-2xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 p-3.5">
-            <span className="ppr-print-green block text-[10px] font-heading font-bold uppercase text-emerald-900 dark:text-emerald-200">
+          <div className="ppr-print-card-emerald glass-cell-highlight rounded-2xl p-3.5 text-white">
+            <span className="ppr-print-green block text-[10px] font-heading font-extrabold uppercase tracking-wider text-sky-200">
               Folha PPR Final a Pagar
             </span>
-            <strong className="ppr-print-green font-heading font-black text-xl text-[#007a36] dark:text-emerald-300">
+            <strong className="ppr-print-green font-heading font-extrabold text-xl text-white">
               {formatBRL(totalFolhaMes)}
             </strong>
-            <span className="ppr-print-muted block text-[11px] text-slate-600 dark:text-slate-300">
+            <span className="ppr-print-muted block text-[11px] font-semibold text-sky-100/85">
               {beneficiarios.length} líderes consolidados
             </span>
           </div>
@@ -438,14 +436,16 @@ export function ResultadoConsolidadoView({
         data-tour="consolidado-tabela"
         className="glow-card overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-[#009944]" />
+        <div className="px-5 py-4 border-b border-[#0B1B3F]/10 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-[#0F2B7B] via-[#2563EB] to-[#00D2FF] text-white flex items-center justify-center shadow-sm ring-2 ring-white/80">
+              <FileSpreadsheet className="w-4 h-4" />
+            </div>
             <div>
-              <h3 className="font-heading font-black text-sm text-slate-900 dark:text-white">
+              <h3 className="font-heading font-extrabold text-sm text-[#081940]">
                 Composição Detalhada do Prêmio a Pagar (Líderes)
               </h3>
-              <p className="ppr-print-muted text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="ppr-print-muted text-[11px] font-medium text-[#52658B]">
                 Mostra as Portas Produzidas, o desconto de Hora Extra, o Prêmio Base da tabela e a faixa progressiva aplicada em cada indicador.
               </p>
             </div>
@@ -454,7 +454,7 @@ export function ResultadoConsolidadoView({
 
         <div className="w-full overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[920px] text-xs text-left border-collapse">
-            <thead className="ppr-print-keep-white bg-slate-900 text-white font-heading uppercase text-[10px]">
+            <thead className="ppr-print-keep-white bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Líder · Área</th>
                 <th className="py-3 px-2.5 text-right">Produção / Meta</th>

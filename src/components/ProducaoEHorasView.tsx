@@ -52,7 +52,7 @@ export function ProducaoEHorasView({
     removerSetor,
   } = usePPR();
 
-  const [diarioAberto, setDiarioAberto] = useState(Boolean(initialSetorId));
+  const [diarioAberto, setDiarioAberto] = useState(true);
   const [criandoSetor, setCriandoSetor] = useState(false);
   const [novoSetorNome, setNovoSetorNome] = useState("");
   const [novoLiderNome, setNovoLiderNome] = useState("");
@@ -81,15 +81,15 @@ export function ProducaoEHorasView({
   return (
     <div className="space-y-6">
       {/* GUIA AUTOEXPLICATIVO DO PASSO 2 */}
-      <div className="print:hidden glow-card p-5 bg-gradient-to-r from-cyan-50/90 via-white to-emerald-50/80 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950/35 border-cyan-200 dark:border-cyan-800/60">
+      <div className="print:hidden glow-card p-5">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-cyan-500 to-blue-600 text-white font-heading font-black text-sm flex items-center justify-center shadow-md shrink-0">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#0F2B7B] via-[#2563EB] to-[#00D2FF] text-white font-heading font-extrabold text-sm flex items-center justify-center shadow-[0_10px_22px_-6px_rgba(15,43,123,0.45)] ring-2 ring-white/80 shrink-0">
               2
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h2 className="font-heading font-black text-base text-slate-900 dark:text-white">
+                <h2 className="font-heading font-extrabold text-base text-[#081940]">
                   Passo 2: Lançamento do Mês — Produção de Portas &amp; Horas Extras (80% do PPR)
                 </h2>
                 <InfoTooltip
@@ -108,10 +108,10 @@ export function ProducaoEHorasView({
             <button
               type="button"
               onClick={onVoltarConfiguracao}
-              className="h-9 px-3.5 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-[#009944] flex items-center gap-1.5 cursor-pointer"
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[38px]"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#009944]" />
-              <span>Regras &amp; Tabelas (Aba 1)</span>
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#2563EB] relative z-10" />
+              <span className="relative z-10">Regras &amp; Tabelas (Aba 1)</span>
             </button>
 
             <GlassCapsuleButton
@@ -326,16 +326,16 @@ export function ProducaoEHorasView({
         </div>
 
         {/* REGRA VISUAL AUTOEXPLICATIVA EM 1 LINHA */}
-        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 px-4 py-3 text-xs text-slate-700 dark:text-slate-200 flex flex-wrap items-center gap-2">
-          <Calculator className="w-4 h-4 text-[#009944] shrink-0" />
+        <div className="glass-navy rounded-2xl px-4 py-3 text-xs text-white flex flex-wrap items-center gap-2">
+          <Calculator className="w-4 h-4 text-[#00D2FF] shrink-0" />
           <span>
-            <strong>Fórmula aplicada em cada setor:</strong>{" "}
-            <code>Ritmo Padrão = Meta ÷ Horas Normais do Setor</code> →{" "}
-            <code className="text-rose-600 dark:text-rose-400">
+            <strong className="text-white">Fórmula aplicada em cada setor:</strong>{" "}
+            <code className="font-mono text-sky-200">Ritmo Padrão = Meta ÷ Horas Normais do Setor</code> →{" "}
+            <code className="font-mono text-amber-200">
               Penalidade = Horas Extras × Ritmo Padrão
             </code>{" "}
             →{" "}
-            <code className="text-[#007a36] dark:text-emerald-300">
+            <code className="font-mono text-teal-300">
               Portas Líquidas = Portas Produzidas − Penalidade
             </code>
             .
@@ -355,14 +355,14 @@ export function ProducaoEHorasView({
             </p>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCriandoSetor((v) => !v)}
-            className="h-9 px-3.5 rounded-full border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-heading font-bold text-slate-800 dark:text-slate-100 hover:border-cyan-500 flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5 text-[#009944]" />
-            <span>Adicionar Setor</span>
-          </button>
+            <button
+              type="button"
+              onClick={() => setCriandoSetor((v) => !v)}
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[38px]"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#2563EB] relative z-10" />
+              <span className="relative z-10">Adicionar Setor</span>
+            </button>
         </div>
 
         {criandoSetor && (
@@ -412,16 +412,16 @@ export function ProducaoEHorasView({
             </div>
             <button
               type="submit"
-              className="h-9 px-4 rounded-xl bg-[#009944] text-white font-heading font-bold cursor-pointer"
+              className="glossy-pill glossy-pill-emerald px-4 py-2 text-xs min-h-[38px]"
             >
-              Salvar Setor
+              <span className="relative z-10">Salvar Setor</span>
             </button>
           </form>
         )}
 
         <div className="w-full overflow-x-auto custom-scrollbar">
           <table className="w-full min-w-[920px] text-xs text-left border-collapse">
-            <thead className="bg-slate-900 text-white font-heading uppercase text-[10px]">
+            <thead className="bg-gradient-to-r from-[#07163E] via-[#0F2B7B] to-[#163B96] text-white font-heading uppercase text-[10px] tracking-wider">
               <tr>
                 <th className="py-3 px-4">Setor · Líder</th>
                 <th className="py-3 px-2.5 text-center">Equipe</th>

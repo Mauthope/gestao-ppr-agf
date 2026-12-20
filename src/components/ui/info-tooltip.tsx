@@ -66,7 +66,7 @@ export function InfoTooltip({
         }}
         aria-label={title ? `Explicação: ${title}` : "Explicação deste valor"}
         aria-expanded={open}
-        className="w-5 h-5 rounded-full inline-flex items-center justify-center text-slate-400 hover:text-cyan-600 dark:text-slate-400 dark:hover:text-cyan-300 hover:bg-cyan-50 dark:hover:bg-cyan-950/60 transition-colors cursor-pointer"
+        className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[#4B5D82] hover:text-[#2563EB] hover:bg-blue-600/10 transition-colors cursor-pointer"
       >
         <HelpCircle className="w-3.5 h-3.5" />
       </button>
@@ -75,16 +75,16 @@ export function InfoTooltip({
         <div
           role="tooltip"
           className={cn(
-            "absolute bottom-full mb-2 z-50 w-64 sm:w-72 p-3 rounded-2xl bg-slate-900 dark:bg-slate-950 text-white border border-cyan-500/40 shadow-2xl text-[11px] leading-relaxed pointer-events-auto",
+            "glass-navy absolute bottom-full mb-2 z-50 w-64 sm:w-72 p-3 rounded-2xl text-white border border-sky-300/35 shadow-2xl text-[11px] leading-relaxed pointer-events-auto",
             alignClasses
           )}
         >
           {title && (
-            <div className="font-heading font-bold text-cyan-300 mb-1 text-xs">
+            <div className="font-heading font-bold text-sky-300 mb-1 text-xs">
               {title}
             </div>
           )}
-          <div className="text-slate-200 font-normal whitespace-normal">
+          <div className="text-slate-100 font-normal whitespace-normal">
             {text}
           </div>
         </div>
