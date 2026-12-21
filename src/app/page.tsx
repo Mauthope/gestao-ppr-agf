@@ -2,11 +2,14 @@
 
 import React, { useState } from "react";
 import {
+  AlertCircle,
   CheckCircle2,
   ClipboardCheck,
   Clock,
+  CloudOff,
   DoorOpen,
   FileSpreadsheet,
+  RefreshCw,
   Scale,
   SlidersHorizontal,
 } from "lucide-react";
@@ -31,11 +34,15 @@ type ActiveStep = "regras" | "producao" | "indicadores" | "consolidado";
 function DashboardContent() {
   const {
     state,
+    syncStatus,
+    syncError,
+    sincronizarAgora,
     resultadosSetores,
     resultadoQualidade,
     resultadoGeral,
     totalFolhaMes,
     toastMessage,
+    toastVariant,
   } = usePPR();
   const [activeStep, setActiveStep] = useState<ActiveStep>("regras");
   const [fechamentoOpen, setFechamentoOpen] = useState(false);
@@ -81,6 +88,38 @@ function DashboardContent() {
       <Navbar onOpenFechamento={() => setFechamentoOpen(true)} />
 
       <main className="ppr-print-main flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 space-y-6">
+        {(syncStatus === "error" || syncStatus === "offline") && (
+          <div
+            role="alert"
+            className={`print:hidden rounded-2xl border px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-heading font-bold ${
+              syncStatus === "offline"
+                ? "bg-amber-50 border-amber-300 text-amber-900"
+                : "bg-rose-50 border-rose-300 text-rose-900"
+            }`}
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              {syncStatus === "offline" ? (
+                <CloudOff className="w-4 h-4 text-amber-600 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+              )}
+              <span className="truncate">
+                {syncStatus === "offline"
+                  ? "Você está offline. As alterações não estão sendo enviadas para a nuvem."
+                  : `Atenção: falha na sincronização com a nuvem (${syncError || "erro de rede"}).`}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void sincronizarAgora()}
+              className="px-3 py-1.5 rounded-full bg-white border border-current/25 hover:bg-slate-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
         {/* 4 EXECUTIVE METRIC CARDS GUIADOS */}
         <section
           data-tour="kpi-strip"
@@ -211,7 +250,16 @@ function DashboardContent() {
       />
 
       {toastMessage && (
-        <div className="glass-navy fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl text-white border border-sky-300/35 shadow-2xl text-xs font-heading font-bold">
+        <div
+          role={toastVariant === "error" ? "alert" : "status"}
+          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-2xl text-white shadow-2xl text-xs font-heading font-bold border max-w-md ${
+            toastVariant === "error"
+              ? "bg-rose-700 border-rose-300/60"
+              : toastVariant === "success"
+                ? "bg-emerald-700 border-emerald-300/60"
+                : "glass-navy border-sky-300/35"
+          }`}
+        >
           {toastMessage}
         </div>
       )}

@@ -3,8 +3,10 @@
 import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import {
+  AlertTriangle,
   ArrowRight,
   CalendarOff,
+  CheckCircle2,
   ClipboardList,
   Clock,
   ClockAlert,
@@ -12,6 +14,7 @@ import {
   FileHeart,
   Filter,
   ListChecks,
+  Loader2,
   LogOut,
   Plus,
   Printer,
@@ -170,6 +173,7 @@ export function FormularioHorasView({
 }: FormularioHorasViewProps) {
   const {
     state,
+    setCompetenciaAtual,
     adicionarApontamentos,
     atualizarApontamento,
     removerApontamento,
@@ -189,7 +193,32 @@ export function FormularioHorasView({
   const [autorizacaoLider, setAutorizacaoLider] = useState(
     defaultSetor?.liderNome ?? ""
   );
-  const [data, setData] = useState(`${state.competenciaAtual}-28`);
+  const [dataPorCompetencia, setDataPorCompetencia] = useState<{
+    competencia: string;
+    value: string;
+  } | null>(null);
+  const dataPadraoMes = useMemo(() => {
+    const [yStr, mStr] = state.competenciaAtual.split("-");
+    const y = Number(yStr);
+    const m = Number(mStr);
+    const maxDay =
+      Number.isFinite(y) && Number.isFinite(m)
+        ? new Date(y, m, 0).getDate()
+        : 28;
+    const hoje = new Date();
+    const dia =
+      hoje.getFullYear() === y && hoje.getMonth() + 1 === m
+        ? hoje.getDate()
+        : Math.min(28, maxDay);
+    return `${state.competenciaAtual}-${String(dia).padStart(2, "0")}`;
+  }, [state.competenciaAtual]);
+  const data =
+    dataPorCompetencia && dataPorCompetencia.competencia === state.competenciaAtual
+      ? dataPorCompetencia.value
+      : dataPadraoMes;
+  const setData = (value: string) =>
+    setDataPorCompetencia({ competencia: state.competenciaAtual, value });
+
   const [horaInicio, setHoraInicio] = useState("05:00");
   const [horaTermino, setHoraTermino] = useState("12:00");
   const [quantidadeDias, setQuantidadeDias] = useState<number>(1);
@@ -198,6 +227,23 @@ export function FormularioHorasView({
   const [lanche, setLanche] = useState(false);
   const [observacao, setObservacao] = useState("");
   const [selecionadosLote, setSelecionadosLote] = useState<string[]>([]);
+  const [salvandoForm, setSalvandoForm] = useState(false);
+  const [feedbackForm, setFeedbackForm] = useState<
+    | {
+        kind: "success";
+        resumo: string;
+        competencia: string;
+        setorId: string;
+        tipo: TipoApontamentoHoras;
+        nomes: string[];
+        savedAt: string;
+      }
+    | {
+        kind: "error";
+        mensagem: string;
+      }
+    | null
+  >(null);
 
   // Filtros combinados e visualização para líderes
   const [filtroSetor, setFiltroSetor] = useState<string>(
@@ -310,20 +356,26 @@ export function FormularioHorasView({
     horasPadraoDia,
   ]);
 
-  const handleSubmitIndividual = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!setorAtual || !funcionarioNome.trim()) return;
+  const handleSubmitIndividual = async () => {
+    if (!setorAtual || !funcionarioNome.trim() || salvandoForm) return;
+    const nomeLimpo = funcionarioNome.trim();
     const funcMatch = funcionariosDoSetor.find(
-      (f) => f.nome.toLowerCase() === funcionarioNome.trim().toLowerCase()
+      (f) => f.nome.toLowerCase() === nomeLimpo.toLowerCase()
     );
+    const compDestino = data.slice(0, 7) || state.competenciaAtual;
+    const dataFmt = data.split("-").reverse().join("/");
+    const sinal = isTipoHoraExtra(tipo) ? "+" : isTipoAtestado(tipo) ? "" : "-";
+    const horasFmt = `${sinal}${formatHorasDecimais(previewHoras.horasEfetivas)}`;
 
-    adicionarApontamentos([
+    setSalvandoForm(true);
+    setFeedbackForm(null);
+    const res = await adicionarApontamentos([
       {
-        competencia: data.slice(0, 7) || state.competenciaAtual,
+        competencia: compDestino,
         data,
         setorId: setorAtual.id,
         funcionarioId: funcMatch?.id,
-        funcionarioNome: funcionarioNome.trim(),
+        funcionarioNome: nomeLimpo,
         tipo,
         modoLancamento: usaModoDias ? "dias" : "horario",
         autorizacaoLider: autorizacaoLider.trim() || setorAtual.liderNome,
@@ -335,36 +387,143 @@ export function FormularioHorasView({
         observacao: observacao.trim() || undefined,
       },
     ]);
+    setSalvandoForm(false);
 
-    setFuncionarioNome("");
-    setObservacao("");
-  };
-
-  const handleSubmitLote = () => {
-    if (!setorAtual || selecionadosLote.length === 0) return;
-    const itens = selecionadosLote
-      .map((id) => funcionariosDoSetor.find((f) => f.id === id))
-      .filter((f): f is NonNullable<typeof f> => Boolean(f))
-      .map((func) => ({
-        competencia: data.slice(0, 7) || state.competenciaAtual,
-        data,
+    if (res.ok) {
+      setFeedbackForm({
+        kind: "success",
+        resumo: `${nomeLimpo} · ${situacaoAtualMeta.label} · ${dataFmt} (${horasFmt})`,
+        competencia: compDestino,
         setorId: setorAtual.id,
-        funcionarioId: func.id,
-        funcionarioNome: func.nome,
         tipo,
-        modoLancamento: usaModoDias ? ("dias" as const) : ("horario" as const),
-        autorizacaoLider: autorizacaoLider.trim() || setorAtual.liderNome,
-        horaInicio: usaModoDias ? "00:00" : horaInicio,
-        horaTermino: usaModoDias ? "00:00" : horaTermino,
-        quantidadeDias: usaModoDias ? quantidadeDias : undefined,
-        horasPorDia: usaModoDias ? horasPorDia : undefined,
-        lanche: isTipoHoraExtra(tipo) ? lanche : false,
-        observacao: observacao.trim() || undefined,
-      }));
-
-    adicionarApontamentos(itens);
-    setSelecionadosLote([]);
+        nomes: [nomeLimpo],
+        savedAt: new Date().toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+      setFuncionarioNome("");
+      setObservacao("");
+    } else {
+      setFeedbackForm({
+        kind: "error",
+        mensagem:
+          res.error ||
+          "Não foi possível gravar na nuvem. Seus dados continuam preenchidos — tente novamente.",
+      });
+    }
   };
+
+  const handleSubmitLote = async () => {
+    if (!setorAtual || selecionadosLote.length === 0 || salvandoForm) return;
+    const compDestino = data.slice(0, 7) || state.competenciaAtual;
+    const dataFmt = data.split("-").reverse().join("/");
+    const funcs = selecionadosLote
+      .map((id) => funcionariosDoSetor.find((f) => f.id === id))
+      .filter((f): f is NonNullable<typeof f> => Boolean(f));
+
+    if (funcs.length === 0) return;
+
+    const itens = funcs.map((func) => ({
+      competencia: compDestino,
+      data,
+      setorId: setorAtual.id,
+      funcionarioId: func.id,
+      funcionarioNome: func.nome,
+      tipo,
+      modoLancamento: usaModoDias ? ("dias" as const) : ("horario" as const),
+      autorizacaoLider: autorizacaoLider.trim() || setorAtual.liderNome,
+      horaInicio: usaModoDias ? "00:00" : horaInicio,
+      horaTermino: usaModoDias ? "00:00" : horaTermino,
+      quantidadeDias: usaModoDias ? quantidadeDias : undefined,
+      horasPorDia: usaModoDias ? horasPorDia : undefined,
+      lanche: isTipoHoraExtra(tipo) ? lanche : false,
+      observacao: observacao.trim() || undefined,
+    }));
+
+    setSalvandoForm(true);
+    setFeedbackForm(null);
+    const res = await adicionarApontamentos(itens);
+    setSalvandoForm(false);
+
+    if (res.ok) {
+      setFeedbackForm({
+        kind: "success",
+        resumo: `${res.count} colaboradores · ${situacaoAtualMeta.label} · ${dataFmt} (${setorAtual.nome})`,
+        competencia: compDestino,
+        setorId: setorAtual.id,
+        tipo,
+        nomes: funcs.map((f) => f.nome),
+        savedAt: new Date().toLocaleTimeString("pt-BR", {
+          hour: "2-digit",
+          minute: "2-digit",
+        }),
+      });
+      setSelecionadosLote([]);
+      setObservacao("");
+    } else {
+      setFeedbackForm({
+        kind: "error",
+        mensagem:
+          res.error ||
+          "Não foi possível gravar os lançamentos na nuvem. Tente novamente.",
+      });
+    }
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (modo === "individual") {
+      void handleSubmitIndividual();
+    } else {
+      void handleSubmitLote();
+    }
+  };
+
+  const ultimoSalvoOcultoPorFiltro = useMemo(() => {
+    if (!feedbackForm || feedbackForm.kind !== "success") return false;
+    if (feedbackForm.competencia !== state.competenciaAtual) return true;
+    if (filtroSetor !== "todos" && filtroSetor !== feedbackForm.setorId) {
+      return true;
+    }
+    if (filtroSituacao !== "todas") {
+      const t = feedbackForm.tipo;
+      if (filtroSituacao === "horas_extras" && t !== "hora_extra") return true;
+      if (
+        filtroSituacao === "horas_faltas" &&
+        t !== "atraso" &&
+        t !== "saida_expediente" &&
+        t !== "falta" &&
+        t !== "ausencia_nao_justificada" &&
+        t !== "suspensao"
+      ) {
+        return true;
+      }
+      if (filtroSituacao === "atestados" && !isTipoAtestado(t)) return true;
+      if (
+        filtroSituacao !== "horas_extras" &&
+        filtroSituacao !== "horas_faltas" &&
+        filtroSituacao !== "atestados" &&
+        filtroSituacao !== t
+      ) {
+        return true;
+      }
+    }
+    const buscaNorm = buscaFuncionario.trim().toLowerCase();
+    if (
+      buscaNorm &&
+      !feedbackForm.nomes.some((n) => n.toLowerCase().includes(buscaNorm))
+    ) {
+      return true;
+    }
+    return false;
+  }, [
+    feedbackForm,
+    state.competenciaAtual,
+    filtroSetor,
+    filtroSituacao,
+    buscaFuncionario,
+  ]);
 
   const apontamentosFiltrados = useMemo(() => {
     const buscaNorm = buscaFuncionario.trim().toLowerCase();
@@ -668,336 +827,421 @@ export function FormularioHorasView({
           </div>
         </div>
 
-        {/* CAMPOS BASE DO FORMULÁRIO (SEM CAMPO REDUNDANTE 'CHEGOU ÀS') */}
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
-          <div>
-            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-              <span>Data</span>
-              <InfoTooltip
-                title="Data da ocorrência"
-                text="Data real do lançamento. Em dias úteis, o aviso de 1h–2h aparece apenas para Horas Extras."
-                align="left"
-              />
-            </label>
-            <input
-              type="date"
-              value={data}
-              onChange={(e) => setData(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
-            />
-          </div>
-
-          <div>
-            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-              <span>Setor</span>
-              <InfoTooltip
-                title="Setor do colaborador"
-                text="As horas extras somam e as faltas/atrasos atualizam automaticamente os indicadores do setor selecionado."
-              />
-            </label>
-            <select
-              value={setorAtual?.id ?? ""}
-              onChange={(e) => handleSetorChange(e.target.value)}
-              className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
-            >
-              {state.setores.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nome}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-              <span>
-                {isTipoHoraExtra(tipo) ? "Autorização" : "Líder / Responsável"}
-              </span>
-              <InfoTooltip
-                title="Responsável / Autorização"
-                text="Nome do líder que autorizou a hora extra ou acompanhou a ocorrência."
-              />
-            </label>
-            <input
-              type="text"
-              value={autorizacaoLider}
-              onChange={(e) => setAutorizacaoLider(e.target.value)}
-              placeholder="Nome do líder"
-              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-cyan-500"
-            />
-          </div>
-
-          {usaModoDias ? (
-            <>
-              <div>
-                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  <span>Qtd. de Dias</span>
-                  <InfoTooltip
-                    title="Quantidade de dias"
-                    text="Informe 1 para um dia inteiro, 0,5 para meio período ou o total de dias do atestado/falta."
-                  />
-                </label>
-                <input
-                  type="number"
-                  min={0.5}
-                  step="0.5"
-                  value={quantidadeDias}
-                  onChange={(e) =>
-                    setQuantidadeDias(
-                      Math.max(0.5, Number(e.target.value) || 1)
-                    )
-                  }
-                  className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  <span>Horas por Dia</span>
-                  <InfoTooltip
-                    title="Jornada diária"
-                    text={`Padrão da fábrica: ${horasPadraoDia}h/dia (176h ÷ 22 dias). Ajuste se o dia tiver outra carga horária.`}
-                  />
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={24}
-                  step="0.1"
-                  value={horasPorDia}
-                  onChange={(e) =>
-                    setHorasPorDia(Math.max(0.5, Number(e.target.value) || 8))
-                  }
-                  className="w-full h-10 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-            </>
-          ) : (
-            <>
-              <div>
-                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  <span>Início Real</span>
-                  <InfoTooltip
-                    title="Horário de Início Real"
-                    text={
-                      isTipoHoraExtra(tipo)
-                        ? "Digite exatamente a hora em que o colaborador começou a trabalhar (ex: 05:14)."
-                        : "Horário inicial da ocorrência (ex: 07:30 em um atraso das 07:30 às 08:15)."
-                    }
-                  />
-                </label>
-                <input
-                  type="time"
-                  value={horaInicio}
-                  onChange={(e) => setHoraInicio(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-
-              <div>
-                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  <span>Término Real</span>
-                  <InfoTooltip
-                    title="Horário de Término Real"
-                    text={
-                      isTipoHoraExtra(tipo)
-                        ? "Horário efetivo de encerramento da hora extra."
-                        : "Horário final da ausência/ocorrência (ex: 08:15)."
-                    }
-                  />
-                </label>
-                <input
-                  type="time"
-                  value={horaTermino}
-                  onChange={(e) => setHoraTermino(e.target.value)}
-                  className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
-                />
-              </div>
-            </>
-          )}
-
-          {isTipoHoraExtra(tipo) ? (
+        {/* FORMULÁRIO UNIFICADO: TODOS OS CAMPOS DENTRO DO <form> PARA SALVAR COM ENTER */}
+        <form onSubmit={handleFormSubmit} className="space-y-4">
+          {/* CAMPOS BASE DO FORMULÁRIO */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
             <div>
               <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                <span>Lanche</span>
+                <span>Data</span>
                 <InfoTooltip
-                  title="Controle de Lanche"
-                  text="Marque Sim ou Não conforme assinalado na folha de Horas Extras."
-                  align="right"
-                />
-              </label>
-              <div className="h-10 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-1">
-                <button
-                  type="button"
-                  onClick={() => setLanche(true)}
-                  className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
-                    lanche
-                      ? "bg-emerald-500 text-white shadow-sm"
-                      : "text-slate-500 dark:text-slate-400"
-                  }`}
-                >
-                  Sim
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setLanche(false)}
-                  className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
-                    !lanche
-                      ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
-                      : "text-slate-500 dark:text-slate-400"
-                  }`}
-                >
-                  Não
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Total Calculado
-              </label>
-              <div
-                className={`h-10 px-3 rounded-xl border flex items-center justify-between font-heading font-black tabular ${situacaoAtualMeta.badgeClass}`}
-              >
-                <span>
-                  {isTipoAtestado(tipo) ? "" : "-"}
-                  {formatHorasDecimais(previewHoras.horasEfetivas)}
-                </span>
-                <span className="text-[10px] font-semibold opacity-80">
-                  {isTipoAtestado(tipo) ? "Justificado" : "Desconto"}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {modo === "individual" ? (
-          <form
-            onSubmit={handleSubmitIndividual}
-            className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs pt-1"
-          >
-            <div className="sm:col-span-5">
-              <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                <span>Nome do Funcionário</span>
-                <InfoTooltip
-                  title="Quem fez este registro?"
-                  text="Escolha um nome já cadastrado ou digite um nome novo — ele será adicionado automaticamente à equipe do setor."
+                  title="Data da ocorrência"
+                  text="Data real do lançamento. Em dias úteis, o aviso de 1h–2h aparece apenas para Horas Extras."
                   align="left"
                 />
               </label>
               <input
-                type="text"
-                list={`func-list-${setorAtual?.id}`}
-                value={funcionarioNome}
-                onChange={(e) => setFuncionarioNome(e.target.value)}
-                placeholder="Escolha ou digite o nome..."
+                type="date"
+                value={data}
+                onChange={(e) => setData(e.target.value)}
                 required
-                className="w-full h-10 px-3 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
+                className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
               />
-              <datalist id={`func-list-${setorAtual?.id}`}>
-                {funcionariosDoSetor.map((f) => (
-                  <option key={f.id} value={f.nome} />
-                ))}
-              </datalist>
             </div>
 
-            <div className="sm:col-span-4">
-              <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Observação / Motivo (opcional)
+            <div>
+              <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <span>Setor</span>
+                <InfoTooltip
+                  title="Setor do colaborador"
+                  text="As horas extras somam e as faltas/atrasos atualizam automaticamente os indicadores do setor selecionado."
+                />
+              </label>
+              <select
+                value={setorAtual?.id ?? ""}
+                onChange={(e) => handleSetorChange(e.target.value)}
+                className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
+              >
+                {state.setores.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                <span>
+                  {isTipoHoraExtra(tipo) ? "Autorização" : "Líder / Responsável"}
+                </span>
+                <InfoTooltip
+                  title="Responsável / Autorização"
+                  text="Nome do líder que autorizou a hora extra ou acompanhou a ocorrência."
+                />
               </label>
               <input
                 type="text"
-                value={observacao}
-                onChange={(e) => setObservacao(e.target.value)}
-                placeholder={
-                  isTipoHoraExtra(tipo)
-                    ? "Ex: Confirmar ou setor atendido"
-                    : "Ex: Consulta odontológica, CID ou motivo"
-                }
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                value={autorizacaoLider}
+                onChange={(e) => setAutorizacaoLider(e.target.value)}
+                placeholder="Nome do líder"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-medium focus:outline-none focus:border-cyan-500"
               />
             </div>
 
-            <div className="sm:col-span-3 flex items-end gap-2">
-              <button
-                type="submit"
-                className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 text-white font-heading font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all"
-              >
-                <Plus className="w-4 h-4" />
-                <span>
-                  Salvar {situacaoAtualMeta.label} (
-                  {isTipoHoraExtra(tipo) ? "+" : "-"}
-                  {formatHorasDecimais(previewHoras.horasEfetivas)})
-                </span>
-              </button>
-            </div>
-          </form>
-        ) : (
-          <div className="pt-2 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="font-heading font-bold text-slate-700 dark:text-slate-300">
-                Selecione os colaboradores de {setorAtual?.nome} para lançar{" "}
-                <strong>{situacaoAtualMeta.label}</strong>:
+            {usaModoDias ? (
+              <>
+                <div>
+                  <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <span>Qtd. de Dias</span>
+                    <InfoTooltip
+                      title="Quantidade de dias"
+                      text="Informe 1 para um dia inteiro, 0,5 para meio período ou o total de dias do atestado/falta."
+                    />
+                  </label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    step="0.5"
+                    value={quantidadeDias}
+                    onChange={(e) =>
+                      setQuantidadeDias(
+                        Math.max(0.5, Number(e.target.value) || 1)
+                      )
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <span>Horas por Dia</span>
+                    <InfoTooltip
+                      title="Jornada diária"
+                      text={`Padrão da fábrica: ${horasPadraoDia}h/dia (176h ÷ 22 dias). Ajuste se o dia tiver outra carga horária.`}
+                    />
+                  </label>
+                  <input
+                    type="number"
+                    min={0.5}
+                    max={24}
+                    step="0.1"
+                    value={horasPorDia}
+                    onChange={(e) =>
+                      setHorasPorDia(Math.max(0.5, Number(e.target.value) || 8))
+                    }
+                    className="w-full h-10 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <span>Início Real</span>
+                    <InfoTooltip
+                      title="Horário de Início Real"
+                      text={
+                        isTipoHoraExtra(tipo)
+                          ? "Digite exatamente a hora em que o colaborador começou a trabalhar (ex: 05:14)."
+                          : "Horário inicial da ocorrência (ex: 07:30 em um atraso das 07:30 às 08:15)."
+                      }
+                    />
+                  </label>
+                  <input
+                    type="time"
+                    value={horaInicio}
+                    onChange={(e) => setHoraInicio(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    <span>Término Real</span>
+                    <InfoTooltip
+                      title="Horário de Término Real"
+                      text={
+                        isTipoHoraExtra(tipo)
+                          ? "Horário efetivo de encerramento da hora extra."
+                          : "Horário final da ausência/ocorrência (ex: 08:15)."
+                      }
+                    />
+                  </label>
+                  <input
+                    type="time"
+                    value={horaTermino}
+                    onChange={(e) => setHoraTermino(e.target.value)}
+                    className="w-full h-10 px-2.5 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold tabular focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+              </>
+            )}
+
+            {isTipoHoraExtra(tipo) ? (
+              <div>
+                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <span>Lanche</span>
+                  <InfoTooltip
+                    title="Controle de Lanche"
+                    text="Marque Sim ou Não conforme assinalado na folha de Horas Extras."
+                    align="right"
+                  />
+                </label>
+                <div className="h-10 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    onClick={() => setLanche(true)}
+                    className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
+                      lanche
+                        ? "bg-emerald-500 text-white shadow-sm"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    Sim
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLanche(false)}
+                    className={`rounded-lg font-heading font-bold cursor-pointer transition-all ${
+                      !lanche
+                        ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    Não
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Total Calculado
+                </label>
+                <div
+                  className={`h-10 px-3 rounded-xl border flex items-center justify-between font-heading font-black tabular ${situacaoAtualMeta.badgeClass}`}
+                >
+                  <span>
+                    {isTipoAtestado(tipo) ? "" : "-"}
+                    {formatHorasDecimais(previewHoras.horasEfetivas)}
+                  </span>
+                  <span className="text-[10px] font-semibold opacity-80">
+                    {isTipoAtestado(tipo) ? "Justificado" : "Desconto"}
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {data.slice(0, 7) !== state.competenciaAtual && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                A data selecionada (<strong>{data.split("-").reverse().join("/")}</strong>) pertence a um mês diferente do filtro atual (<strong>{state.competenciaAtual.split("-").reverse().join("/")}</strong>). Ao salvar, ela ficará registrada no mês da data escolhida.
               </span>
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelecionadosLote(funcionariosDoSetor.map((f) => f.id))
+            </div>
+          )}
+
+          {modo === "individual" ? (
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs pt-1">
+              <div className="sm:col-span-5">
+                <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  <span>Nome do Funcionário</span>
+                  <InfoTooltip
+                    title="Quem fez este registro?"
+                    text="Escolha um nome já cadastrado ou digite um nome novo — ele será adicionado automaticamente à equipe do setor."
+                    align="left"
+                  />
+                </label>
+                <input
+                  type="text"
+                  list={`func-list-${setorAtual?.id}`}
+                  value={funcionarioNome}
+                  onChange={(e) => setFuncionarioNome(e.target.value)}
+                  placeholder="Escolha ou digite o nome..."
+                  required
+                  className="w-full h-10 px-3 rounded-xl border border-amber-300 dark:border-amber-700/70 bg-amber-50/50 dark:bg-slate-800 text-slate-900 dark:text-white font-semibold focus:outline-none focus:border-cyan-500"
+                />
+                <datalist id={`func-list-${setorAtual?.id}`}>
+                  {funcionariosDoSetor.map((f) => (
+                    <option key={f.id} value={f.nome} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="sm:col-span-4">
+                <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Observação / Motivo (opcional)
+                </label>
+                <input
+                  type="text"
+                  value={observacao}
+                  onChange={(e) => setObservacao(e.target.value)}
+                  placeholder={
+                    isTipoHoraExtra(tipo)
+                      ? "Ex: Confirmar ou setor atendido"
+                      : "Ex: Consulta odontológica, CID ou motivo"
                   }
-                  className="text-cyan-700 dark:text-cyan-400 font-heading font-bold hover:underline cursor-pointer"
-                >
-                  Marcar todos
-                </button>
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                />
+              </div>
+
+              <div className="sm:col-span-3 flex items-end gap-2">
                 <button
-                  type="button"
-                  onClick={() => setSelecionadosLote([])}
-                  className="text-slate-500 hover:underline cursor-pointer"
+                  type="submit"
+                  disabled={salvandoForm}
+                  className="w-full h-10 px-4 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 disabled:opacity-60 text-white font-heading font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all"
                 >
-                  Limpar
+                  {salvandoForm ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Plus className="w-4 h-4" />
+                  )}
+                  <span className="truncate">
+                    {salvandoForm
+                      ? "Salvando na nuvem..."
+                      : `Salvar ${situacaoAtualMeta.label} (${isTipoHoraExtra(tipo) ? "+" : "-"}${formatHorasDecimais(previewHoras.horasEfetivas)})`}
+                  </span>
                 </button>
               </div>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              {funcionariosDoSetor.map((func) => {
-                const marcado = selecionadosLote.includes(func.id);
-                return (
+          ) : (
+            <div className="pt-2 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-heading font-bold text-slate-700 dark:text-slate-300">
+                  Selecione os colaboradores de {setorAtual?.nome} para lançar{" "}
+                  <strong>{situacaoAtualMeta.label}</strong>:
+                </span>
+                <div className="flex items-center gap-3">
                   <button
-                    key={func.id}
                     type="button"
                     onClick={() =>
-                      setSelecionadosLote((prev) =>
-                        marcado
-                          ? prev.filter((id) => id !== func.id)
-                          : [...prev, func.id]
-                      )
+                      setSelecionadosLote(funcionariosDoSetor.map((f) => f.id))
                     }
-                    className={`px-3.5 py-2 rounded-xl text-xs font-heading font-bold border transition-all cursor-pointer ${
-                      marcado
-                        ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-400 shadow-sm"
-                        : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-cyan-500"
-                    }`}
+                    className="text-cyan-700 dark:text-cyan-400 font-heading font-bold hover:underline cursor-pointer"
                   >
-                    {func.nome}
+                    Marcar todos
                   </button>
-                );
-              })}
-            </div>
+                  <button
+                    type="button"
+                    onClick={() => setSelecionadosLote([])}
+                    className="text-slate-500 hover:underline cursor-pointer"
+                  >
+                    Limpar
+                  </button>
+                </div>
+              </div>
 
-            <div className="flex justify-end">
-              <button
-                type="button"
-                disabled={selecionadosLote.length === 0}
-                onClick={handleSubmitLote}
-                className="h-10 px-5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 disabled:opacity-40 text-white text-xs font-heading font-bold flex items-center gap-1.5 cursor-pointer shadow-md transition-all"
-              >
-                <Plus className="w-4 h-4" />
-                Salvar {selecionadosLote.length || ""} selecionado(s)
-              </button>
+              <div className="flex flex-wrap gap-2">
+                {funcionariosDoSetor.map((func) => {
+                  const marcado = selecionadosLote.includes(func.id);
+                  return (
+                    <button
+                      key={func.id}
+                      type="button"
+                      onClick={() =>
+                        setSelecionadosLote((prev) =>
+                          marcado
+                            ? prev.filter((id) => id !== func.id)
+                            : [...prev, func.id]
+                        )
+                      }
+                      className={`px-3.5 py-2 rounded-xl text-xs font-heading font-bold border transition-all cursor-pointer ${
+                        marcado
+                          ? "bg-gradient-to-r from-cyan-600 to-blue-600 text-white border-cyan-400 shadow-sm"
+                          : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:border-cyan-500"
+                      }`}
+                    >
+                      {func.nome}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 text-xs items-end">
+                <div className="sm:col-span-8">
+                  <label className="block font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Observação / Motivo (opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={observacao}
+                    onChange={(e) => setObservacao(e.target.value)}
+                    placeholder={
+                      isTipoHoraExtra(tipo)
+                        ? "Ex: Confirmar ou setor atendido"
+                        : "Ex: Consulta odontológica, CID ou motivo"
+                    }
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:outline-none focus:border-cyan-500"
+                  />
+                </div>
+                <div className="sm:col-span-4 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={selecionadosLote.length === 0 || salvandoForm}
+                    className="w-full h-10 px-5 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:brightness-110 disabled:opacity-40 text-white text-xs font-heading font-bold flex items-center justify-center gap-1.5 cursor-pointer shadow-md transition-all"
+                  >
+                    {salvandoForm ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Plus className="w-4 h-4" />
+                    )}
+                    <span>
+                      {salvandoForm
+                        ? "Salvando na nuvem..."
+                        : `Salvar ${selecionadosLote.length || ""} selecionado(s)`}
+                    </span>
+                  </button>
+                </div>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+
+          {/* CONFIRMAÇÃO PERSISTENTE DO ÚLTIMO SALVAMENTO OU ALERTA DE ERRO */}
+          {feedbackForm?.kind === "success" && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-300 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900 flex flex-wrap items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">
+                  <strong>Salvo na nuvem às {feedbackForm.savedAt}:</strong>{" "}
+                  {feedbackForm.resumo}
+                </span>
+              </div>
+              {ultimoSalvoOcultoPorFiltro && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (feedbackForm.competencia !== state.competenciaAtual) {
+                      setCompetenciaAtual(feedbackForm.competencia);
+                    }
+                    setFiltroSetor("todos");
+                    setFiltroSituacao("todas");
+                    setBuscaFuncionario("");
+                  }}
+                  className="px-3 py-1 rounded-full bg-amber-100 border border-amber-300 text-amber-900 font-heading font-bold hover:bg-amber-200 cursor-pointer shrink-0 inline-flex items-center gap-1"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5 text-amber-700" />
+                  Oculto pelo filtro — Limpar filtros e ver registro
+                </button>
+              )}
+            </div>
+          )}
+
+          {feedbackForm?.kind === "error" && (
+            <div
+              role="alert"
+              className="rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900 flex items-center gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
+              <span>
+                <strong>Erro ao salvar:</strong> {feedbackForm.mensagem}
+              </span>
+            </div>
+          )}
+        </form>
       </section>
 
       {/* CENTRAL DE VISUALIZAÇÃO, FILTROS E RELATÓRIO PARA LÍDERES */}
@@ -1544,7 +1788,7 @@ export function FormularioHorasView({
       {!embedded && (
         <div className="print:hidden flex flex-wrap items-center justify-between gap-3 pt-1">
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Tudo salvo automaticamente no navegador. Quando terminar os lançamentos, avance para o Passo 2.
+            Salvo automaticamente na nuvem e compartilhado em tempo real. Quando terminar os lançamentos, avance para o Passo 2.
           </span>
           <GlassCapsuleButton
             variant="cyan"

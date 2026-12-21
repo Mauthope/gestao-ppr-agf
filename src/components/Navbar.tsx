@@ -3,10 +3,15 @@
 import React, { useState, useSyncExternalStore } from "react";
 import Image from "next/image";
 import {
+  AlertCircle,
   CheckCircle2,
+  Cloud,
+  CloudOff,
   Download,
   FileText,
+  Loader2,
   Menu,
+  RefreshCw,
   RotateCcw,
   Volume2,
   VolumeX,
@@ -28,12 +33,64 @@ interface NavbarProps {
 export function Navbar({ onOpenFechamento }: NavbarProps) {
   const {
     state,
+    syncStatus,
+    lastSyncedAt,
+    syncError,
+    sincronizarAgora,
     setCompetenciaAtual,
     exportarExcel,
     restaurarDadosIniciais,
   } = usePPR();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [soundVersion, setSoundVersion] = useState(0);
+
+  const horaSalva = lastSyncedAt
+    ? new Date(lastSyncedAt).toLocaleTimeString("pt-BR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "";
+
+  const statusMeta = (() => {
+    if (syncStatus === "loading") {
+      return {
+        label: "Sincronizando...",
+        title: "Buscando dados atualizados na nuvem",
+        className: "text-[#0F2B7B] bg-sky-50/90 border-sky-200/90",
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-[#2563EB] shrink-0" />,
+      };
+    }
+    if (syncStatus === "saving") {
+      return {
+        label: "Salvando...",
+        title: "Gravando alterações no banco da nuvem",
+        className: "text-[#0F2B7B] bg-cyan-50/90 border-cyan-200/90",
+        icon: <Loader2 className="w-3.5 h-3.5 animate-spin text-cyan-600 shrink-0" />,
+      };
+    }
+    if (syncStatus === "offline") {
+      return {
+        label: "Offline",
+        title: syncError || "Sem conexão com a internet",
+        className: "text-amber-800 bg-amber-50 border-amber-300",
+        icon: <CloudOff className="w-3.5 h-3.5 text-amber-600 shrink-0" />,
+      };
+    }
+    if (syncStatus === "error") {
+      return {
+        label: "Erro ao salvar",
+        title: syncError || "Falha ao sincronizar com o banco da nuvem",
+        className: "text-rose-800 bg-rose-50 border-rose-300",
+        icon: <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />,
+      };
+    }
+    return {
+      label: horaSalva ? `Salvo às ${horaSalva}` : "Nuvem ativa",
+      title: "Dados salvos na nuvem e compartilhados em tempo real",
+      className: "text-emerald-800 bg-emerald-50/90 border-emerald-200/90",
+      icon: <Cloud className="w-3.5 h-3.5 text-emerald-600 shrink-0" />,
+    };
+  })();
 
   const isClient = useSyncExternalStore(
     () => () => {},
@@ -82,6 +139,34 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
           className="hidden md:flex items-center gap-2 shrink-0"
           aria-label="Ações Principais"
         >
+          <div
+            className={`hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 min-h-[36px] rounded-full border text-[11px] font-heading font-bold whitespace-nowrap ${statusMeta.className}`}
+            title={statusMeta.title}
+            role="status"
+            aria-live="polite"
+          >
+            {statusMeta.icon}
+            <span>{statusMeta.label}</span>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void sincronizarAgora()}
+            disabled={syncStatus === "loading" || syncStatus === "saving"}
+            className="glossy-pill glossy-pill-white px-3 py-2 text-xs gap-1.5 min-h-[42px] disabled:opacity-60"
+            title="Sincronizar agora com a nuvem"
+            aria-label="Sincronizar agora com a nuvem"
+          >
+            <RefreshCw
+              className={`w-4 h-4 text-[#0F2B7B] shrink-0 relative z-10 ${
+                syncStatus === "loading" || syncStatus === "saving"
+                  ? "animate-spin"
+                  : ""
+              }`}
+            />
+            <span className="hidden 2xl:inline relative z-10">Sincronizar</span>
+          </button>
+
           <div
             data-no-tactile="true"
             className="glossy-pill glossy-pill-white px-3.5 py-1.5 min-h-[42px] gap-1.5 cursor-default overflow-visible"
@@ -204,6 +289,32 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
       {/* Drawer Mobile */}
       {mobileMenuOpen && (
         <div className="md:hidden border-t border-slate-200 bg-white/95 backdrop-blur-xl px-4 py-4 space-y-2.5 shadow-lg">
+          <div className="flex items-center justify-between gap-2">
+            <div
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-full border text-xs font-heading font-bold ${statusMeta.className}`}
+              title={statusMeta.title}
+              role="status"
+            >
+              {statusMeta.icon}
+              <span>{statusMeta.label}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => void sincronizarAgora()}
+              disabled={syncStatus === "loading" || syncStatus === "saving"}
+              className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[40px] disabled:opacity-60"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#0F2B7B] relative z-10 ${
+                  syncStatus === "loading" || syncStatus === "saving"
+                    ? "animate-spin"
+                    : ""
+                }`}
+              />
+              <span className="relative z-10">Sincronizar</span>
+            </button>
+          </div>
+
           <div className="flex items-center justify-between gap-2 glass-cell rounded-2xl px-3.5 py-2.5 min-h-[44px]">
             <label
               htmlFor="competencia-mes-mobile"

@@ -63,7 +63,47 @@ import type {
 const STORAGE_KEY = "gestao_ppr_agf_state_v6";
 const LEGACY_STORAGE_KEY_V5 = "gestao_ppr_agf_state_v5";
 const LEGACY_STORAGE_KEY_V4 = "gestao_ppr_agf_state_v4";
+const COMPETENCIA_LOCAL_KEY = "gestao_prr_agf_competencia_local";
 const emptySubscribe = () => () => {};
+
+export type CloudSyncStatus = "loading" | "saving" | "saved" | "error" | "offline";
+export type ToastVariant = "info" | "success" | "error";
+
+export interface ResultadoSalvarApontamentos {
+  ok: boolean;
+  count: number;
+  savedIds: string[];
+  error?: string;
+}
+
+function buildWorkspacePayload(s: PPRDatabaseState): Partial<PPRDatabaseState> {
+  return {
+    metaPortasMes: s.metaPortasMes,
+    portasProduzidasMes: s.portasProduzidasMes,
+    diasUteisMes: s.diasUteisMes,
+    horasPadraoDia: s.horasPadraoDia,
+    horasNormaisPorFuncionarioMes: s.horasNormaisPorFuncionarioMes,
+    contarSaidaEmAtrasos: s.contarSaidaEmAtrasos,
+    pesoEficienciaPrincipalPct: s.pesoEficienciaPrincipalPct,
+    orcamentoIndicadoresPct: s.orcamentoIndicadoresPct,
+    faixasProducaoSetor: s.faixasProducaoSetor,
+    faixasProducaoGeral: s.faixasProducaoGeral,
+    fontes: s.fontes,
+    liderQualidade: s.liderQualidade,
+    liderGeral: s.liderGeral,
+    setores: s.setores,
+    fechamentos: s.fechamentos,
+  };
+}
+
+function formatHoraLocal(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleTimeString("pt-BR", {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 const PROPORCOES_FAIXAS_5 = [0.25, 0.375, 0.5, 0.75, 1] as const;
 
@@ -380,6 +420,10 @@ export interface NovoApontamentoInput {
 interface PPRContextValue {
   state: PPRDatabaseState;
   hydrated: boolean;
+  syncStatus: CloudSyncStatus;
+  lastSyncedAt: string | null;
+  syncError: string | null;
+  sincronizarAgora: () => Promise<void>;
   resultadosSetores: ResultadoSetorLider[];
   resultadoQualidade: ResultadoLiderQualidade;
   resultadoGeral: ResultadoLiderGeral;
@@ -420,7 +464,9 @@ interface PPRContextValue {
     patch: Partial<FuncionarioSetor>
   ) => void;
   removerFuncionario: (funcionarioId: string) => void;
-  adicionarApontamentos: (items: NovoApontamentoInput[]) => void;
+  adicionarApontamentos: (
+    items: NovoApontamentoInput[]
+  ) => Promise<ResultadoSalvarApontamentos>;
   atualizarApontamento: (
     id: string,
     patch: Partial<ApontamentoFormularioHoras>
@@ -451,69 +497,347 @@ interface PPRContextValue {
     busca?: string;
   }) => void;
   exportarJSON: () => void;
-  restaurarDadosIniciais: () => void;
+  restaurarDadosIniciais: () => Promise<void>;
   toastMessage: string | null;
-  showToast: (msg: string) => void;
+  toastVariant: ToastVariant;
+  showToast: (msg: string, variant?: ToastVariant) => void;
 }
 
 const PPRContext = createContext<PPRContextValue | null>(null);
 
 export function PPRProvider({ children }: { children: React.ReactNode }) {
   const [state, setState] = useState<PPRDatabaseState>(AGF_SEED_STATE);
+  const stateRef = useRef<PPRDatabaseState>(AGF_SEED_STATE);
   const hydrated = useSyncExternalStore(
     emptySubscribe,
     () => true,
     () => false
   );
   const hasRestoredRef = useRef(false);
+  const localCompetenciaRef = useRef<string>(AGF_SEED_STATE.competenciaAtual);
+  const [syncStatus, setSyncStatus] = useState<CloudSyncStatus>("loading");
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [toastVariant, setToastVariant] = useState<ToastVariant>("info");
 
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const workspaceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const workspaceDirtyRef = useRef(false);
+  const workspaceVersionRef = useRef(0);
+  const pendingRemovedSetorsRef = useRef<Set<string>>(new Set());
+  const pendingMutationsRef = useRef(0);
+  const lastFetchAtRef = useRef(0);
+  const pendingApTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const pendingApPatchesRef = useRef<
+    Map<string, Partial<ApontamentoFormularioHoras>>
+  >(new Map());
+  const pendingFuncTimersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(
+    new Map()
+  );
+  const pendingFuncPatchesRef = useRef<Map<string, Partial<FuncionarioSetor>>>(
+    new Map()
+  );
+
+  const showToast = (msg: string, variant: ToastVariant = "info") => {
+    setToastMessage(msg);
+    setToastVariant(variant);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    const ms = variant === "error" ? 6500 : variant === "success" ? 4000 : 3200;
+    toastTimerRef.current = setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, ms);
+  };
+
+  const applyLocalState = (next: PPRDatabaseState) => {
+    stateRef.current = next;
+    setState(next);
+  };
+
+  const fetchCloudState = async (options?: {
+    manual?: boolean;
+    force?: boolean;
+    initial?: boolean;
+  }) => {
+    const manual = Boolean(options?.manual);
+    const force = Boolean(options?.force);
+    const initial = Boolean(options?.initial);
+
+    if (
+      !force &&
+      !manual &&
+      (pendingMutationsRef.current > 0 ||
+        workspaceDirtyRef.current ||
+        pendingApTimersRef.current.size > 0 ||
+        pendingFuncTimersRef.current.size > 0)
+    ) {
+      return;
+    }
+
+    const now = Date.now();
+    if (!manual && !force && now - lastFetchAtRef.current < 5000) {
+      return;
+    }
+    lastFetchAtRef.current = now;
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      setSyncStatus("offline");
+      setSyncError("Sem conexão com a internet.");
+      if (manual) {
+        showToast("Sem conexão com a internet para sincronizar.", "error");
+      }
+      return;
+    }
+
+    if (!initial && (manual || !lastSyncedAt)) {
+      setSyncStatus("loading");
+    }
+
+    try {
+      const res = await fetch("/api/state", {
+        method: "GET",
+        cache: "no-store",
+        headers: { "Cache-Control": "no-cache" },
+      });
+
+      const payload = (await res.json()) as {
+        state?: Partial<PPRDatabaseState>;
+        serverUpdatedAt?: string;
+        error?: string;
+      };
+
+      if (!res.ok || !payload?.state) {
+        throw new Error(payload?.error || `HTTP ${res.status}`);
+      }
+
+      if (
+        !force &&
+        (pendingMutationsRef.current > 0 ||
+          workspaceDirtyRef.current ||
+          pendingApTimersRef.current.size > 0 ||
+          pendingFuncTimersRef.current.size > 0)
+      ) {
+        return;
+      }
+
+      const normalized = normalizarEstadoRestaurado(payload.state);
+      const merged: PPRDatabaseState = {
+        ...normalized,
+        competenciaAtual: localCompetenciaRef.current || normalized.competenciaAtual,
+      };
+      applyLocalState(merged);
+      hasRestoredRef.current = true;
+      setSyncStatus("saved");
+      setSyncError(null);
+      setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+
+      if (manual) {
+        showToast("Dados sincronizados com a nuvem.", "success");
+      }
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Erro ao conectar ao banco.";
+      setSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "offline"
+          : "error"
+      );
+      setSyncError(msg);
+      if (manual) {
+        showToast(`Erro ao sincronizar: ${msg}`, "error");
+      }
+    }
+  };
+
+  const sincronizarAgora = async () => {
+    await fetchCloudState({ manual: true, force: false });
+  };
+
+  const flushWorkspaceSave = async (versionAtSchedule: number) => {
+    const snapshot = stateRef.current;
+    const removedSetorIds = Array.from(pendingRemovedSetorsRef.current);
+    pendingRemovedSetorsRef.current.clear();
+
+    pendingMutationsRef.current += 1;
+    setSyncStatus("saving");
+    try {
+      const res = await fetch("/api/workspace", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspace: buildWorkspacePayload(snapshot),
+          removedSetorIds,
+        }),
+      });
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        serverUpdatedAt?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload?.error || `HTTP ${res.status}`);
+      }
+      if (workspaceVersionRef.current === versionAtSchedule) {
+        workspaceDirtyRef.current = false;
+        setSyncStatus("saved");
+        setSyncError(null);
+        setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+      }
+    } catch (err) {
+      for (const id of removedSetorIds) {
+        pendingRemovedSetorsRef.current.add(id);
+      }
+      const msg =
+        err instanceof Error ? err.message : "Falha ao salvar configurações.";
+      setSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "offline"
+          : "error"
+      );
+      setSyncError(msg);
+      showToast(`Erro ao salvar na nuvem: ${msg}`, "error");
+    } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+    }
+  };
+
+  const scheduleWorkspaceSave = (removedSetorId?: string) => {
+    if (removedSetorId) {
+      pendingRemovedSetorsRef.current.add(removedSetorId);
+    }
+    workspaceDirtyRef.current = true;
+    workspaceVersionRef.current += 1;
+    const versionAtSchedule = workspaceVersionRef.current;
+    setSyncStatus("saving");
+    if (workspaceTimerRef.current) clearTimeout(workspaceTimerRef.current);
+    workspaceTimerRef.current = setTimeout(() => {
+      workspaceTimerRef.current = null;
+      void flushWorkspaceSave(versionAtSchedule);
+    }, 600);
+  };
+
+  const updateWorkspaceState = (
+    updater: (prev: PPRDatabaseState) => PPRDatabaseState,
+    removedSetorId?: string
+  ) => {
+    const next = updater(stateRef.current);
+    applyLocalState(next);
+    scheduleWorkspaceSave(removedSetorId);
+  };
+
+  // Restaura cache local imediato e busca estado real na nuvem (Neon Postgres)
   useEffect(() => {
     let active = true;
+    try {
+      const savedComp = localStorage.getItem(COMPETENCIA_LOCAL_KEY);
+      const raw =
+        localStorage.getItem(STORAGE_KEY) ??
+        localStorage.getItem(LEGACY_STORAGE_KEY_V5) ??
+        localStorage.getItem(LEGACY_STORAGE_KEY_V4);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Partial<PPRDatabaseState>;
+        if (
+          parsed?.setores?.length &&
+          parsed?.liderQualidade &&
+          parsed?.liderGeral
+        ) {
+          const normalized = normalizarEstadoRestaurado(parsed);
+          const comp = savedComp || normalized.competenciaAtual;
+          localCompetenciaRef.current = comp;
+          const next = { ...normalized, competenciaAtual: comp };
+          if (active) {
+            stateRef.current = next;
+            queueMicrotask(() => {
+              if (!active) return;
+              setState(next);
+              hasRestoredRef.current = true;
+            });
+          }
+        } else if (savedComp) {
+          localCompetenciaRef.current = savedComp;
+        }
+      } else if (savedComp) {
+        localCompetenciaRef.current = savedComp;
+      }
+    } catch {
+      // fallback para seed AGF enquanto busca nuvem
+    }
+
+    hasRestoredRef.current = true;
     queueMicrotask(() => {
       if (!active) return;
-      try {
-        const raw =
-          localStorage.getItem(STORAGE_KEY) ??
-          localStorage.getItem(LEGACY_STORAGE_KEY_V5) ??
-          localStorage.getItem(LEGACY_STORAGE_KEY_V4);
-        if (raw) {
-          const parsed = JSON.parse(raw) as Partial<PPRDatabaseState>;
-          if (
-            parsed?.setores?.length &&
-            parsed?.liderQualidade &&
-            parsed?.liderGeral
-          ) {
-            hasRestoredRef.current = true;
-            setState(normalizarEstadoRestaurado(parsed));
-            return;
-          }
-        }
-      } catch {
-        // fallback para seed AGF
-      }
-      hasRestoredRef.current = true;
+      void fetchCloudState({ force: true, initial: true });
     });
+
     return () => {
       active = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Cache local instantâneo (a fonte da verdade é o Neon Postgres)
   useEffect(() => {
     if (!hydrated || !hasRestoredRef.current) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      localStorage.setItem(COMPETENCIA_LOCAL_KEY, state.competenciaAtual);
     } catch {
       // ignore quota errors
     }
   }, [state, hydrated]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3200);
-  };
+  // Atualização automática ao voltar para a aba, focar a janela ou a cada 30s
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") {
+        void fetchCloudState();
+      }
+    };
+    const handleFocus = () => {
+      void fetchCloudState();
+    };
+    const handleOnline = () => {
+      void fetchCloudState({ force: false });
+    };
+    const handleOffline = () => {
+      setSyncStatus("offline");
+      setSyncError("Sem conexão com a internet.");
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    window.addEventListener("focus", handleFocus);
+    window.addEventListener("online", handleOnline);
+    window.addEventListener("offline", handleOffline);
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void fetchCloudState();
+      }
+    }, 30000);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("focus", handleFocus);
+      window.removeEventListener("online", handleOnline);
+      window.removeEventListener("offline", handleOffline);
+      clearInterval(interval);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Limpa timers ao desmontar
+  useEffect(() => {
+    const apTimers = pendingApTimersRef.current;
+    const funcTimers = pendingFuncTimersRef.current;
+    return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      if (workspaceTimerRef.current) clearTimeout(workspaceTimerRef.current);
+      apTimers.forEach((t) => clearTimeout(t));
+      funcTimers.forEach((t) => clearTimeout(t));
+    };
+  }, []);
 
   const resultadosSetores = useMemo(
     () => state.setores.map((setor) => calcularSetorLider(setor, state)),
@@ -565,25 +889,31 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     Math.abs(somaBonusIndicadoresPct - 100) < 0.05;
 
   const setCompetenciaAtual = (competenciaAtual: string) => {
-    setState((prev) => ({ ...prev, competenciaAtual }));
+    localCompetenciaRef.current = competenciaAtual;
+    try {
+      localStorage.setItem(COMPETENCIA_LOCAL_KEY, competenciaAtual);
+    } catch {
+      // ignore
+    }
+    applyLocalState({ ...stateRef.current, competenciaAtual });
   };
 
   const setMetaPortasMes = (meta: number) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       metaPortasMes: Math.max(1, Math.round(Number(meta) || 1)),
     }));
   };
 
   const setPortasProduzidasMes = (portas: number) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       portasProduzidasMes: Math.max(0, Number(portas) || 0),
     }));
   };
 
   const setDiasUteisMes = (dias: number) => {
-    setState((prev) => {
+    updateWorkspaceState((prev) => {
       const novoDias = Math.max(1, Math.min(31, Math.round(dias) || 22));
       const eraPadrao =
         Math.abs(
@@ -601,7 +931,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setHorasPadraoDia = (horas: number) => {
-    setState((prev) => {
+    updateWorkspaceState((prev) => {
       const novoHoras = Math.max(1, Math.min(24, Number(horas) || 8));
       const eraPadrao =
         Math.abs(
@@ -619,18 +949,18 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const setHorasNormaisPorFuncionarioMes = (horas: number) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       horasNormaisPorFuncionarioMes: Math.max(1, Number(horas) || 176),
     }));
   };
 
   const setContarSaidaEmAtrasos = (contarSaidaEmAtrasos: boolean) => {
-    setState((prev) => ({ ...prev, contarSaidaEmAtrasos }));
+    updateWorkspaceState((prev) => ({ ...prev, contarSaidaEmAtrasos }));
   };
 
   const balancearIndicadoresPara20Pct = () => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       fontes: rebalancearPesosFontes(prev.fontes, 100),
     }));
@@ -638,7 +968,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const balancearIndicadoresQualidadePara20Pct = () => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       liderQualidade: {
         ...prev.liderQualidade,
@@ -666,7 +996,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const restaurarFaixasPadraoFonte = (fonteId: string) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       fontes: prev.fontes.map((f) => {
         if (f.id !== fonteId) return f;
@@ -716,19 +1046,19 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         gestaoQuadrosPts: 92,
         organizacao5sPts: 92,
       },
-      valoresFontes: state.fontes.map((f) => ({
+      valoresFontes: stateRef.current.fontes.map((f) => ({
         fonteId: f.id,
         valorManual: f.metaAlvo,
         usarAutomatico: f.origemDados !== "manual",
       })),
     };
-    setState((prev) => ({ ...prev, setores: [...prev.setores, novo] }));
-    showToast(`Setor "${novo.nome}" adicionado.`);
+    updateWorkspaceState((prev) => ({ ...prev, setores: [...prev.setores, novo] }));
+    showToast(`Setor "${novo.nome}" adicionado.`, "success");
     return id;
   };
 
   const atualizarSetor = (setorId: string, patch: Partial<SetorLider>) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       setores: prev.setores.map((s) =>
         s.id === setorId ? { ...s, ...patch } : s
@@ -740,7 +1070,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     setorId: string,
     patch: Partial<AvaliacaoQualidadeSetor>
   ) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       setores: prev.setores.map((s) =>
         s.id === setorId
@@ -754,26 +1084,29 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const atualizarLiderQualidade = (patch: Partial<ConfigLiderQualidade>) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       liderQualidade: { ...prev.liderQualidade, ...patch },
     }));
   };
 
   const atualizarLiderGeral = (patch: Partial<ConfigLiderGeral>) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       liderGeral: { ...prev.liderGeral, ...patch },
     }));
   };
 
   const removerSetor = (setorId: string) => {
-    setState((prev) => ({
-      ...prev,
-      setores: prev.setores.filter((s) => s.id !== setorId),
-      funcionarios: prev.funcionarios.filter((f) => f.setorId !== setorId),
-      apontamentos: prev.apontamentos.filter((a) => a.setorId !== setorId),
-    }));
+    updateWorkspaceState(
+      (prev) => ({
+        ...prev,
+        setores: prev.setores.filter((s) => s.id !== setorId),
+        funcionarios: prev.funcionarios.filter((f) => f.setorId !== setorId),
+        apontamentos: prev.apontamentos.filter((a) => a.setorId !== setorId),
+      }),
+      setorId
+    );
     showToast("Setor removido.");
   };
 
@@ -787,14 +1120,46 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       id,
       setorId,
       nome: nome.trim(),
-      horasNormaisMes: horasNormaisMes ?? state.horasNormaisPorFuncionarioMes,
+      horasNormaisMes:
+        horasNormaisMes ?? stateRef.current.horasNormaisPorFuncionarioMes,
       horasDescontoManual: 0,
       teveFaltaInjustificada: false,
     };
-    setState((prev) => ({
-      ...prev,
-      funcionarios: [...prev.funcionarios, novo],
-    }));
+    applyLocalState({
+      ...stateRef.current,
+      funcionarios: [...stateRef.current.funcionarios, novo],
+    });
+    pendingMutationsRef.current += 1;
+    setSyncStatus("saving");
+    void fetch("/api/funcionarios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ funcionario: novo }),
+    })
+      .then(async (res) => {
+        const payload = (await res.json()) as {
+          serverUpdatedAt?: string;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+        setSyncStatus("saved");
+        setSyncError(null);
+        setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+      })
+      .catch((err) => {
+        applyLocalState({
+          ...stateRef.current,
+          funcionarios: stateRef.current.funcionarios.filter((f) => f.id !== id),
+        });
+        const msg =
+          err instanceof Error ? err.message : "Falha ao adicionar colaborador.";
+        setSyncStatus("error");
+        setSyncError(msg);
+        showToast(`Erro ao salvar colaborador: ${msg}`, "error");
+      })
+      .finally(() => {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      });
     return id;
   };
 
@@ -802,106 +1167,357 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     funcionarioId: string,
     patch: Partial<FuncionarioSetor>
   ) => {
-    setState((prev) => ({
-      ...prev,
-      funcionarios: prev.funcionarios.map((f) =>
+    applyLocalState({
+      ...stateRef.current,
+      funcionarios: stateRef.current.funcionarios.map((f) =>
         f.id === funcionarioId ? { ...f, ...patch } : f
       ),
-    }));
+    });
+
+    const prevPatch = pendingFuncPatchesRef.current.get(funcionarioId) ?? {};
+    pendingFuncPatchesRef.current.set(funcionarioId, { ...prevPatch, ...patch });
+
+    const existingTimer = pendingFuncTimersRef.current.get(funcionarioId);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    setSyncStatus("saving");
+    const timer = setTimeout(() => {
+      pendingFuncTimersRef.current.delete(funcionarioId);
+      const mergedPatch = pendingFuncPatchesRef.current.get(funcionarioId);
+      pendingFuncPatchesRef.current.delete(funcionarioId);
+      if (!mergedPatch) return;
+
+      pendingMutationsRef.current += 1;
+      void fetch(`/api/funcionarios/${encodeURIComponent(funcionarioId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mergedPatch),
+      })
+        .then(async (res) => {
+          const payload = (await res.json()) as {
+            serverUpdatedAt?: string;
+            error?: string;
+          };
+          if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+          setSyncStatus("saved");
+          setSyncError(null);
+          setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+        })
+        .catch((err) => {
+          const msg =
+            err instanceof Error ? err.message : "Falha ao atualizar colaborador.";
+          setSyncStatus("error");
+          setSyncError(msg);
+          showToast(`Erro ao atualizar colaborador: ${msg}`, "error");
+        })
+        .finally(() => {
+          pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        });
+    }, 400);
+    pendingFuncTimersRef.current.set(funcionarioId, timer);
   };
 
   const removerFuncionario = (funcionarioId: string) => {
-    setState((prev) => ({
-      ...prev,
-      funcionarios: prev.funcionarios.filter((f) => f.id !== funcionarioId),
-    }));
-  };
+    const existingTimer = pendingFuncTimersRef.current.get(funcionarioId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      pendingFuncTimersRef.current.delete(funcionarioId);
+    }
+    pendingFuncPatchesRef.current.delete(funcionarioId);
 
-  const adicionarApontamentos = (items: NovoApontamentoInput[]) => {
-    if (items.length === 0) return;
-
-    setState((prev) => {
-      const nextFuncionarios = [...prev.funcionarios];
-      const nextApontamentos: ApontamentoFormularioHoras[] = [];
-      const norm = (s: string) => s.trim().toLowerCase();
-
-      items.forEach((item, idx) => {
-        const nomeLimpo = item.funcionarioNome.trim();
-        if (!nomeLimpo) return;
-
-        let funcMatch = nextFuncionarios.find(
-          (f) =>
-            f.setorId === item.setorId &&
-            (f.id === item.funcionarioId || norm(f.nome) === norm(nomeLimpo))
-        );
-
-        if (!funcMatch) {
-          funcMatch = {
-            id: `func_${Date.now()}_${idx}_${Math.random()
-              .toString(36)
-              .slice(2, 5)}`,
-            setorId: item.setorId,
-            nome: nomeLimpo,
-            horasNormaisMes: prev.horasNormaisPorFuncionarioMes,
-            horasDescontoManual: 0,
-            teveFaltaInjustificada: false,
-          };
-          nextFuncionarios.push(funcMatch);
-        }
-
-        nextApontamentos.push({
-          id: `ap_${Date.now()}_${idx}_${Math.random()
-            .toString(36)
-            .slice(2, 5)}`,
-          competencia: item.competencia || prev.competenciaAtual,
-          data: item.data,
-          setorId: item.setorId,
-          funcionarioId: funcMatch.id,
-          funcionarioNome: funcMatch.nome,
-          tipo: item.tipo ?? "hora_extra",
-          modoLancamento: item.modoLancamento ?? "horario",
-          autorizacaoLider: item.autorizacaoLider,
-          horaInicio: item.horaInicio,
-          horaTermino: item.horaTermino,
-          quantidadeDias: item.quantidadeDias,
-          horasPorDia: item.horasPorDia,
-          horasInformadas: item.horasInformadas,
-          lanche: item.lanche,
-          observacao: item.observacao?.trim() || undefined,
-        });
-      });
-
-      return {
-        ...prev,
-        funcionarios: nextFuncionarios,
-        apontamentos: [...nextApontamentos, ...prev.apontamentos],
-      };
+    const backup = stateRef.current.funcionarios.find(
+      (f) => f.id === funcionarioId
+    );
+    applyLocalState({
+      ...stateRef.current,
+      funcionarios: stateRef.current.funcionarios.filter(
+        (f) => f.id !== funcionarioId
+      ),
     });
 
-    showToast(
-      items.length === 1
-        ? "Registro salvo no diário."
-        : `${items.length} registros salvos no diário.`
-    );
+    pendingMutationsRef.current += 1;
+    setSyncStatus("saving");
+    void fetch(`/api/funcionarios/${encodeURIComponent(funcionarioId)}`, {
+      method: "DELETE",
+    })
+      .then(async (res) => {
+        const payload = (await res.json()) as {
+          serverUpdatedAt?: string;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+        setSyncStatus("saved");
+        setSyncError(null);
+        setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+      })
+      .catch((err) => {
+        if (backup) {
+          applyLocalState({
+            ...stateRef.current,
+            funcionarios: [...stateRef.current.funcionarios, backup],
+          });
+        }
+        const msg =
+          err instanceof Error ? err.message : "Falha ao remover colaborador.";
+        setSyncStatus("error");
+        setSyncError(msg);
+        showToast(`Erro ao remover colaborador: ${msg}`, "error");
+      })
+      .finally(() => {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      });
+  };
+
+  const adicionarApontamentos = async (
+    items: NovoApontamentoInput[]
+  ): Promise<ResultadoSalvarApontamentos> => {
+    if (items.length === 0) {
+      return { ok: false, count: 0, savedIds: [], error: "Nenhum item informado." };
+    }
+
+    const prev = stateRef.current;
+    const nextFuncionarios = [...prev.funcionarios];
+    const novosFuncionarios: FuncionarioSetor[] = [];
+    const novosApontamentos: ApontamentoFormularioHoras[] = [];
+    const norm = (s: string) => s.trim().toLowerCase();
+
+    items.forEach((item, idx) => {
+      const nomeLimpo = item.funcionarioNome.trim();
+      if (!nomeLimpo) return;
+
+      let funcMatch = nextFuncionarios.find(
+        (f) =>
+          f.setorId === item.setorId &&
+          (f.id === item.funcionarioId || norm(f.nome) === norm(nomeLimpo))
+      );
+
+      if (!funcMatch) {
+        funcMatch = {
+          id: `func_${Date.now()}_${idx}_${Math.random()
+            .toString(36)
+            .slice(2, 5)}`,
+          setorId: item.setorId,
+          nome: nomeLimpo,
+          horasNormaisMes: prev.horasNormaisPorFuncionarioMes,
+          horasDescontoManual: 0,
+          teveFaltaInjustificada: false,
+        };
+        nextFuncionarios.push(funcMatch);
+        novosFuncionarios.push(funcMatch);
+      }
+
+      novosApontamentos.push({
+        id: `ap_${Date.now()}_${idx}_${Math.random()
+          .toString(36)
+          .slice(2, 5)}`,
+        competencia: item.competencia || prev.competenciaAtual,
+        data: item.data,
+        setorId: item.setorId,
+        funcionarioId: funcMatch.id,
+        funcionarioNome: funcMatch.nome,
+        tipo: item.tipo ?? "hora_extra",
+        modoLancamento: item.modoLancamento ?? "horario",
+        autorizacaoLider: item.autorizacaoLider,
+        horaInicio: item.horaInicio,
+        horaTermino: item.horaTermino,
+        quantidadeDias: item.quantidadeDias,
+        horasPorDia: item.horasPorDia,
+        horasInformadas: item.horasInformadas,
+        lanche: item.lanche,
+        observacao: item.observacao?.trim() || undefined,
+      });
+    });
+
+    if (novosApontamentos.length === 0) {
+      return { ok: false, count: 0, savedIds: [], error: "Nome inválido." };
+    }
+
+    const savedIds = novosApontamentos.map((a) => a.id);
+    const savedIdSet = new Set(savedIds);
+    const newFuncIdSet = new Set(novosFuncionarios.map((f) => f.id));
+
+    applyLocalState({
+      ...prev,
+      funcionarios: nextFuncionarios,
+      apontamentos: [...novosApontamentos, ...prev.apontamentos],
+    });
+
+    pendingMutationsRef.current += 1;
+    setSyncStatus("saving");
+
+    try {
+      const res = await fetch("/api/apontamentos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apontamentos: novosApontamentos,
+          funcionarios: novosFuncionarios,
+        }),
+      });
+      const payload = (await res.json()) as {
+        insertedIds?: string[];
+        serverUpdatedAt?: string;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(payload?.error || `HTTP ${res.status}`);
+      }
+
+      const timestamp = payload.serverUpdatedAt || new Date().toISOString();
+      setSyncStatus("saved");
+      setSyncError(null);
+      setLastSyncedAt(timestamp);
+
+      const horaFmt = formatHoraLocal(timestamp);
+      showToast(
+        novosApontamentos.length === 1
+          ? `Salvo na nuvem às ${horaFmt}.`
+          : `${novosApontamentos.length} registros salvos na nuvem às ${horaFmt}.`,
+        "success"
+      );
+
+      return { ok: true, count: novosApontamentos.length, savedIds };
+    } catch (err) {
+      // Reverte inserção otimista para não enganar o usuário
+      applyLocalState({
+        ...stateRef.current,
+        funcionarios: stateRef.current.funcionarios.filter(
+          (f) => !newFuncIdSet.has(f.id)
+        ),
+        apontamentos: stateRef.current.apontamentos.filter(
+          (a) => !savedIdSet.has(a.id)
+        ),
+      });
+
+      const msg =
+        err instanceof Error ? err.message : "Falha ao gravar no banco.";
+      setSyncStatus(
+        typeof navigator !== "undefined" && !navigator.onLine
+          ? "offline"
+          : "error"
+      );
+      setSyncError(msg);
+      showToast(`Erro ao salvar na nuvem: ${msg}`, "error");
+
+      return { ok: false, count: 0, savedIds: [], error: msg };
+    } finally {
+      pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+    }
   };
 
   const atualizarApontamento = (
     id: string,
     patch: Partial<ApontamentoFormularioHoras>
   ) => {
-    setState((prev) => ({
-      ...prev,
-      apontamentos: prev.apontamentos.map((a) =>
+    applyLocalState({
+      ...stateRef.current,
+      apontamentos: stateRef.current.apontamentos.map((a) =>
         a.id === id ? { ...a, ...patch } : a
       ),
-    }));
+    });
+
+    const prevPatch = pendingApPatchesRef.current.get(id) ?? {};
+    pendingApPatchesRef.current.set(id, { ...prevPatch, ...patch });
+
+    const existingTimer = pendingApTimersRef.current.get(id);
+    if (existingTimer) clearTimeout(existingTimer);
+
+    const isDiscrete =
+      patch.tipo !== undefined || patch.lanche !== undefined;
+    const delay = isDiscrete ? 80 : 400;
+
+    setSyncStatus("saving");
+    const timer = setTimeout(() => {
+      pendingApTimersRef.current.delete(id);
+      const mergedPatch = pendingApPatchesRef.current.get(id);
+      pendingApPatchesRef.current.delete(id);
+      if (!mergedPatch) return;
+
+      pendingMutationsRef.current += 1;
+      void fetch(`/api/apontamentos/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(mergedPatch),
+      })
+        .then(async (res) => {
+          const payload = (await res.json()) as {
+            serverUpdatedAt?: string;
+            error?: string;
+          };
+          if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+          setSyncStatus("saved");
+          setSyncError(null);
+          setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+        })
+        .catch((err) => {
+          const msg =
+            err instanceof Error ? err.message : "Falha ao atualizar registro.";
+          setSyncStatus(
+            typeof navigator !== "undefined" && !navigator.onLine
+              ? "offline"
+              : "error"
+          );
+          setSyncError(msg);
+          showToast(`Erro ao atualizar na nuvem: ${msg}`, "error");
+        })
+        .finally(() => {
+          pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+        });
+    }, delay);
+
+    pendingApTimersRef.current.set(id, timer);
   };
 
   const removerApontamento = (id: string) => {
-    setState((prev) => ({
-      ...prev,
-      apontamentos: prev.apontamentos.filter((a) => a.id !== id),
-    }));
+    const existingTimer = pendingApTimersRef.current.get(id);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+      pendingApTimersRef.current.delete(id);
+    }
+    pendingApPatchesRef.current.delete(id);
+
+    const backup = stateRef.current.apontamentos.find((a) => a.id === id);
+    applyLocalState({
+      ...stateRef.current,
+      apontamentos: stateRef.current.apontamentos.filter((a) => a.id !== id),
+    });
+
+    pendingMutationsRef.current += 1;
+    setSyncStatus("saving");
+    void fetch(`/api/apontamentos/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+    })
+      .then(async (res) => {
+        const payload = (await res.json()) as {
+          serverUpdatedAt?: string;
+          error?: string;
+        };
+        if (!res.ok) throw new Error(payload?.error || `HTTP ${res.status}`);
+        setSyncStatus("saved");
+        setSyncError(null);
+        setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+        showToast("Registro excluído da nuvem.", "info");
+      })
+      .catch((err) => {
+        if (backup) {
+          applyLocalState({
+            ...stateRef.current,
+            apontamentos: [backup, ...stateRef.current.apontamentos],
+          });
+        }
+        const msg =
+          err instanceof Error ? err.message : "Falha ao excluir registro.";
+        setSyncStatus(
+          typeof navigator !== "undefined" && !navigator.onLine
+            ? "offline"
+            : "error"
+        );
+        setSyncError(msg);
+        showToast(`Erro ao excluir na nuvem: ${msg}`, "error");
+      })
+      .finally(() => {
+        pendingMutationsRef.current = Math.max(0, pendingMutationsRef.current - 1);
+      });
   };
 
   const atualizarValorFonteSetor = (
@@ -909,7 +1525,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     fonteId: string,
     patch: Partial<ValorFonteSetor>
   ) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       setores: prev.setores.map((setor) => {
         if (setor.id !== setorId) return setor;
@@ -991,7 +1607,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       }),
       faixasBonus: faixasBonusEscaladas,
     };
-    setState((prev) => {
+    updateWorkspaceState((prev) => {
       const bruto = [...prev.fontes, novaFonte];
       const novasFontes = rebalancearAuto
         ? rebalancearPesosFontes(bruto, 100)
@@ -1015,12 +1631,13 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     showToast(
       rebalancearAuto
         ? `Indicador "${novaFonte.nome}" criado e escalas rebalanceadas para teto de -100%.`
-        : `Indicador "${novaFonte.nome}" criado com escala progressiva.`
+        : `Indicador "${novaFonte.nome}" criado com escala progressiva.`,
+      "success"
     );
   };
 
   const atualizarFonte = (fonteId: string, patch: Partial<FonteMeta>) => {
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       fontes: prev.fontes.map((f) => {
         if (f.id !== fonteId) return f;
@@ -1100,7 +1717,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
   };
 
   const removerFonte = (fonteId: string, rebalancearAuto = false) => {
-    setState((prev) => {
+    updateWorkspaceState((prev) => {
       const filtradas = prev.fontes.filter((f) => f.id !== fonteId);
       const novasFontes = rebalancearAuto
         ? rebalancearPesosFontes(filtradas, 100)
@@ -1122,7 +1739,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     eficiencia: number,
     premio: number
   ) => {
-    setState((prev) => {
+    updateWorkspaceState((prev) => {
       const key =
         tabela === "geral" ? "faixasProducaoGeral" : "faixasProducaoSetor";
       return {
@@ -1300,7 +1917,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       resumoLideres,
     };
 
-    setState((prev) => ({
+    updateWorkspaceState((prev) => ({
       ...prev,
       fechamentos: [
         registro,
@@ -1311,17 +1928,65 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
     }));
 
     showToast(
-      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaMes)} (Líderes).`
+      `Mês ${state.competenciaAtual} fechado: ${formatBRL(totalFolhaMes)} (Líderes).`,
+      "success"
     );
     return registro;
   };
 
-  const restaurarDadosIniciais = () => {
-    setState(AGF_SEED_STATE);
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(LEGACY_STORAGE_KEY_V5);
-    localStorage.removeItem(LEGACY_STORAGE_KEY_V4);
-    showToast("Dados padrão da AGF restaurados.");
+  const restaurarDadosIniciais = async () => {
+    if (
+      typeof window !== "undefined" &&
+      !window.confirm(
+        "Isso vai restaurar os dados de exemplo para TODOS os usuários no banco da nuvem. Deseja continuar?"
+      )
+    ) {
+      return;
+    }
+
+    if (workspaceTimerRef.current) {
+      clearTimeout(workspaceTimerRef.current);
+      workspaceTimerRef.current = null;
+    }
+    workspaceDirtyRef.current = false;
+    pendingRemovedSetorsRef.current.clear();
+    pendingApTimersRef.current.forEach((t) => clearTimeout(t));
+    pendingApTimersRef.current.clear();
+    pendingApPatchesRef.current.clear();
+    pendingFuncTimersRef.current.forEach((t) => clearTimeout(t));
+    pendingFuncTimersRef.current.clear();
+    pendingFuncPatchesRef.current.clear();
+
+    setSyncStatus("saving");
+    try {
+      const res = await fetch("/api/reset", { method: "POST" });
+      const payload = (await res.json()) as {
+        state?: Partial<PPRDatabaseState>;
+        serverUpdatedAt?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload?.state) {
+        throw new Error(payload?.error || `HTTP ${res.status}`);
+      }
+      const normalized = normalizarEstadoRestaurado(payload.state);
+      const merged = {
+        ...normalized,
+        competenciaAtual: localCompetenciaRef.current || normalized.competenciaAtual,
+      };
+      applyLocalState(merged);
+      localStorage.removeItem(LEGACY_STORAGE_KEY_V5);
+      localStorage.removeItem(LEGACY_STORAGE_KEY_V4);
+      setSyncStatus("saved");
+      setSyncError(null);
+      setLastSyncedAt(payload.serverUpdatedAt || new Date().toISOString());
+      showToast("Dados padrão da AGF restaurados na nuvem.", "success");
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Falha ao restaurar dados.";
+      setSyncStatus("error");
+      setSyncError(msg);
+      showToast(`Erro ao restaurar dados: ${msg}`, "error");
+    }
   };
 
   return (
@@ -1329,6 +1994,10 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
       value={{
         state,
         hydrated,
+        syncStatus,
+        lastSyncedAt,
+        syncError,
+        sincronizarAgora,
         resultadosSetores,
         resultadoQualidade,
         resultadoGeral,
@@ -1370,6 +2039,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         exportarJSON,
         restaurarDadosIniciais,
         toastMessage,
+        toastVariant,
         showToast,
       }}
     >
