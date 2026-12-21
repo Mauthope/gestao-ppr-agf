@@ -115,12 +115,29 @@ export function portasNecessariasParaFaixa(
   return Math.max(0, Math.ceil((metaPortas * eficienciaFaixa) / 80 - 1e-6));
 }
 
+export const TOLERANCIA_PONTO_MINUTOS = 10;
+
+export function formatMinutosDuracao(minutos: number): string {
+  const abs = Math.max(0, Math.round(Math.abs(minutos)));
+  const h = Math.floor(abs / 60);
+  const m = abs % 60;
+  return `${h}h${String(m).padStart(2, "0")}`;
+}
+
 export interface DetalheHorasApontamento {
   tipo: TipoApontamentoHoras;
+  modoPonto: boolean;
   horasProgramadas: number;
   horasEfetivas: number;
   horasExtras: number;
   horasAusencia: number;
+  minutosTrabalhados: number;
+  minutosIntervalo: number;
+  minutosJornadaEsperada: number;
+  saldoPontoMinutos: number;
+  dentroTolerancia: boolean;
+  aplicandoJornadaNormal: boolean;
+  statusPonto: "extra" | "tolerancia" | "falta" | null;
   isAtestado: boolean;
   isFaltaInjustificada: boolean;
   isSaidaExpediente: boolean;
@@ -136,7 +153,9 @@ export function calcularHorasApontamento(
 ): DetalheHorasApontamento {
   const tipo = resolverTipoApontamento(ap);
   const dateObj = ap.data ? new Date(`${ap.data}T12:00:00`) : null;
-  const isSabado = dateObj ? dateObj.getDay() === 6 : false;
+  const dayOfWeek = dateObj ? dateObj.getDay() : null;
+  const isSabado = dayOfWeek === 6;
+  const isFimDeSemana = dayOfWeek === 0 || dayOfWeek === 6;
 
   const isHoraExtra = isTipoHoraExtra(tipo);
   const isAtestado = isTipoAtestado(tipo);
@@ -145,10 +164,20 @@ export function calcularHorasApontamento(
     tipo === "ausencia_nao_justificada" ||
     tipo === "suspensao";
   const isSaidaExpediente = tipo === "saida_expediente";
+  const modoPonto = isHoraExtra && ap.modoLancamento === "ponto";
 
   let horasProgramadas = 0;
   let horasEfetivas = 0;
+  let horasExtras = 0;
+  let horasAusencia = 0;
   let atrasoMinutos = 0;
+  let minutosTrabalhados = 0;
+  let minutosIntervalo = 0;
+  let minutosJornadaEsperada = 0;
+  let saldoPontoMinutos = 0;
+  let dentroTolerancia = false;
+  let aplicandoJornadaNormal = false;
+  let statusPonto: "extra" | "tolerancia" | "falta" | null = null;
 
   const usarDias =
     tipo === "atestado_dias" || ap.modoLancamento === "dias";
@@ -157,14 +186,75 @@ export function calcularHorasApontamento(
     ap.modoLancamento === "horas" &&
     typeof ap.horasInformadas === "number";
 
-  if (usarDias) {
+  if (modoPonto) {
+    if (ap.temIntervalo && ap.horaSaidaIntervalo && ap.horaRetornoIntervalo) {
+      const m1Ini = parseHoraParaMinutos(ap.horaInicio);
+      const m1FimRaw = parseHoraParaMinutos(ap.horaSaidaIntervalo);
+      const m2IniRaw = parseHoraParaMinutos(ap.horaRetornoIntervalo);
+      const m2FimRaw = parseHoraParaMinutos(ap.horaTermino);
+
+      if (m1Ini !== null && m1FimRaw !== null && m2IniRaw !== null && m2FimRaw !== null) {
+        const m1Fim = m1FimRaw < m1Ini ? m1FimRaw + 24 * 60 : m1FimRaw;
+        const m2Ini = m2IniRaw < m1Fim ? m2IniRaw + 24 * 60 : m2IniRaw;
+        const m2Fim = m2FimRaw < m2Ini ? m2FimRaw + 24 * 60 : m2FimRaw;
+        const p1 = Math.max(0, m1Fim - m1Ini);
+        const p2 = Math.max(0, m2Fim - m2Ini);
+        minutosIntervalo = Math.max(0, m2Ini - m1Fim);
+        minutosTrabalhados = p1 + p2;
+      }
+    } else {
+      const mIni = parseHoraParaMinutos(ap.horaInicio);
+      const mFimRaw = parseHoraParaMinutos(ap.horaTermino);
+      if (mIni !== null && mFimRaw !== null) {
+        const mFim = mFimRaw < mIni ? mFimRaw + 24 * 60 : mFimRaw;
+        minutosTrabalhados = Math.max(0, mFim - mIni);
+      }
+    }
+
+    aplicandoJornadaNormal =
+      typeof ap.descontarJornadaNormal === "boolean"
+        ? ap.descontarJornadaNormal
+        : !isFimDeSemana;
+    minutosJornadaEsperada = aplicandoJornadaNormal
+      ? Math.round(Math.max(0.5, horasPadraoDia) * 60)
+      : 0;
+
+    horasProgramadas = Number((minutosTrabalhados / 60).toFixed(2));
+    const diffMin = minutosTrabalhados - minutosJornadaEsperada;
+
+    if (Math.abs(diffMin) <= TOLERANCIA_PONTO_MINUTOS) {
+      dentroTolerancia = true;
+      saldoPontoMinutos = 0;
+      horasExtras = 0;
+      horasAusencia = 0;
+      horasEfetivas = 0;
+      statusPonto = "tolerancia";
+    } else if (diffMin > TOLERANCIA_PONTO_MINUTOS) {
+      saldoPontoMinutos = diffMin;
+      horasExtras = Number((diffMin / 60).toFixed(2));
+      horasAusencia = 0;
+      horasEfetivas = horasExtras;
+      statusPonto = "extra";
+    } else {
+      saldoPontoMinutos = diffMin;
+      horasExtras = 0;
+      horasAusencia = Number((Math.abs(diffMin) / 60).toFixed(2));
+      horasEfetivas = horasAusencia;
+      atrasoMinutos = Math.abs(diffMin);
+      statusPonto = "falta";
+    }
+  } else if (usarDias) {
     const dias = Math.max(0.5, ap.quantidadeDias ?? 1);
     const hDia = Math.max(0.5, ap.horasPorDia ?? horasPadraoDia);
     horasProgramadas = Number((dias * hDia).toFixed(2));
     horasEfetivas = horasProgramadas;
+    horasExtras = isHoraExtra ? horasEfetivas : 0;
+    horasAusencia = isHoraExtra ? 0 : horasEfetivas;
   } else if (usarHorasDiretas) {
     horasProgramadas = Number(Math.max(0, ap.horasInformadas ?? 0).toFixed(2));
     horasEfetivas = horasProgramadas;
+    horasExtras = isHoraExtra ? horasEfetivas : 0;
+    horasAusencia = isHoraExtra ? 0 : horasEfetivas;
   } else {
     const ini = parseHoraParaMinutos(ap.horaInicio);
     const fimRaw = parseHoraParaMinutos(ap.horaTermino);
@@ -189,6 +279,8 @@ export function calcularHorasApontamento(
       horasEfetivas = Number(
         Math.max(0, (fim - inicioEfetivo) / 60).toFixed(2)
       );
+      horasExtras = isHoraExtra ? horasEfetivas : 0;
+      horasAusencia = isHoraExtra ? 0 : horasEfetivas;
     }
   }
 
@@ -198,21 +290,30 @@ export function calcularHorasApontamento(
 
   const foraRegraSemana =
     isHoraExtra &&
-    !isSabado &&
-    horasEfetivas > 0 &&
-    (horasEfetivas < 1 || horasEfetivas > 2);
+    !isFimDeSemana &&
+    horasExtras > 0 &&
+    (horasExtras < 1 || horasExtras > 2);
 
   return {
     tipo,
+    modoPonto,
     horasProgramadas,
     horasEfetivas,
-    horasExtras: isHoraExtra ? horasEfetivas : 0,
-    horasAusencia: isHoraExtra ? 0 : horasEfetivas,
+    horasExtras,
+    horasAusencia,
+    minutosTrabalhados,
+    minutosIntervalo,
+    minutosJornadaEsperada,
+    saldoPontoMinutos,
+    dentroTolerancia,
+    aplicandoJornadaNormal,
+    statusPonto,
     isAtestado,
     isFaltaInjustificada,
     isSaidaExpediente,
     atrasoMinutos,
-    teveAtraso: tipo === "atraso" || atrasoMinutos > 0,
+    teveAtraso:
+      tipo === "atraso" || atrasoMinutos > 0 || statusPonto === "falta",
     isSabado,
     foraRegraSemana,
   };
@@ -778,7 +879,12 @@ export function calcularSetorLider(
   for (const ap of apontamentos) {
     const det = calcularHorasApontamento(ap, horasPadraoDia);
     if (isTipoHoraExtra(det.tipo)) {
-      totalHorasExtrasDiario += det.horasExtras;
+      if (det.horasExtras > 0) {
+        totalHorasExtrasDiario += det.horasExtras;
+      }
+      if (det.horasAusencia > 0) {
+        totalHorasAusenciasDiario += det.horasAusencia;
+      }
       if (det.teveAtraso) {
         totalAtrasosDiario += 1;
       }

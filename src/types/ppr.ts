@@ -158,7 +158,7 @@ export type TipoApontamentoHoras =
   | "atestado_horas"
   | "atestado_dias";
 
-export type ModoLancamentoHoras = "horario" | "dias" | "horas";
+export type ModoLancamentoHoras = "horario" | "dias" | "horas" | "ponto";
 
 export interface ApontamentoFormularioHoras {
   id: string;
@@ -170,8 +170,12 @@ export interface ApontamentoFormularioHoras {
   tipo?: TipoApontamentoHoras;
   modoLancamento?: ModoLancamentoHoras;
   autorizacaoLider: string;
-  horaInicio: string; // HH:mm
-  horaTermino: string; // HH:mm
+  horaInicio: string; // HH:mm (Entrada 1)
+  horaTermino: string; // HH:mm (Saída 2 / Final)
+  temIntervalo?: boolean; // Se true, usa 2 períodos (horaInicio→horaSaidaIntervalo e horaRetornoIntervalo→horaTermino)
+  horaSaidaIntervalo?: string; // HH:mm (Saída 1 / Início do intervalo)
+  horaRetornoIntervalo?: string; // HH:mm (Entrada 2 / Fim do intervalo)
+  descontarJornadaNormal?: boolean; // Null/undefined = true em dias úteis, false em sáb/dom
   quantidadeDias?: number;
   horasPorDia?: number;
   horasInformadas?: number;

@@ -76,6 +76,26 @@ export async function PATCH(
       typeof patch.horaTermino === "string"
         ? patch.horaTermino
         : String(atual.hora_termino);
+    const temIntervalo =
+      patch.temIntervalo !== undefined
+        ? Boolean(patch.temIntervalo)
+        : Boolean(atual.tem_intervalo);
+    const horaSaidaIntervalo =
+      patch.horaSaidaIntervalo !== undefined
+        ? (patch.horaSaidaIntervalo || null)
+        : (atual.intervalo_inicio as string | null);
+    const horaRetornoIntervalo =
+      patch.horaRetornoIntervalo !== undefined
+        ? (patch.horaRetornoIntervalo || null)
+        : (atual.intervalo_fim as string | null);
+    const descontarJornadaNormal =
+      patch.descontarJornadaNormal !== undefined
+        ? (typeof patch.descontarJornadaNormal === "boolean"
+            ? patch.descontarJornadaNormal
+            : null)
+        : (typeof atual.descontar_jornada_normal === "boolean"
+            ? atual.descontar_jornada_normal
+            : null);
     const chegadaReal =
       patch.chegadaReal !== undefined
         ? (patch.chegadaReal || null)
@@ -112,6 +132,10 @@ export async function PATCH(
         autorizacao_lider = ${autorizacaoLider},
         hora_inicio = ${horaInicio},
         hora_termino = ${horaTermino},
+        tem_intervalo = ${temIntervalo},
+        intervalo_inicio = ${horaSaidaIntervalo},
+        intervalo_fim = ${horaRetornoIntervalo},
+        descontar_jornada_normal = ${descontarJornadaNormal},
         chegada_real = ${chegadaReal},
         quantidade_dias = ${quantidadeDias},
         horas_por_dia = ${horasPorDia},

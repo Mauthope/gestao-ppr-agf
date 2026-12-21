@@ -28,10 +28,12 @@ import { usePPR, type FiltroSituacaoHoras } from "@/context/PPRContext";
 import {
   calcularHorasApontamento,
   formatHorasDecimais,
+  formatMinutosDuracao,
   isTipoAtestado,
   isTipoHoraExtra,
   LABELS_TIPO_APONTAMENTO,
   resolverTipoApontamento,
+  TOLERANCIA_PONTO_MINUTOS,
 } from "@/services/pprCalculator";
 import type {
   ModoLancamentoHoras,
@@ -61,7 +63,8 @@ const SITUACAO_OPTIONS: SituacaoOption[] = [
     id: "hora_extra",
     label: "Hora Extra",
     curto: "+ Hora Extra",
-    descricao: "Informe direto o horário real trabalhado (Início e Término).",
+    descricao:
+      "Registre o ponto (entrada, intervalo opcional e saída). Comparamos com a jornada configurada com tolerância de ±10 min.",
     badgeClass:
       "bg-cyan-100 text-cyan-900 border-cyan-300 dark:bg-cyan-950/70 dark:text-cyan-200 dark:border-cyan-800",
     activeBtnClass:
@@ -187,7 +190,7 @@ export function FormularioHorasView({
 
   const [tipo, setTipo] = useState<TipoApontamentoHoras>("hora_extra");
   const [modoLancamento, setModoLancamento] =
-    useState<ModoLancamentoHoras>("horario");
+    useState<ModoLancamentoHoras>("ponto");
   const [modo, setModo] = useState<"individual" | "lote">("individual");
   const [setorId, setSetorId] = useState(defaultSetor?.id ?? "");
   const [autorizacaoLider, setAutorizacaoLider] = useState(
@@ -219,8 +222,22 @@ export function FormularioHorasView({
   const setData = (value: string) =>
     setDataPorCompetencia({ competencia: state.competenciaAtual, value });
 
-  const [horaInicio, setHoraInicio] = useState("05:00");
-  const [horaTermino, setHoraTermino] = useState("12:00");
+  const isDataFimDeSemana = useMemo(() => {
+    if (!data) return false;
+    const d = new Date(`${data}T12:00:00`).getDay();
+    return d === 0 || d === 6;
+  }, [data]);
+
+  const [horaInicio, setHoraInicio] = useState("08:00");
+  const [horaSaidaIntervalo, setHoraSaidaIntervalo] = useState("12:00");
+  const [horaRetornoIntervalo, setHoraRetornoIntervalo] = useState("13:00");
+  const [horaTermino, setHoraTermino] = useState("18:00");
+  const [temIntervalo, setTemIntervalo] = useState(true);
+  const [descontarJornadaOverride, setDescontarJornadaOverride] = useState<
+    boolean | null
+  >(null);
+  const descontarJornadaNormal =
+    descontarJornadaOverride ?? !isDataFimDeSemana;
   const [quantidadeDias, setQuantidadeDias] = useState<number>(1);
   const [horasPorDia, setHorasPorDia] = useState<number>(horasPadraoDia);
   const [funcionarioNome, setFuncionarioNome] = useState("");
@@ -279,6 +296,8 @@ export function FormularioHorasView({
       tipo === "suspensao") &&
       modoLancamento === "dias");
 
+  const usaModoPonto = tipo === "hora_extra" && modoLancamento === "ponto";
+
   const handleSelecionarTipo = (novoTipo: TipoApontamentoHoras) => {
     setTipo(novoTipo);
     if (novoTipo === "atestado_dias") {
@@ -308,9 +327,13 @@ export function FormularioHorasView({
       setHoraInicio("08:00");
       setHoraTermino("10:30");
     } else {
-      setModoLancamento("horario");
-      setHoraInicio("05:00");
-      setHoraTermino("12:00");
+      setModoLancamento("ponto");
+      setDescontarJornadaOverride(null);
+      setTemIntervalo(true);
+      setHoraInicio("08:00");
+      setHoraSaidaIntervalo("12:00");
+      setHoraRetornoIntervalo("13:00");
+      setHoraTermino("18:00");
     }
   };
 
@@ -331,10 +354,18 @@ export function FormularioHorasView({
         setorId: setorAtual?.id ?? "",
         funcionarioNome: "Preview",
         tipo,
-        modoLancamento: usaModoDias ? "dias" : "horario",
+        modoLancamento: usaModoDias
+          ? "dias"
+          : usaModoPonto
+            ? "ponto"
+            : "horario",
         autorizacaoLider,
         horaInicio,
         horaTermino,
+        temIntervalo: usaModoPonto ? temIntervalo : false,
+        horaSaidaIntervalo: usaModoPonto && temIntervalo ? horaSaidaIntervalo : undefined,
+        horaRetornoIntervalo: usaModoPonto && temIntervalo ? horaRetornoIntervalo : undefined,
+        descontarJornadaNormal: usaModoPonto ? descontarJornadaNormal : undefined,
         quantidadeDias,
         horasPorDia,
         lanche,
@@ -347,14 +378,33 @@ export function FormularioHorasView({
     setorAtual,
     tipo,
     usaModoDias,
+    usaModoPonto,
     autorizacaoLider,
     horaInicio,
     horaTermino,
+    temIntervalo,
+    horaSaidaIntervalo,
+    horaRetornoIntervalo,
+    descontarJornadaNormal,
     quantidadeDias,
     horasPorDia,
     lanche,
     horasPadraoDia,
   ]);
+
+  const textoResultadoPreview = useMemo(() => {
+    if (usaModoPonto) {
+      if (previewHoras.statusPonto === "tolerancia") {
+        return "0,0h (Tolerância ±10 min)";
+      }
+      if (previewHoras.statusPonto === "falta") {
+        return `-${formatMinutosDuracao(Math.abs(previewHoras.saldoPontoMinutos))} Falta`;
+      }
+      return `+${formatMinutosDuracao(previewHoras.saldoPontoMinutos)} Extra`;
+    }
+    const sinal = isTipoHoraExtra(tipo) ? "+" : isTipoAtestado(tipo) ? "" : "-";
+    return `${sinal}${formatHorasDecimais(previewHoras.horasEfetivas)}`;
+  }, [usaModoPonto, previewHoras, tipo]);
 
   const handleSubmitIndividual = async () => {
     if (!setorAtual || !funcionarioNome.trim() || salvandoForm) return;
@@ -364,8 +414,14 @@ export function FormularioHorasView({
     );
     const compDestino = data.slice(0, 7) || state.competenciaAtual;
     const dataFmt = data.split("-").reverse().join("/");
-    const sinal = isTipoHoraExtra(tipo) ? "+" : isTipoAtestado(tipo) ? "" : "-";
-    const horasFmt = `${sinal}${formatHorasDecimais(previewHoras.horasEfetivas)}`;
+    const periodoResumo = usaModoPonto
+      ? temIntervalo
+        ? `${horaInicio}-${horaSaidaIntervalo}; ${horaRetornoIntervalo}-${horaTermino}`
+        : `${horaInicio}-${horaTermino}`
+      : "";
+    const rotuloFeedback = usaModoPonto
+      ? `Ponto (${periodoResumo})`
+      : situacaoAtualMeta.label;
 
     setSalvandoForm(true);
     setFeedbackForm(null);
@@ -377,10 +433,20 @@ export function FormularioHorasView({
         funcionarioId: funcMatch?.id,
         funcionarioNome: nomeLimpo,
         tipo,
-        modoLancamento: usaModoDias ? "dias" : "horario",
+        modoLancamento: usaModoDias
+          ? "dias"
+          : usaModoPonto
+            ? "ponto"
+            : "horario",
         autorizacaoLider: autorizacaoLider.trim() || setorAtual.liderNome,
         horaInicio: usaModoDias ? "00:00" : horaInicio,
         horaTermino: usaModoDias ? "00:00" : horaTermino,
+        temIntervalo: usaModoPonto ? temIntervalo : false,
+        horaSaidaIntervalo:
+          usaModoPonto && temIntervalo ? horaSaidaIntervalo : undefined,
+        horaRetornoIntervalo:
+          usaModoPonto && temIntervalo ? horaRetornoIntervalo : undefined,
+        descontarJornadaNormal: usaModoPonto ? descontarJornadaNormal : undefined,
         quantidadeDias: usaModoDias ? quantidadeDias : undefined,
         horasPorDia: usaModoDias ? horasPorDia : undefined,
         lanche: isTipoHoraExtra(tipo) ? lanche : false,
@@ -392,7 +458,7 @@ export function FormularioHorasView({
     if (res.ok) {
       setFeedbackForm({
         kind: "success",
-        resumo: `${nomeLimpo} · ${situacaoAtualMeta.label} · ${dataFmt} (${horasFmt})`,
+        resumo: `${nomeLimpo} · ${rotuloFeedback} · ${dataFmt} (${textoResultadoPreview})`,
         competencia: compDestino,
         setorId: setorAtual.id,
         tipo,
@@ -431,10 +497,20 @@ export function FormularioHorasView({
       funcionarioId: func.id,
       funcionarioNome: func.nome,
       tipo,
-      modoLancamento: usaModoDias ? ("dias" as const) : ("horario" as const),
+      modoLancamento: usaModoDias
+        ? ("dias" as const)
+        : usaModoPonto
+          ? ("ponto" as const)
+          : ("horario" as const),
       autorizacaoLider: autorizacaoLider.trim() || setorAtual.liderNome,
       horaInicio: usaModoDias ? "00:00" : horaInicio,
       horaTermino: usaModoDias ? "00:00" : horaTermino,
+      temIntervalo: usaModoPonto ? temIntervalo : false,
+      horaSaidaIntervalo:
+        usaModoPonto && temIntervalo ? horaSaidaIntervalo : undefined,
+      horaRetornoIntervalo:
+        usaModoPonto && temIntervalo ? horaRetornoIntervalo : undefined,
+      descontarJornadaNormal: usaModoPonto ? descontarJornadaNormal : undefined,
       quantidadeDias: usaModoDias ? quantidadeDias : undefined,
       horasPorDia: usaModoDias ? horasPorDia : undefined,
       lanche: isTipoHoraExtra(tipo) ? lanche : false,
@@ -449,7 +525,7 @@ export function FormularioHorasView({
     if (res.ok) {
       setFeedbackForm({
         kind: "success",
-        resumo: `${res.count} colaboradores · ${situacaoAtualMeta.label} · ${dataFmt} (${setorAtual.nome})`,
+        resumo: `${res.count} colaboradores · ${usaModoPonto ? "Registro de Ponto" : situacaoAtualMeta.label} · ${dataFmt} (${textoResultadoPreview})`,
         competencia: compDestino,
         setorId: setorAtual.id,
         tipo,
@@ -533,8 +609,14 @@ export function FormularioHorasView({
       .filter((a) => {
         const t = resolverTipoApontamento(a);
         if (filtroSituacao === "todas") return true;
-        if (filtroSituacao === "horas_extras") return t === "hora_extra";
+        if (filtroSituacao === "horas_extras") {
+          return t === "hora_extra";
+        }
         if (filtroSituacao === "horas_faltas") {
+          if (a.modoLancamento === "ponto" && t === "hora_extra") {
+            const det = calcularHorasApontamento(a, horasPadraoDia);
+            return det.statusPonto === "falta";
+          }
           return (
             t === "atraso" ||
             t === "saida_expediente" ||
@@ -557,6 +639,7 @@ export function FormularioHorasView({
     filtroSetor,
     filtroSituacao,
     buscaFuncionario,
+    horasPadraoDia,
   ]);
 
   const totais = useMemo(() => {
@@ -569,7 +652,15 @@ export function FormularioHorasView({
 
     for (const ap of apontamentosFiltrados) {
       const det = calcularHorasApontamento(ap, horasPadraoDia);
-      if (isTipoHoraExtra(det.tipo)) {
+      if (det.modoPonto) {
+        if (det.horasExtras > 0) {
+          horasExtras += det.horasExtras;
+          qtdExtras += 1;
+        } else if (det.horasAusencia > 0) {
+          horasFaltas += det.horasAusencia;
+          qtdFaltas += 1;
+        }
+      } else if (isTipoHoraExtra(det.tipo)) {
         horasExtras += det.horasExtras;
         qtdExtras += 1;
       } else if (det.isAtestado) {
@@ -623,7 +714,10 @@ export function FormularioHorasView({
         qtdRegistros: 0,
       };
       atual.qtdRegistros += 1;
-      if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
+      if (det.modoPonto) {
+        if (det.horasExtras > 0) atual.extras += det.horasExtras;
+        else if (det.horasAusencia > 0) atual.atrasos += det.horasAusencia;
+      } else if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
       else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
       else if (det.tipo === "saida_expediente")
         atual.saidas += det.horasAusencia;
@@ -775,6 +869,44 @@ export function FormularioHorasView({
             <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               1. Escolha o Tipo de Lançamento (Situação)
             </span>
+            {tipo === "hora_extra" && (
+              <div className="flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800 p-0.5 rounded-full border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoLancamento("ponto");
+                    setDescontarJornadaOverride(null);
+                    setTemIntervalo(true);
+                    setHoraInicio("08:00");
+                    setHoraSaidaIntervalo("12:00");
+                    setHoraRetornoIntervalo("13:00");
+                    setHoraTermino("18:00");
+                  }}
+                  className={`px-2.5 py-0.5 rounded-full font-heading font-bold cursor-pointer ${
+                    modoLancamento === "ponto"
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Registro de Ponto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setModoLancamento("horario");
+                    setHoraInicio("05:00");
+                    setHoraTermino("12:00");
+                  }}
+                  className={`px-2.5 py-0.5 rounded-full font-heading font-bold cursor-pointer ${
+                    modoLancamento !== "ponto"
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Período Direto
+                </button>
+              </div>
+            )}
             {(tipo === "falta" ||
               tipo === "ausencia_nao_justificada" ||
               tipo === "suspensao") && (
@@ -835,8 +967,8 @@ export function FormularioHorasView({
               <label className="flex items-center gap-1 font-heading font-bold text-slate-700 dark:text-slate-300 mb-1">
                 <span>Data</span>
                 <InfoTooltip
-                  title="Data da ocorrência"
-                  text="Data real do lançamento. Em dias úteis, o aviso de 1h–2h aparece apenas para Horas Extras."
+                  title="Data do registro"
+                  text="Em dias úteis, o Registro de Ponto compara automaticamente com a jornada configurada (tolerância de ±10 min). Em sábados/domingos, 100% das horas trabalhadas entram como extra."
                   align="left"
                 />
               </label>
@@ -934,6 +1066,25 @@ export function FormularioHorasView({
                   />
                 </div>
               </>
+            ) : usaModoPonto ? (
+              <div className="col-span-2 flex flex-col justify-end gap-1.5">
+                <label className="inline-flex items-center gap-2 h-10 px-3 rounded-xl border border-blue-200 bg-blue-50/70 text-slate-900 font-heading font-bold cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={temIntervalo}
+                    onChange={(e) => {
+                      const marcado = e.target.checked;
+                      setTemIntervalo(marcado);
+                      if (marcado && !horaSaidaIntervalo) {
+                        setHoraSaidaIntervalo("12:00");
+                        setHoraRetornoIntervalo("13:00");
+                      }
+                    }}
+                    className="w-4 h-4 accent-blue-600 rounded cursor-pointer"
+                  />
+                  <span>Teve intervalo? (2 períodos)</span>
+                </label>
+              </div>
             ) : (
               <>
                 <div>
@@ -943,7 +1094,7 @@ export function FormularioHorasView({
                       title="Horário de Início Real"
                       text={
                         isTipoHoraExtra(tipo)
-                          ? "Digite exatamente a hora em que o colaborador começou a trabalhar (ex: 05:14)."
+                          ? "Digite exatamente a hora em que o período extra começou (ex: 05:14)."
                           : "Horário inicial da ocorrência (ex: 07:30 em um atraso das 07:30 às 08:15)."
                       }
                     />
@@ -1033,6 +1184,168 @@ export function FormularioHorasView({
             )}
           </div>
 
+          {/* BLOCO DE REGISTRO DE PONTO (ENTRADA / INTERVALO / SAÍDA + TOLERÂNCIA 10 MIN) */}
+          {usaModoPonto && (
+            <div className="rounded-2xl border border-blue-200/90 bg-gradient-to-r from-blue-50/70 via-sky-50/50 to-slate-50 p-3.5 sm:p-4 space-y-3 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 font-heading font-bold text-[#081940]">
+                  <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+                  <span>
+                    {temIntervalo
+                      ? "Horários do Ponto (com intervalo — 2 períodos)"
+                      : "Horários do Ponto (sem intervalo — período contínuo)"}
+                  </span>
+                </div>
+
+                <label className="inline-flex items-center gap-2 text-[11px] font-heading font-bold text-slate-700 cursor-pointer select-none bg-white/90 border border-slate-200 rounded-full px-3 py-1">
+                  <input
+                    type="checkbox"
+                    checked={descontarJornadaNormal}
+                    onChange={(e) => setDescontarJornadaOverride(e.target.checked)}
+                    className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
+                  />
+                  <span>
+                    {descontarJornadaNormal
+                      ? `Descontar jornada normal (${formatHorasDecimais(horasPadraoDia)}/dia · tol. ${TOLERANCIA_PONTO_MINUTOS} min)`
+                      : isDataFimDeSemana
+                        ? "Fim de semana: 100% Extra (sem descontar jornada)"
+                        : "100% Extra (sem descontar jornada normal)"}
+                  </span>
+                </label>
+              </div>
+
+              {temIntervalo ? (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Entrada 1
+                    </label>
+                    <input
+                      type="time"
+                      value={horaInicio}
+                      onChange={(e) => setHoraInicio(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Saída 1 (Intervalo)
+                    </label>
+                    <input
+                      type="time"
+                      value={horaSaidaIntervalo}
+                      onChange={(e) => setHoraSaidaIntervalo(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Entrada 2 (Retorno)
+                    </label>
+                    <input
+                      type="time"
+                      value={horaRetornoIntervalo}
+                      onChange={(e) => setHoraRetornoIntervalo(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Saída 2 (Final)
+                    </label>
+                    <input
+                      type="time"
+                      value={horaTermino}
+                      onChange={(e) => setHoraTermino(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Entrada
+                    </label>
+                    <input
+                      type="time"
+                      value={horaInicio}
+                      onChange={(e) => setHoraInicio(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-heading font-bold text-slate-700 mb-1">
+                      Saída
+                    </label>
+                    <input
+                      type="time"
+                      value={horaTermino}
+                      onChange={(e) => setHoraTermino(e.target.value)}
+                      required
+                      className="w-full h-10 px-2.5 rounded-xl border border-amber-300 bg-white text-slate-900 font-semibold tabular focus:outline-none focus:border-blue-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Resumo automático do cálculo */}
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-blue-200/70">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-700 tabular">
+                  <span>
+                    Trabalhado:{" "}
+                    <strong className="text-[#081940]">
+                      {formatMinutosDuracao(previewHoras.minutosTrabalhados)}
+                    </strong>
+                  </span>
+                  {temIntervalo && (
+                    <span>
+                      Intervalo:{" "}
+                      <strong className="text-slate-900">
+                        {formatMinutosDuracao(previewHoras.minutosIntervalo)}
+                      </strong>
+                    </span>
+                  )}
+                  <span>
+                    Jornada configurada:{" "}
+                    <strong className="text-[#081940]">
+                      {previewHoras.aplicandoJornadaNormal
+                        ? formatMinutosDuracao(previewHoras.minutosJornadaEsperada)
+                        : "0h00 (dia extra)"}
+                    </strong>
+                  </span>
+                  <span>
+                    Tolerância:{" "}
+                    <strong className="text-slate-900">
+                      ±{TOLERANCIA_PONTO_MINUTOS} min
+                    </strong>
+                  </span>
+                </div>
+
+                <div
+                  className={`px-3 py-1 rounded-full border font-heading font-black text-xs tabular ${
+                    previewHoras.statusPonto === "extra"
+                      ? "bg-cyan-100 text-cyan-900 border-cyan-300"
+                      : previewHoras.statusPonto === "falta"
+                        ? "bg-rose-100 text-rose-900 border-rose-300"
+                        : "bg-emerald-100 text-emerald-900 border-emerald-300"
+                  }`}
+                >
+                  {previewHoras.statusPonto === "extra"
+                    ? `Hora Extra: +${formatMinutosDuracao(previewHoras.saldoPontoMinutos)} (+${formatHorasDecimais(previewHoras.horasExtras)})`
+                    : previewHoras.statusPonto === "falta"
+                      ? `Abaixo da jornada: -${formatMinutosDuracao(Math.abs(previewHoras.saldoPontoMinutos))} (-${formatHorasDecimais(previewHoras.horasAusencia)})`
+                      : `Dentro da tolerância (±${TOLERANCIA_PONTO_MINUTOS} min) — sem extra/falta`}
+                </div>
+              </div>
+            </div>
+          )}
+
           {data.slice(0, 7) !== state.competenciaAtual && (
             <div className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
@@ -1100,7 +1413,9 @@ export function FormularioHorasView({
                   <span className="truncate">
                     {salvandoForm
                       ? "Salvando na nuvem..."
-                      : `Salvar ${situacaoAtualMeta.label} (${isTipoHoraExtra(tipo) ? "+" : "-"}${formatHorasDecimais(previewHoras.horasEfetivas)})`}
+                      : usaModoPonto
+                        ? `Salvar Ponto (${textoResultadoPreview})`
+                        : `Salvar ${situacaoAtualMeta.label} (${isTipoHoraExtra(tipo) ? "+" : "-"}${formatHorasDecimais(previewHoras.horasEfetivas)})`}
                   </span>
                 </button>
               </div>
@@ -1520,23 +1835,46 @@ export function FormularioHorasView({
                                         novoTipo !== "ausencia_nao_justificada" &&
                                         novoTipo !== "suspensao"
                                       ? "horario"
-                                      : ap.modoLancamento,
+                                      : ap.modoLancamento === "ponto" &&
+                                          novoTipo !== "hora_extra"
+                                        ? "horario"
+                                        : ap.modoLancamento,
                                 quantidadeDias:
                                   novoTipo === "atestado_dias"
                                     ? (ap.quantidadeDias ?? 1)
                                     : ap.quantidadeDias,
                               });
                             }}
-                            className={`print:hidden h-7 px-2 rounded-full border text-[11px] font-heading font-bold cursor-pointer focus:outline-none ${opt.badgeClass}`}
+                            className={`print:hidden h-7 px-2 rounded-full border text-[11px] font-heading font-bold cursor-pointer focus:outline-none ${
+                              det.modoPonto
+                                ? det.statusPonto === "extra"
+                                  ? "bg-cyan-100 text-cyan-900 border-cyan-300"
+                                  : det.statusPonto === "falta"
+                                    ? "bg-rose-100 text-rose-900 border-rose-300"
+                                    : "bg-emerald-100 text-emerald-900 border-emerald-300"
+                                : opt.badgeClass
+                            }`}
                           >
                             {SITUACAO_OPTIONS.map((s) => (
                               <option key={s.id} value={s.id}>
-                                {LABELS_TIPO_APONTAMENTO[s.id]}
+                                {s.id === "hora_extra" && det.modoPonto
+                                  ? det.statusPonto === "extra"
+                                    ? "Ponto · Extra"
+                                    : det.statusPonto === "falta"
+                                      ? "Ponto · Falta"
+                                      : "Ponto · Tol. ±10m"
+                                  : LABELS_TIPO_APONTAMENTO[s.id]}
                               </option>
                             ))}
                           </select>
                           <span className="hidden print:inline font-semibold text-slate-900">
-                            {LABELS_TIPO_APONTAMENTO[det.tipo]}
+                            {det.modoPonto
+                              ? det.statusPonto === "extra"
+                                ? "Ponto (Extra)"
+                                : det.statusPonto === "falta"
+                                  ? "Ponto (Falta)"
+                                  : "Ponto (Tol. ±10m)"
+                              : LABELS_TIPO_APONTAMENTO[det.tipo]}
                           </span>
                         </td>
                         <td className="py-2.5 px-3 tabular">
@@ -1562,6 +1900,40 @@ export function FormularioHorasView({
                               </div>
                               <span className="hidden print:inline">
                                 {ap.quantidadeDias ?? 1} dia(s)
+                              </span>
+                            </>
+                          ) : det.modoPonto && ap.temIntervalo ? (
+                            <>
+                              <div className="print:hidden flex flex-col gap-1">
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-bold text-slate-400 w-5">E1</span>
+                                  <input
+                                    type="time"
+                                    value={ap.horaInicio}
+                                    onChange={(e) =>
+                                      atualizarApontamento(ap.id, {
+                                        horaInicio: e.target.value,
+                                      })
+                                    }
+                                    className="h-7 px-1.5 rounded-lg border border-slate-200 bg-slate-50 tabular text-[11px] text-slate-900"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-bold text-slate-400 w-5">S1</span>
+                                  <input
+                                    type="time"
+                                    value={ap.horaSaidaIntervalo ?? "12:00"}
+                                    onChange={(e) =>
+                                      atualizarApontamento(ap.id, {
+                                        horaSaidaIntervalo: e.target.value,
+                                      })
+                                    }
+                                    className="h-7 px-1.5 rounded-lg border border-slate-200 bg-slate-50 tabular text-[11px] text-slate-900"
+                                  />
+                                </div>
+                              </div>
+                              <span className="hidden print:inline">
+                                {ap.horaInicio}–{ap.horaSaidaIntervalo ?? "12:00"}
                               </span>
                             </>
                           ) : (
@@ -1606,6 +1978,40 @@ export function FormularioHorasView({
                               </div>
                               <span className="hidden print:inline">
                                 {ap.horasPorDia ?? horasPadraoDia}h/dia
+                              </span>
+                            </>
+                          ) : det.modoPonto && ap.temIntervalo ? (
+                            <>
+                              <div className="print:hidden flex flex-col gap-1">
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-bold text-slate-400 w-5">E2</span>
+                                  <input
+                                    type="time"
+                                    value={ap.horaRetornoIntervalo ?? "13:00"}
+                                    onChange={(e) =>
+                                      atualizarApontamento(ap.id, {
+                                        horaRetornoIntervalo: e.target.value,
+                                      })
+                                    }
+                                    className="h-7 px-1.5 rounded-lg border border-slate-200 bg-slate-50 tabular text-[11px] text-slate-900"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1">
+                                  <span className="text-[10px] font-bold text-slate-400 w-5">S2</span>
+                                  <input
+                                    type="time"
+                                    value={ap.horaTermino}
+                                    onChange={(e) =>
+                                      atualizarApontamento(ap.id, {
+                                        horaTermino: e.target.value,
+                                      })
+                                    }
+                                    className="h-7 px-1.5 rounded-lg border border-slate-200 bg-slate-50 tabular text-[11px] text-slate-900"
+                                  />
+                                </div>
+                              </div>
+                              <span className="hidden print:inline">
+                                {ap.horaRetornoIntervalo ?? "13:00"}–{ap.horaTermino}
                               </span>
                             </>
                           ) : (
@@ -1656,7 +2062,29 @@ export function FormularioHorasView({
                           )}
                         </td>
                         <td className="py-2.5 px-3 text-right tabular font-heading font-black whitespace-nowrap">
-                          {isTipoHoraExtra(det.tipo) ? (
+                          {det.modoPonto ? (
+                            <>
+                              {det.statusPonto === "extra" ? (
+                                <span className="ppr-print-cyan text-cyan-700 dark:text-cyan-300">
+                                  +{formatMinutosDuracao(det.saldoPontoMinutos)}
+                                </span>
+                              ) : det.statusPonto === "falta" ? (
+                                <span className="ppr-print-rose text-rose-600 dark:text-rose-400">
+                                  -{formatMinutosDuracao(Math.abs(det.saldoPontoMinutos))}
+                                </span>
+                              ) : (
+                                <span className="ppr-print-green text-emerald-700 dark:text-emerald-300">
+                                  0h00 (tol.)
+                                </span>
+                              )}
+                              <span className="block text-[10px] font-sans font-semibold text-slate-500">
+                                {formatMinutosDuracao(det.minutosTrabalhados)} trab.
+                                {det.aplicandoJornadaNormal
+                                  ? ` / ${formatMinutosDuracao(det.minutosJornadaEsperada)}`
+                                  : ""}
+                              </span>
+                            </>
+                          ) : isTipoHoraExtra(det.tipo) ? (
                             <span className="ppr-print-cyan text-cyan-700 dark:text-cyan-300">
                               +{formatHorasDecimais(det.horasExtras)}
                             </span>

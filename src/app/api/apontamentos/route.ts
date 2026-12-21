@@ -76,6 +76,7 @@ export async function POST(req: Request) {
         INSERT INTO prr_apontamentos (
           id, competencia, data, setor_id, funcionario_id, funcionario_nome,
           tipo, modo_lancamento, autorizacao_lider, hora_inicio, hora_termino,
+          tem_intervalo, intervalo_inicio, intervalo_fim, descontar_jornada_normal,
           chegada_real, quantidade_dias, horas_por_dia, horas_informadas, lanche, observacao
         )
         VALUES (
@@ -90,6 +91,10 @@ export async function POST(req: Request) {
           ${(ap.autorizacaoLider ?? "").trim()},
           ${ap.horaInicio ?? "00:00"},
           ${ap.horaTermino ?? "00:00"},
+          ${Boolean(ap.temIntervalo)},
+          ${ap.horaSaidaIntervalo ?? null},
+          ${ap.horaRetornoIntervalo ?? null},
+          ${typeof ap.descontarJornadaNormal === "boolean" ? ap.descontarJornadaNormal : null},
           ${ap.chegadaReal ?? null},
           ${parseNullableNumber(ap.quantidadeDias)},
           ${parseNullableNumber(ap.horasPorDia)},

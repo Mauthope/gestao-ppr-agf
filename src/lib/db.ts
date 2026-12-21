@@ -31,6 +31,7 @@ export const MODOS_LANCAMENTO_VALIDOS = new Set<ModoLancamentoHoras>([
   "horario",
   "dias",
   "horas",
+  "ponto",
 ]);
 
 export function getSql() {
@@ -87,6 +88,10 @@ interface ApontamentoRow {
   autorizacao_lider: string;
   hora_inicio: string;
   hora_termino: string;
+  tem_intervalo: boolean | null;
+  intervalo_inicio: string | null;
+  intervalo_fim: string | null;
+  descontar_jornada_normal: boolean | null;
   chegada_real: string | null;
   quantidade_dias: string | number | null;
   horas_por_dia: string | number | null;
@@ -131,6 +136,12 @@ export function mapApontamentoRow(row: ApontamentoRow): ApontamentoFormularioHor
     lanche: Boolean(row.lanche),
   };
 
+  if (row.tem_intervalo) out.temIntervalo = true;
+  if (row.intervalo_inicio) out.horaSaidaIntervalo = row.intervalo_inicio;
+  if (row.intervalo_fim) out.horaRetornoIntervalo = row.intervalo_fim;
+  if (typeof row.descontar_jornada_normal === "boolean") {
+    out.descontarJornadaNormal = row.descontar_jornada_normal;
+  }
   if (row.chegada_real) out.chegadaReal = row.chegada_real;
   if (row.quantidade_dias !== null && row.quantidade_dias !== undefined) {
     out.quantidadeDias = Number(row.quantidade_dias);

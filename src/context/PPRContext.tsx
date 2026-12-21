@@ -410,6 +410,10 @@ export interface NovoApontamentoInput {
   autorizacaoLider: string;
   horaInicio: string;
   horaTermino: string;
+  temIntervalo?: boolean;
+  horaSaidaIntervalo?: string;
+  horaRetornoIntervalo?: string;
+  descontarJornadaNormal?: boolean;
   quantidadeDias?: number;
   horasPorDia?: number;
   horasInformadas?: number;
@@ -1320,6 +1324,10 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
         autorizacaoLider: item.autorizacaoLider,
         horaInicio: item.horaInicio,
         horaTermino: item.horaTermino,
+        temIntervalo: item.temIntervalo,
+        horaSaidaIntervalo: item.horaSaidaIntervalo,
+        horaRetornoIntervalo: item.horaRetornoIntervalo,
+        descontarJornadaNormal: item.descontarJornadaNormal,
         quantidadeDias: item.quantidadeDias,
         horasPorDia: item.horasPorDia,
         horasInformadas: item.horasInformadas,

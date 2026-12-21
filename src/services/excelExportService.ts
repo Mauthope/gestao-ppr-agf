@@ -2,6 +2,7 @@ import ExcelJS from "exceljs";
 import {
   calcularCapacidadeMaximaPortas,
   calcularHorasApontamento,
+  formatMinutosDuracao,
   LABELS_TIPO_APONTAMENTO,
   portasNecessariasParaFaixa,
   resolverTipoApontamento,
@@ -610,7 +611,13 @@ export async function gerarWorkbookRelatorioHoras(params: {
   filtrados.forEach((ap, idx) => {
     const s = state.setores.find((item) => item.id === ap.setorId);
     const det = calcularHorasApontamento(ap, horasDia);
-    const tipoLabel = LABELS_TIPO_APONTAMENTO[det.tipo];
+    const tipoLabel = det.modoPonto
+      ? det.statusPonto === "extra"
+        ? "Ponto (Hora Extra)"
+        : det.statusPonto === "falta"
+          ? "Ponto (Falta / Débito)"
+          : "Ponto (Tolerância ±10m)"
+      : LABELS_TIPO_APONTAMENTO[det.tipo];
 
     const key = `${ap.setorId}::${ap.funcionarioNome.trim().toLowerCase()}`;
     const atual = porPessoa.get(key) ?? {
@@ -622,7 +629,10 @@ export async function gerarWorkbookRelatorioHoras(params: {
       faltas: 0,
       atestados: 0,
     };
-    if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
+    if (det.modoPonto) {
+      if (det.horasExtras > 0) atual.extras += det.horasExtras;
+      else if (det.horasAusencia > 0) atual.atrasos += det.horasAusencia;
+    } else if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
     else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
     else if (det.tipo === "saida_expediente") atual.saidas += det.horasAusencia;
     else if (
@@ -634,12 +644,20 @@ export async function gerarWorkbookRelatorioHoras(params: {
     else if (det.isAtestado) atual.atestados += det.horasAusencia;
     porPessoa.set(key, atual);
 
-    const periodoTexto =
-      det.tipo === "atestado_dias" || ap.modoLancamento === "dias"
+    const periodoTexto = det.modoPonto
+      ? ap.temIntervalo && ap.horaSaidaIntervalo && ap.horaRetornoIntervalo
+        ? `${ap.horaInicio} - ${ap.horaSaidaIntervalo}; ${ap.horaRetornoIntervalo} - ${ap.horaTermino} (${formatMinutosDuracao(det.minutosTrabalhados)} trab.)`
+        : `${ap.horaInicio} - ${ap.horaTermino} (${formatMinutosDuracao(det.minutosTrabalhados)} trab.)`
+      : det.tipo === "atestado_dias" || ap.modoLancamento === "dias"
         ? `${ap.quantidadeDias ?? 1} dia(s) x ${ap.horasPorDia ?? horasDia}h`
         : ap.modoLancamento === "horas"
           ? `${det.horasEfetivas.toFixed(1).replace(".", ",")}h diretas`
           : `${ap.horaInicio} - ${ap.horaTermino}`;
+
+    const valorImpacto =
+      det.modoPonto && det.statusPonto === "falta"
+        ? -det.horasAusencia
+        : det.horasEfetivas;
 
     const row = wsDet.addRow([
       ap.data.split("-").reverse().join("/"),
@@ -647,7 +665,7 @@ export async function gerarWorkbookRelatorioHoras(params: {
       ap.funcionarioNome,
       tipoLabel,
       periodoTexto,
-      det.horasEfetivas,
+      valorImpacto,
       ap.autorizacaoLider,
       resolverTipoApontamento(ap) === "hora_extra"
         ? ap.lanche
