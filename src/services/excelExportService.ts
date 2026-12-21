@@ -62,7 +62,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
   } = params;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "AGF Portas e Rodapés — Gestão PPR";
+  wb.creator = "AGF Portas e Rodapés — Gestão PRR";
   wb.created = new Date();
 
   const capMax = calcularCapacidadeMaximaPortas(state.metaPortasMes);
@@ -76,7 +76,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
 
   wsResumo.mergeCells("A1:O1");
   const titleCell = wsResumo.getCell("A1");
-  titleCell.value = `AGF PORTAS E RODAPÉS — DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PPR (LÍDERES) · ${state.competenciaAtual}`;
+  titleCell.value = `AGF PORTAS E RODAPÉS — DEMONSTRATIVO CONSOLIDADO DE PAGAMENTO PRR (LÍDERES) · ${state.competenciaAtual}`;
   titleCell.font = { name: "Calibri", size: 13, bold: true, color: { argb: "FFFFFFFF" } };
   titleCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: AGF_GREEN } };
   titleCell.alignment = { vertical: "middle", horizontal: "left", indent: 1 };
@@ -107,7 +107,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "Faixa",
     "Prêmio Base (R$)",
     "Saldo Indic. (R$)",
-    "PPR Final a Pagar (R$)",
+    "PRR Final a Pagar (R$)",
   ];
 
   const headerRow = wsResumo.getRow(5);
@@ -272,7 +272,7 @@ export async function gerarWorkbookConsolidadoPPR(params: {
     "",
     "",
     "",
-    `TOTAL FOLHA PPR (${lideresDados.length} LÍDERES)`,
+    `TOTAL FOLHA PRR (${lideresDados.length} LÍDERES)`,
     "",
     "",
     "",
@@ -543,7 +543,7 @@ export async function exportarConsolidadoPPRXlsx(params: {
   const buffer = await gerarWorkbookConsolidadoPPR(params);
   triggerXlsxDownload(
     buffer,
-    `consolidado-ppr-lideres-agf-${params.state.competenciaAtual}.xlsx`
+    `consolidado-prr-lideres-agf-${params.state.competenciaAtual}.xlsx`
   );
 }
 
@@ -557,7 +557,7 @@ export async function gerarWorkbookRelatorioHoras(params: {
   const horasDia = state.horasPadraoDia ?? 8;
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "AGF Portas e Rodapés — Gestão PPR";
+  wb.creator = "AGF Portas e Rodapés — Gestão PRR";
   wb.created = new Date();
 
   const wsDet = wb.addWorksheet("Lançamentos Detalhados", {
@@ -625,7 +625,12 @@ export async function gerarWorkbookRelatorioHoras(params: {
     if (det.tipo === "hora_extra") atual.extras += det.horasExtras;
     else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
     else if (det.tipo === "saida_expediente") atual.saidas += det.horasAusencia;
-    else if (det.tipo === "falta") atual.faltas += det.horasAusencia;
+    else if (
+      det.tipo === "falta" ||
+      det.tipo === "ausencia_nao_justificada" ||
+      det.tipo === "suspensao"
+    )
+      atual.faltas += det.horasAusencia;
     else if (det.isAtestado) atual.atestados += det.horasAusencia;
     porPessoa.set(key, atual);
 

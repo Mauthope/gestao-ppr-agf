@@ -102,6 +102,30 @@ const SITUACAO_OPTIONS: SituacaoOption[] = [
     icon: <UserX className="w-3.5 h-3.5" />,
   },
   {
+    id: "ausencia_nao_justificada",
+    label: "Ausência Não Justificada",
+    curto: "- Ausência N/J",
+    descricao:
+      "Ausência sem justificativa ou comprovação (dia inteiro ou período parcial).",
+    badgeClass:
+      "bg-red-100 text-red-900 border-red-300 dark:bg-red-950/70 dark:text-red-200 dark:border-red-800",
+    activeBtnClass:
+      "bg-red-700 text-white border-red-500 shadow-sm",
+    icon: <UserX className="w-3.5 h-3.5" />,
+  },
+  {
+    id: "suspensao",
+    label: "Suspensão",
+    curto: "- Suspensão",
+    descricao:
+      "Afastamento disciplinar por suspensão (dia inteiro ou período parcial).",
+    badgeClass:
+      "bg-fuchsia-100 text-fuchsia-900 border-fuchsia-300 dark:bg-fuchsia-950/70 dark:text-fuchsia-200 dark:border-fuchsia-800",
+    activeBtnClass:
+      "bg-fuchsia-700 text-white border-fuchsia-500 shadow-sm",
+    icon: <ClockAlert className="w-3.5 h-3.5" />,
+  },
+  {
     id: "atestado_horas",
     label: "Atestado (Horas)",
     curto: "Atestado (h)",
@@ -130,10 +154,12 @@ const SITUACAO_OPTIONS: SituacaoOption[] = [
 const FILTRO_SITUACAO_PILLS: Array<{ id: FiltroSituacaoHoras; label: string }> = [
   { id: "todas", label: "Todas situações" },
   { id: "horas_extras", label: "Horas Extras" },
-  { id: "horas_faltas", label: "Horas Faltas (Faltas + Atrasos + Saídas)" },
+  { id: "horas_faltas", label: "Horas Faltas (Todas s/ atestado)" },
   { id: "atraso", label: "Atrasos" },
   { id: "saida_expediente", label: "Saídas" },
   { id: "falta", label: "Faltas" },
+  { id: "ausencia_nao_justificada", label: "Ausência N/J" },
+  { id: "suspensao", label: "Suspensão" },
   { id: "atestados", label: "Atestados" },
 ];
 
@@ -202,7 +228,10 @@ export function FormularioHorasView({
 
   const usaModoDias =
     tipo === "atestado_dias" ||
-    (tipo === "falta" && modoLancamento === "dias");
+    ((tipo === "falta" ||
+      tipo === "ausencia_nao_justificada" ||
+      tipo === "suspensao") &&
+      modoLancamento === "dias");
 
   const handleSelecionarTipo = (novoTipo: TipoApontamentoHoras) => {
     setTipo(novoTipo);
@@ -210,7 +239,11 @@ export function FormularioHorasView({
       setModoLancamento("dias");
       setQuantidadeDias(1);
       setHorasPorDia(horasPadraoDia);
-    } else if (novoTipo === "falta") {
+    } else if (
+      novoTipo === "falta" ||
+      novoTipo === "ausencia_nao_justificada" ||
+      novoTipo === "suspensao"
+    ) {
       setModoLancamento("dias");
       setQuantidadeDias(1);
       setHorasPorDia(horasPadraoDia);
@@ -344,7 +377,11 @@ export function FormularioHorasView({
         if (filtroSituacao === "horas_extras") return t === "hora_extra";
         if (filtroSituacao === "horas_faltas") {
           return (
-            t === "atraso" || t === "saida_expediente" || t === "falta"
+            t === "atraso" ||
+            t === "saida_expediente" ||
+            t === "falta" ||
+            t === "ausencia_nao_justificada" ||
+            t === "suspensao"
           );
         }
         if (filtroSituacao === "atestados") return isTipoAtestado(t);
@@ -431,7 +468,12 @@ export function FormularioHorasView({
       else if (det.tipo === "atraso") atual.atrasos += det.horasAusencia;
       else if (det.tipo === "saida_expediente")
         atual.saidas += det.horasAusencia;
-      else if (det.tipo === "falta") atual.faltas += det.horasAusencia;
+      else if (
+        det.tipo === "falta" ||
+        det.tipo === "ausencia_nao_justificada" ||
+        det.tipo === "suspensao"
+      )
+        atual.faltas += det.horasAusencia;
       else if (det.isAtestado) atual.atestados += det.horasAusencia;
       mapa.set(key, atual);
     }
@@ -462,7 +504,7 @@ export function FormularioHorasView({
             />
             <div>
               <p className="ppr-print-green text-[10px] font-bold uppercase tracking-wider text-[#007a36]">
-                AGF Portas e Rodapés — Prestação de Contas PPR
+                AGF Portas e Rodapés — Prestação de Contas PRR
               </p>
               <h2 className="text-lg font-black text-slate-900">
                 Relatório de Horas Extras, Faltas e Ocorrências
@@ -502,7 +544,7 @@ export function FormularioHorasView({
                   </h2>
                   <InfoTooltip
                     title="Lançamento Diário Opcional"
-                    text="Lance Horas Extras, Atrasos, Saídas, Faltas e Atestados dia a dia. As Horas Extras reduzem proporcionalmente as portas líquidas do setor no PPR."
+                    text="Lance Horas Extras, Atrasos, Saídas, Faltas e Atestados dia a dia. As Horas Extras reduzem proporcionalmente as portas líquidas do setor no PRR."
                   />
                 </div>
                 <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
@@ -574,7 +616,9 @@ export function FormularioHorasView({
             <span className="text-[11px] font-heading font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               1. Escolha o Tipo de Lançamento (Situação)
             </span>
-            {tipo === "falta" && (
+            {(tipo === "falta" ||
+              tipo === "ausencia_nao_justificada" ||
+              tipo === "suspensao") && (
               <div className="flex items-center gap-1 text-[11px] bg-slate-100 dark:bg-slate-800 p-0.5 rounded-full border border-slate-200 dark:border-slate-700">
                 <button
                   type="button"
@@ -602,7 +646,7 @@ export function FormularioHorasView({
             )}
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-8 gap-2">
             {SITUACAO_OPTIONS.map((opt) => {
               const ativo = tipo === opt.id;
               return (
@@ -1228,7 +1272,9 @@ export function FormularioHorasView({
                                   novoTipo === "atestado_dias"
                                     ? "dias"
                                     : ap.modoLancamento === "dias" &&
-                                        novoTipo !== "falta"
+                                        novoTipo !== "falta" &&
+                                        novoTipo !== "ausencia_nao_justificada" &&
+                                        novoTipo !== "suspensao"
                                       ? "horario"
                                       : ap.modoLancamento,
                                 quantidadeDias:

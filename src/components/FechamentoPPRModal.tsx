@@ -121,7 +121,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                 <th className="py-3 px-3 text-right">Índice</th>
                 <th className="py-3 px-3 text-right">Prêmio Base</th>
                 <th className="py-3 px-3 text-right">Saldo Indic.</th>
-                <th className="py-3 px-3 text-right">PPR Final</th>
+                <th className="py-3 px-3 text-right">PRR Final</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#0B1B3F]/[0.08]">
@@ -175,7 +175,7 @@ export function FechamentoPPRModal({ open, onClose }: FechamentoPPRModalProps) {
                   colSpan={5}
                   className="py-3 px-3 text-right font-heading font-extrabold text-[#081940]"
                 >
-                  TOTAL GERAL DA FOLHA PPR NO MÊS ({linhas.length} LÍDERES):
+                  TOTAL GERAL DA FOLHA PRR NO MÊS ({linhas.length} LÍDERES):
                 </td>
                 <td className="py-3 px-3 text-right font-heading font-extrabold text-base tabular-nums text-[#0F766E]">
                   {formatBRL(totalFolhaMes)}

@@ -1240,7 +1240,9 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
           return (
             tipo === "atraso" ||
             tipo === "saida_expediente" ||
-            tipo === "falta"
+            tipo === "falta" ||
+            tipo === "ausencia_nao_justificada" ||
+            tipo === "suspensao"
           );
         }
         if (filtroSituacao === "atestados") {
@@ -1277,7 +1279,7 @@ export function PPRProvider({ children }: { children: React.ReactNode }) {
 
   const exportarJSON = () => {
     downloadBlob(
-      `backup-ppr-agf-${state.competenciaAtual}.json`,
+      `backup-prr-agf-${state.competenciaAtual}.json`,
       JSON.stringify(state, null, 2),
       "application/json"
     );

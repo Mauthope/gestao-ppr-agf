@@ -37,6 +37,8 @@ export const LABELS_TIPO_APONTAMENTO: Record<TipoApontamentoHoras, string> = {
   atraso: "Atraso",
   saida_expediente: "Saída no Expediente",
   falta: "Falta",
+  ausencia_nao_justificada: "Ausência Não Justificada",
+  suspensao: "Suspensão",
   atestado_horas: "Atestado (Horas)",
   atestado_dias: "Atestado (Dias)",
 };
@@ -53,7 +55,11 @@ export function isTipoHoraFaltaSemAtestado(
   tipo: TipoApontamentoHoras
 ): boolean {
   return (
-    tipo === "atraso" || tipo === "saida_expediente" || tipo === "falta"
+    tipo === "atraso" ||
+    tipo === "saida_expediente" ||
+    tipo === "falta" ||
+    tipo === "ausencia_nao_justificada" ||
+    tipo === "suspensao"
   );
 }
 
@@ -134,7 +140,10 @@ export function calcularHorasApontamento(
 
   const isHoraExtra = isTipoHoraExtra(tipo);
   const isAtestado = isTipoAtestado(tipo);
-  const isFaltaInjustificada = tipo === "falta";
+  const isFaltaInjustificada =
+    tipo === "falta" ||
+    tipo === "ausencia_nao_justificada" ||
+    tipo === "suspensao";
   const isSaidaExpediente = tipo === "saida_expediente";
 
   let horasProgramadas = 0;

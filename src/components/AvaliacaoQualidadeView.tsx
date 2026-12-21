@@ -304,7 +304,7 @@ export function AvaliacaoQualidadeView({
                     </th>
                   );
                 })}
-                <th className="py-3 px-4 text-right">Impacto no PPR</th>
+                <th className="py-3 px-4 text-right">Impacto no PRR</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
@@ -586,7 +586,7 @@ export function AvaliacaoQualidadeView({
           <div className="lg:col-span-2 text-left lg:text-right">
             <div className="text-[11px] font-heading font-bold text-slate-500 dark:text-slate-400 flex items-center lg:justify-end gap-1">
               <Award className="w-3.5 h-3.5 text-emerald-600" />
-              <span>PPR {cfg.liderNome}</span>
+              <span>PRR {cfg.liderNome}</span>
             </div>
             <div className="font-heading font-black text-2xl tabular text-[#007a36] dark:text-emerald-300">
               {formatBRL(kq.premioFinal)}

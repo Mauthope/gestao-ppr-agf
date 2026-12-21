@@ -19,9 +19,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Gestão PPR AGF — Portas e Rodapés",
+  title: "Gestão PRR AGF — Programa de Reconhecimento e Recompensa",
   description:
-    "Sistema guiado de apuração de PPR AGF por portas líquidas, penalidade de horas extras e indicadores progressivos simétricos.",
+    "Programa de Reconhecimento e Recompensa (PRR) da AGF Portas e Rodapés por portas líquidas, penalidade de horas extras e indicadores progressivos simétricos.",
 };
 
 export const viewport: Viewport = {

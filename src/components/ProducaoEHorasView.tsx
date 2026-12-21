@@ -90,7 +90,7 @@ export function ProducaoEHorasView({
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-extrabold text-base text-[#081940]">
-                  Passo 2: Lançamento do Mês — Produção de Portas &amp; Horas Extras (80% do PPR)
+                  Passo 2: Lançamento do Mês — Produção de Portas &amp; Horas Extras (PRR)
                 </h2>
                 <InfoTooltip
                   title="Escala de 0% a 100% (Meta = 80%)"
@@ -429,7 +429,7 @@ export function ProducaoEHorasView({
                 <th className="py-3 px-2.5 text-right">Ritmo Padrão</th>
                 <th className="py-3 px-3 text-right">Horas Extras no Mês</th>
                 <th className="py-3 px-2.5 text-right">Penalidade HE</th>
-                <th className="py-3 px-2.5 text-right">Portas Líquidas PPR</th>
+                <th className="py-3 px-2.5 text-right">Portas Líquidas PRR</th>
                 <th className="py-3 px-2.5 text-center">Faixa AGF</th>
                 <th className="py-3 px-4 text-right">Prêmio Base (80%)</th>
               </tr>

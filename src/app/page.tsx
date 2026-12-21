@@ -125,7 +125,7 @@ function DashboardContent() {
           />
           <SquircleKpiCard
             badgeNumber={4}
-            title="Folha PPR Liderança"
+            title="Folha PRR Liderança"
             value={formatBRL(totalFolhaMes)}
             subtitle={`Soma dos ${totalLideres} líderes — ver demonstrativo`}
             tooltip="Soma final de todos os líderes (Geral + Qualidade + Setores) considerando portas líquidas e o saldo progressivo (descontos e bônus) dos indicadores."

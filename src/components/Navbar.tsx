@@ -69,7 +69,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
           </div>
           <div className="min-w-0">
             <h1 className="font-heading font-extrabold text-sm sm:text-lg tracking-tight text-[#081940] truncate">
-              Gestão <span className="text-[#2563EB]">PPR</span>
+              Gestão <span className="text-[#2563EB]">PRR</span>
             </h1>
             <p className="text-[11px] font-semibold text-[#52658B] truncate">
               Desenvolvido por Akiom.AI
@@ -111,7 +111,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
           </div>
 
           <a
-            href="/Manual_Passo_a_Passo_PPR_AGF.pdf"
+            href="/Manual_Passo_a_Passo_PRR_AGF.pdf"
             target="_blank"
             rel="noopener noreferrer"
             className="glossy-pill glossy-pill-white px-3.5 py-2 text-xs gap-1.5 min-h-[42px]"
@@ -223,7 +223,7 @@ export function Navbar({ onOpenFechamento }: NavbarProps) {
           </div>
 
           <a
-            href="/Manual_Passo_a_Passo_PPR_AGF.pdf"
+            href="/Manual_Passo_a_Passo_PRR_AGF.pdf"
             target="_blank"
             rel="noopener noreferrer"
             onClick={() => setMobileMenuOpen(false)}

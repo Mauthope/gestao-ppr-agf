@@ -153,6 +153,8 @@ export type TipoApontamentoHoras =
   | "atraso"
   | "saida_expediente"
   | "falta"
+  | "ausencia_nao_justificada"
+  | "suspensao"
   | "atestado_horas"
   | "atestado_dias";
 

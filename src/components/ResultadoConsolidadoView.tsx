@@ -288,7 +288,7 @@ export function ResultadoConsolidadoView({
                 </span>
               </div>
               <h2 className="font-heading font-extrabold text-lg sm:text-xl text-[#081940] mt-1">
-                Resultado Consolidado do PPR — Portas Líquidas &amp; Indicadores Progressivos
+                Resultado Consolidado do PRR — Programa de Reconhecimento e Recompensa
               </h2>
               <p className="ppr-print-muted text-xs font-medium text-[#4B5D82]">
                 Prêmio Base (Portas Produzidas − Penalidade HE) somado ao Saldo dos Indicadores Progressivos (-20% até +20% cada · -100% zera · +100% dobra).
@@ -419,7 +419,7 @@ export function ResultadoConsolidadoView({
 
           <div className="ppr-print-card-emerald glass-cell-highlight rounded-2xl p-3.5 text-white">
             <span className="ppr-print-green block text-[10px] font-heading font-extrabold uppercase tracking-wider text-sky-200">
-              Folha PPR Final a Pagar
+              Folha PRR Final a Pagar
             </span>
             <strong className="ppr-print-green font-heading font-extrabold text-xl text-white">
               {formatBRL(totalFolhaMes)}
@@ -463,7 +463,7 @@ export function ResultadoConsolidadoView({
                 <th className="py-3 px-2.5 text-center">Faixa AGF</th>
                 <th className="py-3 px-3 text-right">Prêmio Base</th>
                 <th className="py-3 px-3 text-right">Saldo Indic.</th>
-                <th className="py-3 px-4 text-right">PPR Final a Pagar</th>
+                <th className="py-3 px-4 text-right">PRR Final a Pagar</th>
                 <th className="print:hidden py-3 px-3 text-right">Memorial</th>
               </tr>
             </thead>
@@ -866,7 +866,7 @@ export function ResultadoConsolidadoView({
                   colSpan={5}
                   className="py-3 px-4 text-right font-black text-xs uppercase text-slate-700 dark:text-slate-200"
                 >
-                  TOTAL CONSOLIDADO DA FOLHA PPR ({beneficiarios.length} LÍDERES):
+                  TOTAL CONSOLIDADO DA FOLHA PRR ({beneficiarios.length} LÍDERES):
                 </td>
                 <td className="py-3 px-3 text-right tabular font-black text-slate-900 dark:text-white whitespace-nowrap">
                   {formatBRL(totais.somaBase)}

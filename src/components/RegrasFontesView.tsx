@@ -407,11 +407,11 @@ export function RegrasFontesView({
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-heading font-extrabold text-base sm:text-lg text-[#081940]">
-                  Passo 1: Ambientação &amp; Configuração Completa do PPR AGF
+                  Passo 1: Ambientação &amp; Configuração Completa do PRR AGF
                 </h2>
                 <InfoTooltip
                   title="Por que começar aqui?"
-                  text="Esta tela reúne todas as regras, metas, faixas progressivas de desconto e tabelas do PPR em um só lugar para que qualquer gestor ou líder entenda exatamente como o prêmio é calculado antes de lançar os números do mês."
+                  text="Esta tela reúne todas as regras, metas, faixas progressivas de desconto e tabelas do PRR (Programa de Reconhecimento e Recompensa) em um só lugar para que qualquer gestor ou líder entenda exatamente como o prêmio é calculado antes de lançar os números do mês."
                 />
               </div>
               <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
@@ -538,7 +538,7 @@ export function RegrasFontesView({
               <span>Capacidade Máxima (Teto 100%)</span>
               <InfoTooltip
                 title="Por que a capacidade 100% é maior que a meta?"
-                text="Como a Meta Padrão equivale a 80% da capacidade, os outros 20% (de 80% até 100%) são a margem de crescimento que aumenta o prêmio do PPR sem que nenhum percentual passe de 100%."
+                text="Como a Meta Padrão equivale a 80% da capacidade, os outros 20% (de 80% até 100%) são a margem de crescimento que aumenta o prêmio do PRR sem que nenhum percentual passe de 100%."
               />
             </div>
             <div className="h-11 flex items-center gap-2">
